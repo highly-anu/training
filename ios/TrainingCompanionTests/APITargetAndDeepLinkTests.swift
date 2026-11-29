@@ -14,16 +14,45 @@ final class APITargetAndDeepLinkTests: XCTestCase {
 
     func testResolvePrefersEnvironmentThenOverrideThenProduction() throws {
         let d = try scratchDefaults()
-        XCTAssertEqual(APITarget.resolve(environment: [:], defaults: d, production: "https://prod/api"), "https://prod/api")
+        XCTAssertEqual(APITarget.resolve(environment: [:], defaults: d, production: "https://prod/api", simulator: false), "https://prod/api")
         APITarget.setOverride("http://localhost:8000/api", defaults: d)
-        XCTAssertEqual(APITarget.resolve(environment: [:], defaults: d, production: "https://prod/api"), "http://localhost:8000/api")
+        XCTAssertEqual(APITarget.resolve(environment: [:], defaults: d, production: "https://prod/api", simulator: false), "http://localhost:8000/api")
         XCTAssertEqual(APITarget.resolve(environment: ["API_BASE_URL": "http://127.0.0.1:9000/api"], defaults: d,
-                                         production: "https://prod/api"),
+                                         production: "https://prod/api", simulator: false),
                        "http://127.0.0.1:9000/api", "the launch environment wins for one launch")
         APITarget.setOverride("   ", defaults: d)
-        XCTAssertEqual(APITarget.resolve(environment: [:], defaults: d, production: "https://prod/api"), "https://prod/api",
+        XCTAssertEqual(APITarget.resolve(environment: [:], defaults: d, production: "https://prod/api", simulator: false), "https://prod/api",
                        "a blank override is no override")
         XCTAssertNil(d.string(forKey: APITarget.overrideDefaultsKey))
+    }
+
+    /// A simulator reads production only when asked to: with nothing chosen it
+    /// talks to the local server (the quota outage of 2026-11-27).
+    func testASimulatorDefaultsToTheLocalServer() throws {
+        let d = try scratchDefaults()
+        func target(_ env: [String: String] = [:]) -> String {
+            APITarget.resolve(environment: env, defaults: d, production: "https://prod/api", simulator: true)
+        }
+        XCTAssertEqual(target(), APITarget.localBaseURL)
+        XCTAssertEqual(target(["API_BASE_URL": "https://prod/api"]), "https://prod/api", "asked for in the launch")
+
+        APITarget.choose(local: false, defaults: d, simulator: true)
+        XCTAssertEqual(d.string(forKey: APITarget.overrideDefaultsKey), APITarget.productionBaseURL,
+                       "production is stored as itself, so it stays chosen")
+        APITarget.choose(local: true, defaults: d, simulator: true)
+        XCTAssertNil(d.string(forKey: APITarget.overrideDefaultsKey))
+        XCTAssertEqual(target(), APITarget.localBaseURL)
+    }
+
+    func testADeviceDefaultsToProduction() throws {
+        let d = try scratchDefaults()
+        APITarget.choose(local: true, defaults: d, simulator: false)
+        XCTAssertEqual(APITarget.resolve(environment: [:], defaults: d, production: "https://prod/api", simulator: false),
+                       APITarget.localBaseURL)
+        APITarget.choose(local: false, defaults: d, simulator: false)
+        XCTAssertNil(d.string(forKey: APITarget.overrideDefaultsKey))
+        XCTAssertEqual(APITarget.resolve(environment: [:], defaults: d, production: "https://prod/api", simulator: false),
+                       "https://prod/api")
     }
 
     func testLocalMeansThisMachine() {
