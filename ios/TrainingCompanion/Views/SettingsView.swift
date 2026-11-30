@@ -186,14 +186,15 @@ struct SettingsView: View {
 
     /// Where this build sends its requests. The local server has the local
     /// dev program and needs no account, so every screen can be checked
-    /// against it in the simulator; the choice persists until switched back.
+    /// against it in the simulator, which uses it unless switched here; the
+    /// choice persists until switched back.
     private var apiTargetSection: some View {
         Section {
             #if DEBUG
             Toggle(isOn: Binding(
                 get: { APITarget.isLocal },
                 set: { useLocal in
-                    APITarget.setOverride(useLocal ? APITarget.localBaseURL : nil)
+                    APITarget.choose(local: useLocal)
                     auth.applyTargetChange()
                     Task { await appState.loadAll() }
                 }
@@ -214,7 +215,9 @@ struct SettingsView: View {
         } footer: {
             Text(APITarget.isLocal
                  ? "Requests go to this Mac's Flask server as local-dev-user; nothing here reaches production."
-                 : "Production. A developer can point a simulator at the local server from here or with LOCAL_API=1 ./ios/run_sim.sh.")
+                 : (APITarget.isSimulator
+                    ? "Production, by choice: this simulator reads the real account's data. Switch back when done."
+                    : "Production. A simulator uses the local server unless switched here or with LOCAL_API=0 ./ios/run_sim.sh."))
         }
     }
 

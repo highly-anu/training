@@ -11,8 +11,11 @@ from pathlib import Path
 from dotenv import load_dotenv
 import psycopg2
 
-# Load environment variables from .env
-load_dotenv()
+# This checkout's own .env, never a parent's: load_dotenv() with no path walks
+# up the tree, and from a .claude/worktrees/ worktree it found the main
+# checkout's production .env — a test or a dev server started there read and
+# wrote the production database without being asked to.
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env'))
 # .env holds the production-shaped config (op inject < .env.template);
 # .env.local, when present, layers local-dev values over it — local
 # Postgres, no Supabase (auth bypass), FRONTEND_URL=localhost:5173.

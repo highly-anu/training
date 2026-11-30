@@ -1585,18 +1585,22 @@ The script boots `iPhone 17 Pro` (override with `SIM_DEVICE=`) if nothing is
 booted, and always terminates the old copy first so the running app is the code
 that was just built.
 
-**Point the simulator at the local API to see screens with data.** The build
-talks to production unless told otherwise, and production is not always
-reachable; the local Flask server has the local dev program and needs no
-account. The target is the app's `apiBaseURLOverride` default (`APITarget.swift`;
-`API_BASE_URL` in the launch environment wins for one launch), and it persists
-in the simulator until cleared. Deep links open any section without tapping —
-the Simulator window is not scriptable:
+**A simulator talks to the local API unless it is told otherwise** (since 2026-11-29).
+Every simulator launch — the unit tests' host app included — used to read the athlete's
+production data, and on 2026-11-27 Supabase's monthly transfer quota ran out. The local
+Flask server has the local dev program and needs no account. The target is the app's
+`apiBaseURLOverride` default (`APITarget.swift`: with nothing stored a simulator resolves
+to `localhost:8000`, a device to production; `API_BASE_URL` in the launch environment wins
+for one launch), and a choice persists in the simulator until changed. Production from a
+simulator is asked for by name, and `run_sim.sh` says so on every launch while it is
+chosen. Deep links open any section without tapping — the Simulator window is not
+scriptable:
 
 ```bash
-LOCAL_API=1 ./ios/run_sim.sh /tmp/today.png                                            # local API, Today
-LOCAL_API=1 ROUTE='trainingcompanion://analytics?section=progress' ./ios/run_sim.sh /tmp/p.png
-LOCAL_API=0 ./ios/run_sim.sh                                                            # back to production
+./ios/run_sim.sh /tmp/today.png                                                        # local API, Today
+ROUTE='trainingcompanion://analytics?section=progress' ./ios/run_sim.sh /tmp/p.png
+LOCAL_API=0 ./ios/run_sim.sh                                                            # production, on purpose
+LOCAL_API=1 ./ios/run_sim.sh                                                            # back to the local API
 ```
 
 Routes: `today`, `workout-complete[?id=…]` (the Workout complete sheet, newest workout if no id), `program?section=overview|calendar|history`
@@ -1873,8 +1877,13 @@ reset 5 % (after the first reset the week's second squat is a light day, after t
 second the squat, bench and press run 5×3; a third stall finishes the lift), a lift
 with no weight works up on the day; layoff resets are the module's `advice`; the one-tap confirm takes
 `lifts: {id: {made, weightKg}}` (docs/logic/training_contracts.md).
-**In a worktree under `.claude/worktrees/`, blank `DATABASE_URL` and `SUPABASE_URL`**:
-`load_dotenv()` walks up to the main checkout's production `.env`.
+**A checkout reads its own `.env` only** (since 2026-11-29): `api.py` and
+`run_migration.py` load the file beside them. A bare `load_dotenv()` walks up the tree,
+and from a worktree under `.claude/worktrees/` it found the main checkout's production
+`.env`, so a test or a dev server there used the production database unasked. A worktree
+therefore runs with no database until given one (`DATABASE_URL=… `); the `scripts/`
+that are meant for production still walk up, so blank `DATABASE_URL` and `SUPABASE_URL`
+before running one of those from a worktree.
 
 Run these after touching engine code or package data:
 
