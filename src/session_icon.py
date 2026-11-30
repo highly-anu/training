@@ -41,6 +41,23 @@ def vocabulary() -> dict:
         return json.load(f)
 
 
+_PATHS_PATH = os.path.join(os.path.dirname(__file__), '..', 'data', 'commons', 'workout_icon_paths.json')
+
+
+@lru_cache(maxsize=1)
+def served() -> dict:
+    """Every icon as a client draws it without having it compiled: {version,
+    box, icons: [{id, label, d, fallback}]} — `d` an SVG path on a `box`
+    square, nonzero fill (tools/icons/gen_workout_icons.py). An icon added to
+    the vocabulary reaches such a client with the next deploy of the API."""
+    with open(_PATHS_PATH, encoding='utf-8') as f:
+        drawn = json.load(f)
+    return {'version': vocabulary().get('version'), 'box': drawn.get('box', 100),
+            'icons': [{'id': i['id'], 'label': i.get('label'), 'd': drawn['paths'][i['id']],
+                       'fallback': i.get('fallback')}
+                      for i in vocabulary().get('icons', []) if i['id'] in drawn.get('paths', {})]}
+
+
 def icon_ids() -> set[str]:
     return {i['id'] for i in vocabulary().get('icons', [])}
 
@@ -66,6 +83,7 @@ def _exercises() -> dict:
 def clear_cache() -> None:
     """For tests that swap the package directory."""
     vocabulary.cache_clear()
+    served.cache_clear()
     _archetypes.cache_clear()
     _exercises.cache_clear()
 

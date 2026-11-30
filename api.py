@@ -454,7 +454,7 @@ def _static_paths() -> list[str]:
     return (['/api/philosophies', '/api/frameworks', '/api/archetypes', '/api/exercises', '/api/modalities',
              '/api/explore/links', '/api/philosophies/glance', '/api/analytics/specs', '/api/analytics/vocabulary',
              '/api/similarity', '/api/standards', '/api/standards?sex=male', '/api/standards?sex=female',
-             '/api/constraints/equipment-profiles', '/api/constraints/injury-flags', '/api/equipment', '/api/ontology']
+             '/api/constraints/equipment-profiles', '/api/constraints/injury-flags', '/api/equipment', '/api/icons', '/api/ontology']
             + [f"/api/philosophies/{g['id']}/describe" for g in explore_philosophy.glance_all()])
 
 
@@ -845,6 +845,14 @@ def create_modality():
 @static_json
 def get_equipment():
     return jsonify(loader.load_equipment())
+
+
+@app.get('/api/icons')
+@static_json
+def get_icons():
+    """The session workout icons as paths (src/session_icon.served): a client
+    that draws them shows an icon added to the vocabulary without a release."""
+    return jsonify(_session_icon.served())
 
 
 @app.get('/api/constraints/equipment-profiles')

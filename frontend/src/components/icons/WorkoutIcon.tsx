@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils'
 import { MODALITY_COLORS } from '@/lib/modalityColors'
 import type { ModalityId } from '@/api/types'
-import { WORKOUT_ICONS } from './workoutIcons.generated'
+import { workoutIconPath } from './workoutIcons'
 
 interface WorkoutIconProps {
   /** The session's `icon` (src/session_icon.py): what its main exercise is. */
@@ -15,7 +15,7 @@ interface WorkoutIconProps {
 /** A session's workout icon, the one both watches and the phone draw for it.
  *  Renders nothing for a session without one — its ModalityBadge says the rest. */
 export function WorkoutIcon({ icon, modality, className }: WorkoutIconProps) {
-  const glyph = icon ? WORKOUT_ICONS[icon] : undefined
+  const glyph = workoutIconPath(icon)
   if (!glyph) return null
   const hex = modality ? MODALITY_COLORS[modality as ModalityId]?.hex : undefined
   return (

@@ -7,7 +7,8 @@ import { TopBar } from './TopBar'
 import { ProgramSaveBanner } from './ProgramSaveBanner'
 import { RouteErrorBoundary } from './RouteErrorBoundary'
 import { useUiStore } from '@/store/uiStore'
-import { useModalities } from '@/api/modalities'
+import { useModalities, useWorkoutIcons } from '@/api/modalities'
+import { registerWorkoutIcons, workoutIconVersion } from '@/components/icons/workoutIcons'
 import { modalityVocabularyVersion, registerModalities } from '@/lib/modalityColors'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 
@@ -37,10 +38,13 @@ export function RootLayout() {
   // their labels and colours come from the server. The page is drawn again
   // once, when one is first learned, so nothing keeps the neutral style.
   const { data: modalities } = useModalities()
+  // So may the server know a session icon this build was made without.
+  const { data: icons } = useWorkoutIcons()
   const vocabulary = useMemo(() => {
     registerModalities(modalities)
-    return modalityVocabularyVersion()
-  }, [modalities])
+    registerWorkoutIcons(icons)
+    return `${modalityVocabularyVersion()}.${workoutIconVersion()}`
+  }, [modalities, icons])
 
   // The drawer is the phone's; a window widened past md with it open would
   // keep its scrim over the page with nothing in it.

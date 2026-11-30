@@ -11,6 +11,7 @@ pool_only: true
 slots:
   - role: wall_squat
     slot_type: sets_reps
+    stage: prep
     sets: 2
     reps: 5
     exercise_filter:
@@ -19,6 +20,7 @@ slots:
 
   - role: air_squat
     slot_type: sets_reps
+    stage: prep
     sets: 2
     reps: 10
     exercise_filter:
@@ -27,6 +29,7 @@ slots:
 
   - role: goblet_squat
     slot_type: sets_reps
+    stage: prep
     sets: 2
     reps: 5
     exercise_filter:
@@ -105,8 +108,10 @@ slots:
       ordered: true
 
   - role: db_push_press
-    slot_type: time_domain
-    duration_minutes: 4
+    slot_type: emom
+    rounds: 4
+    work_sec: 30
+    rest_sec: 30
     exercise_filter:
       exercise_ids: [db_push_press]
       ordered: true

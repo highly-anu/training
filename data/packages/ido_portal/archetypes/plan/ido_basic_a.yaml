@@ -10,6 +10,7 @@ pool_only: true
 slots:
 - role: jump_rope
   slot_type: time_domain
+  stage: prep
   duration_minutes: 5
   exercise_filter:
     exercise_ids:
@@ -18,6 +19,7 @@ slots:
   notes: 5 min jump rope.
 - role: wrists
   slot_type: skill_practice
+  stage: prep
   sets: 1
   duration_minutes: 3
   exercise_filter:
@@ -27,6 +29,7 @@ slots:
   notes: Wrists Routine X 1 set.
 - role: squat_clinic
   slot_type: skill_practice
+  stage: prep
   sets: 1
   duration_minutes: 3
   exercise_filter:
@@ -36,6 +39,7 @@ slots:
   notes: Ido's Squat Clinic Routine X 1 set.
 - role: shoulder_rom
   slot_type: skill_practice
+  stage: prep
   sets: 1
   duration_minutes: 3
   exercise_filter:

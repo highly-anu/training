@@ -11,6 +11,7 @@ pool_only: true
 slots:
   - role: kb_complex
     slot_type: sets_reps
+    stage: prep
     sets: 1
     reps: 10
     exercise_filter:

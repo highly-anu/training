@@ -14,6 +14,7 @@ duration_estimate_minutes: 40
 slots:
 - role: recovery
   slot_type: time_domain
+  stage: main
   duration_sec: 2400
   intensity: zone1
   exercise_filter:

@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { FlaskConical } from 'lucide-react'
 import { WorkoutIcon } from '@/components/icons/WorkoutIcon'
-import { WORKOUT_ICONS } from '@/components/icons/workoutIcons.generated'
+import { workoutIconPath } from '@/components/icons/workoutIcons'
 import { modalityHex, modalityLabel } from '@/lib/modalityColors'
 import { modalityIcon } from '@/lib/modalityIcons'
 import { cn } from '@/lib/utils'
@@ -35,7 +35,7 @@ export function ModalityMark({ modality, icon, test = false, size = 'sm', tile =
   const cls = cn(SIZES[size].icon, 'shrink-0', !tile && className)
   const glyph = test
     ? <FlaskConical className={cn(cls, 'text-muted-foreground')} aria-label="Test" />
-    : icon && WORKOUT_ICONS[icon]
+    : workoutIconPath(icon)
       ? <WorkoutIcon icon={icon} modality={modality} className={cls} />
       : createElement(modalityIcon(modality), {
         className: cls, style: { color: modalityHex(modality) }, 'aria-label': modalityLabel(modality),

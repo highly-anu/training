@@ -221,6 +221,119 @@ def squat() -> Glyph:
     )
 
 
+# ── implements and places (no bell) ──────────────────────────────────────────
+
+def rrect(x: float, y: float, w: float, h: float, r: float) -> Glyph:
+    """A solid rounded rectangle, top-left (x, y)."""
+    r = min(r, w / 2, h / 2)
+    g = Glyph().move(x + r, y).line(x + w - r, y)
+    g.arc(x + w - r, y + r, r, -90, 0).line(x + w, y + h - r)
+    g.arc(x + w - r, y + h - r, r, 0, 90).line(x + r, y + h)
+    g.arc(x + r, y + h - r, r, 90, 180).line(x, y + r)
+    g.arc(x + r, y + r, r, 180, 270)
+    return _solid(g)
+
+
+def disc(cx: float, cy: float, r: float) -> Glyph:
+    return _solid(Glyph().move(cx + r, cy).arc(cx, cy, r, 0, 360))
+
+
+def hole(glyph: Glyph) -> Glyph:
+    """`glyph` as a hole: every subpath walked counter-clockwise."""
+    glyph = _solid(glyph)
+    glyph.subpaths = [_reversed(sp) for sp in glyph.subpaths]
+    return glyph
+
+
+def ring(cx: float, cy: float, r: float, w: float = BAND) -> Glyph:
+    """A circle of radius `r` drawn as a band `w` wide."""
+    return merge(disc(cx, cy, r + w / 2), hole(disc(cx, cy, r - w / 2)))
+
+
+def turned(glyph: Glyph, degrees: float, cx: float = 50.0, cy: float = 50.0) -> Glyph:
+    c, si = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return _map(glyph, lambda p: (cx + (p[0] - cx) * c - (p[1] - cy) * si, cy + (p[0] - cx) * si + (p[1] - cy) * c))
+
+
+def barbell() -> Glyph:
+    """A bar with two plates a side, the inner the larger."""
+    return merge(
+        rrect(4, 45, 92, 10, 5),
+        rrect(20, 20, 13, 60, 5), rrect(67, 20, 13, 60, 5),
+        rrect(9, 31, 9, 38, 4), rrect(82, 31, 9, 38, 4),
+    )
+
+
+def dumbbell() -> Glyph:
+    """A short handle between two heads, on the diagonal: at a list row's
+    size the barbell's long bar is what tells the two apart."""
+    return turned(merge(
+        rrect(28, 44, 44, 12, 5),
+        rrect(12, 24, 20, 52, 8), rrect(68, 24, 20, 52, 8),
+    ), -45)
+
+
+def rings() -> Glyph:
+    """Two rings on their straps, hanging from above the frame."""
+    return merge(
+        bar(30, 6, 30, 44, round_start=False, round_end=False),
+        bar(70, 6, 70, 44, round_start=False, round_end=False),
+        ring(30, 66, 17), ring(70, 66, 17),
+    )
+
+
+def jump_rope() -> Glyph:
+    """Two handles and the rope's loop below them."""
+    return merge(
+        rrect(14, 6, 13, 36, 6), rrect(73, 6, 13, 36, 6),
+        arc_band(50, 44, 32, 4, 176, w=8),
+    )
+
+
+def pack() -> Glyph:
+    """A rucksack: its body, the haul loop on top, a pocket's flap."""
+    return merge(
+        rrect(20, 24, 60, 70, 16),
+        hole(rrect(30, 58, 40, 9, 4)),
+        arc_band(50, 26, 13, 180, 360, w=9),
+    )
+
+
+def stopwatch() -> Glyph:
+    """A watch with its crown and one hand: work on a clock."""
+    return merge(
+        ring(50, 58, 31, w=10),
+        rrect(42, 6, 16, 9, 3),
+        bar(50, 14, 50, 22, w=8, round_start=False, round_end=False),
+        bar(50, 58, 50, 40, w=8),
+        bar(50, 58, 62, 64, w=8),
+    )
+
+
+def mountain() -> Glyph:
+    """Two peaks, the nearer the higher: a long day out, a climb."""
+    g = Glyph().move(4, 88).line(38, 22).line(52, 46).line(64, 34).line(96, 88)
+    return _solid(g)
+
+
+def mat() -> Glyph:
+    """A mat half unrolled: the roll end-on and the mat on the floor."""
+    return merge(
+        ring(28, 58, 18, w=13),
+        rrect(28, 70, 68, 14, 7),
+    )
+
+
+def belt() -> Glyph:
+    """A tied belt: the band, the knot, the two ends hanging."""
+    return merge(
+        rrect(4, 34, 92, 14, 6),
+        rrect(40, 28, 20, 26, 6),
+        turned(rrect(36, 50, 12, 40, 5), 18, 42, 50),
+        turned(rrect(52, 50, 12, 40, 5), -18, 58, 50),
+    )
+
+
 def _on(cx, cy, r, a):
     return cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a))
 
@@ -232,6 +345,15 @@ GLYPHS = {
     'kettlebell.clean.press': clean_press,
     'kettlebell.getup': getup,
     'kettlebell.squat': squat,
+    'barbell': barbell,
+    'dumbbell': dumbbell,
+    'rings': rings,
+    'jump_rope': jump_rope,
+    'pack': pack,
+    'stopwatch': stopwatch,
+    'mountain': mountain,
+    'mat': mat,
+    'belt': belt,
 }
 
 
