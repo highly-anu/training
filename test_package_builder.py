@@ -157,8 +157,9 @@ def test_built():
           and first['betas'] == ['server-side-fallback-2026-07-01'] and 'tool_choice' not in first
           and first['cache_control'] == {'type': 'ephemeral'})
     names = [t['name'] for t in first['tools']]
-    check('with the eight tools, each streamed eagerly and closed to other fields, and no web tool',
-          names == ['write_file', 'read_file', 'delete_file', 'list_files', 'get_schema', 'check_package', 'finish', 'decline']
+    check('with the nine tools, each streamed eagerly and closed to other fields, and no web tool',
+          names == ['write_file', 'read_file', 'delete_file', 'list_files', 'list_demos', 'get_schema', 'check_package',
+                    'finish', 'decline']
           and all(t['eager_input_streaming'] is True and t['input_schema']['additionalProperties'] is False
                   for t in first['tools']), names)
     opening = first['messages'][0]['content'][0]['text']
@@ -282,6 +283,35 @@ def test_tools():
     check('decline ends the build with the model\'s sentence', row['status'] == 'failed'
           and row['error'] == {'code': 'declined', 'message': 'Only testing.'}, row['error'])
     check('and installs nothing', package_store.get_package(ME, PKG) is None)
+
+
+def test_demos():
+    print('pictures: an exercise of the athlete\'s own shows a shipped demonstration')
+    clean()
+    import yaml
+    from src import loader
+    own = yaml.safe_load(FILES['exercises.yaml'])['exercises'][1]
+
+    def with_demo(params):
+        demos = json.loads(results_of(params)[0]['content'])
+        with_demo.demos = demos
+        text = FILES['exercises.yaml'].replace(f"  - id: {own['id']}\n", f"  - id: {own['id']}\n    media_from: {demos[0]['id']}\n")
+        return write_all({**FILES, 'exercises.yaml': text})
+    script = Script(say(use('list_demos')), with_demo, say(use('finish', summary='Done.')))
+    row = run(script)
+    demos = with_demo.demos
+    check('list_demos answers the shipped exercises that have a demonstration, by id and name',
+          len(demos) > 20 and all(set(d) == {'id', 'name'} for d in demos)
+          and not any(d['id'].startswith(package_store.owner_prefix(ME)) for d in demos), demos[:2])
+    check('the method installs', row['status'] == 'done', (row['status'], row.get('error')))
+    with loader.overlay(None):
+        shipped = loader.load_exercise_media()[demos[0]['id']]
+    mine = client.get(f"/api/exercises/{own['id']}/media").get_json()
+    check('and its exercise shows that demonstration and its cues', mine == shipped and mine.get('animation'), mine)
+    listed = next(e for e in client.get('/api/exercises').get_json() if e['id'] == own['id'])
+    check('...in the exercise list too', listed.get('animation') == shipped['animation'])
+    other = yaml.safe_load(FILES['exercises.yaml'])['exercises'][0]
+    check('an exercise that names none shows none', client.get(f"/api/exercises/{other['id']}/media").get_json() == {})
 
 
 def test_stops():
@@ -866,7 +896,7 @@ def test_build_report(write: bool):
 
 
 if __name__ == '__main__':
-    for test in (test_built, test_fix_and_retry, test_tools, test_stops, test_budgets, test_model_errors, test_resume,
+    for test in (test_built, test_fix_and_retry, test_tools, test_demos, test_stops, test_budgets, test_model_errors, test_resume,
                  test_revise, test_athlete_week, test_program_text, test_routes, test_imports):
         test()
     test_fixture('--write' in sys.argv)

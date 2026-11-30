@@ -164,6 +164,11 @@ session went well, sets or reps that grow week by week at one load (write a phas
 version of the session), a set of as many reps as possible recorded as such, a session pinned to a weekday on the \
 scheduler. Write the nearest form, put the rule in the words the athlete reads (a slot's `load` or `notes`, the \
 phase's description), and say in the summary what the app will not do for them.
+- Pictures: an exercise of yours shows the app's own demonstration and coaching cues when it names the shipped \
+movement it is (`media_from: <id>` from `list_demos`); without it the athlete sees the name alone. Use it wherever \
+one of the listed movements really is yours, and nowhere it is only similar. A session leads with an icon chosen \
+from its main exercise's category (a kettlebell exercise's `category: kettlebell` draws the bell, `barbell` the \
+bar); an archetype may name another from the spec's list with `icon:`.
 - The words in the package — the method's name and description, its beliefs, each phase's focus — are read by the \
 athlete in the app. Write them plainly and specifically, in the second person or neutrally, without hype.
 
@@ -226,6 +231,9 @@ TOOLS = [
     _tool('read_file', 'Read one file of the draft back, exactly as stored.', {'path': _PATH}),
     _tool('delete_file', 'Remove one file from the draft.', {'path': _PATH}),
     _tool('list_files', 'List the draft\'s files with their sizes.'),
+    _tool('list_demos', 'The exercises the app already has a demonstration for (a picture and coaching cues), as '
+          '[{id, name}]. An exercise you write that is one of these movements may show it: give it '
+          '`media_from: <id>`. Call it once, after you know which exercises the package needs.'),
     _tool('get_schema', 'The JSON schema for one kind of optional file, when the package needs it. The schemas for '
           'philosophy, framework, archetype and exercise are already in your instructions. `benchmark` is the schema '
           'of one entry of standards.yaml.',
@@ -592,6 +600,11 @@ class _Run:
     def list_files(self):
         files = self.session.draft_files
         return json.dumps([{'path': p, 'bytes': len(files[p].encode('utf-8'))} for p in sorted(files)]), False
+
+    def list_demos(self):
+        from src import loader
+        with loader.overlay(None):          # the shipped library's, never another draft's
+            return json.dumps(loader.demonstrated_exercises()), False
 
     def get_schema(self, kind: str):
         return _schema(kind), False

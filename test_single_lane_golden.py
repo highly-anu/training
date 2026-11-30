@@ -101,13 +101,15 @@ def _digest(client, body: dict) -> str:
     from src import db  # noqa: F401
     with patch('src.db.get_user_program', return_value=None), patch('src.db.save_user_program'):
         r = client.post('/api/programs/generate', json={**body, 'persist': False, 'start_date': '2026-11-02'})
-    # Each session's `blocks` are derived from its exercises on every read
-    # (src/session_blocks.py) and never part of the program: the hash is of
-    # what was generated.
-    from src import session_blocks
+    # Each session's `blocks` and `icon` are derived from its exercises on
+    # every read (src/session_blocks.py, src/session_icon.py) and never part
+    # of the program: the hash is of what was generated. (Until 2026-11-30 the
+    # icon was hashed, so a new icon in the commons' table moved every
+    # package's hashes with no program changed.)
+    from src import session_blocks, session_icon
     answer = r.get_json()
     if isinstance(answer, dict):
-        answer = session_blocks.strip(answer)
+        answer = session_icon.strip(session_blocks.strip(answer))
     text = _VOLATILE.sub('', json.dumps({'status': r.status_code, 'body': answer}, sort_keys=True))
     return hashlib.sha256(text.encode()).hexdigest()
 

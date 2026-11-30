@@ -33,7 +33,8 @@ Philosophy          the method: beliefs, scope, and one or more tracks
 Two things belong to the engine, not to a package, and a package only chooses among them:
 **how a week is built** (three shapes, section 3) and **how a load progresses** (the
 progression models). A package cannot add a slot type, a progression or contract model, a
-phase kind, a training level, an intensity, a watch template or an icon.
+phase kind, a training level, an intensity, a watch template or an icon (it chooses one of
+the session icons listed in section 5).
 
 A package may **only draw on itself** (and on packages its philosophy lists in
 `borrows_from`). When it cannot fill a session or a slot, the slot is left empty and
@@ -300,6 +301,8 @@ entry a `primitive` with a `scope`. One entry is the `headline`.
 **Analytics primitives** (`analytics.yaml` `primitive`): `aerobic_efficiency`, `benchmark_level`, `distance`, `duration`, `hold_seconds`, `load_at_rpe`, `rate`, `rounds`, `session_completion`, `set_load`, `unlocks`, `zone_minutes`.
 
 **Watch templates** (`watch.yaml` `template`): `sets`, `hold`, `interval`, `rounds`, `for_time`, `distance`, `timed`, `round_timer`.
+
+**Session icons** (an archetype's or an exercise's `icon`; without one the lead exercise's category chooses — `kettlebell` → `kettlebell`, `barbell` → `barbell`, `mobility` → `mat`, `rehab` → `mat` — else the modality's own icon is drawn): `kettlebell`, `barbell`, `dumbbell`, `rings`, `jump_rope`, `pack`, `stopwatch`, `mountain`, `mat`, `belt`.
 <!-- /gen:values -->
 
 ## 6. How a package is checked

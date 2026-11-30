@@ -33,6 +33,11 @@ the body unchanged over WatchConnectivity (`WatchDayMessage`), and the watch dec
   `test_watch_spec.py`. `?spec=` only adds keys; a build that does not know one ignores it.
 - **The server writes the words and the numbers** — `loadDescription`, `last`,
   `standard`, `progress.headline`, `tomorrow`. Neither watch formats what the server can.
+- **A step exists only where a slot does**, and a clock runs only where the slot's type
+  has one. A package that writes "warm up five minutes first" in a note has told the
+  athlete and no screen: `tools/print_watch_steps.py <package>` prints every session as
+  the watches get it with what it writes only in words (`src/prose_structure.py`), and
+  `test_watch_coverage.py` holds the count.
 - Uploads go through the same two routes from both watches: `POST /health/workouts`
   and `PUT /health/sessions/<key>`, keyed by exercise id (`garmin/core/source/engine/Wire.mc`,
   `ios/TrainingCompanion/WatchUpload.swift`). The Apple Watch hands its session to the phone
@@ -46,6 +51,12 @@ the body unchanged over WatchConnectivity (`WatchDayMessage`), and the watch dec
 LAP actions and behaviours; each package's `watch.yaml` picks from it and
 `src/watch_spec.py` resolves it into the payload's `screens`. Nothing in either
 watch's renderer names a philosophy or an archetype (`garmin/tools/check_core_neutral.py`).
+
+A package keys a screen by archetype and slot (`archetypes.<id>.slots.<role>`) or, for
+any session, by the step's stored role (`roles.<role>`): a training contract's steps are
+`<module id>_<block role>`, a composed day's `warm_up__<id>__<role>`, and a module that
+shares another's day rides in that module's archetype. A `watch.yaml` entry no generated
+session reaches fails `test_watch_coverage.py`.
 
 An id is added to the JSON and implemented on both watches in the same change. The
 Garmin's renderer is `garmin/core/source/spec/SpecRenderer.mc` (with `Vocab.mc`
@@ -116,6 +127,12 @@ As of 2026-10-18. *Server* is the payload key; *—* means the server has no par
 | An interval's new round is shown as it begins | — | a 3 s "Work n/N" alert when the work is a minute or longer (`StepAlertView`) | "Round n" over the buttons for 2 s; the lead-in word counts a rest-less minute out | a band "ROUND n" across the step; the clock leads the page in a ring that empties with the round (`PlayerStepView`) |
 | Pause the whole workout (every clock, the session's time) | — | the watch's own Stop/Resume | *pending* — a timed step's clock only | Pause on every step and rest, `PlayerPausedView`, the Live Activity's Pause / Resume (`pauseWorkout`) |
 | An alternating interval names each round's movement (Option C) | `alternateName` | `roundName` | `WatchSpecText.roundName` | the same |
+| Where a step sits: warm-up, finisher, cool-down | `stage` on a step off the main work, `stageLabels` once a session (`session_blocks.step_stages`) | *pending* (roadmap 26) | *pending* (roadmap 26) | *pending* (roadmap 26) |
+| An interval whose rounds are several movements | the movements folded into the interval's `focus` ("2 Clean · 1 Press · 3 Front squat"), its lines `focus` | yes — the served line | yes — the served line | yes — the served line |
+| A step's note while it runs | `coachingCue`, `loadNote` | *pending* (roadmap 26): never drawn | *pending*: listed before the start only | behind Notes |
+| A rest between the rounds of a rounds or for-time piece | `round_rest_sec` in the load; no key yet | *pending* (roadmap 26) | *pending* | *pending* |
+| A superset's sets alternating | — (`group` is not sent) | *pending* (roadmap 26) | *pending* | *pending* |
+| Session icons beyond the kettlebell | `GET /api/icons` (paths on a 100 box) | its category bitmap | *pending* (roadmap 26): the modality's icon | *pending*: the modality's icon |
 | **Native, not shared** | | glance (64 KB; Next up or Day bar, `glanceStyle`; a press opens Today), wellness posting, pairing QR | HealthKit workout and route, complication, overtime prompt | Live Activity and lock-screen cues, resume after a relaunch, the stored program when offline |
 
 ## Tests
