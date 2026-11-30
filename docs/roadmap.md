@@ -2565,6 +2565,11 @@ program has.
 4. **The icons await the owner's eye** (ios/docs/custom-icons.md: a drawn icon is
    approved before it ships in a symbolset). The kettlebell's per-lift variants stay out
    of the vocabulary as before.
+5. **A package modality's icon names are unchecked**: `display.icon` is a lucide name for
+   the web and an SF Symbol for the phone and watch, and a name neither has draws nothing.
+   The gate needs the two lists checked in to refuse one.
+6. **`data/watch_day_fixture.json` carries no staged step**: add a warm-up to its
+   synthetic day with the release that reads `stage`, so `WatchDayTests` decode one.
 
 ## Later
 
