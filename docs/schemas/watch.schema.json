@@ -55,6 +55,13 @@
         "$ref": "#/definitions/archetypeScreens"
       }
     },
+    "roles": {
+      "type": "object",
+      "description": "Keyed by a step's slot role as a program stores it, whatever archetype its session carries: a training contract's `<module id>_<block role>` (a module that shares another's day keeps its screen), or a role several archetypes share. An archetype's own `slots` entry for the role narrows it.",
+      "additionalProperties": {
+        "$ref": "#/definitions/slotScreen"
+      }
+    },
     "summary": {
       "type": "object",
       "additionalProperties": false,

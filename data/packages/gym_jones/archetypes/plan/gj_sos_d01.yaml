@@ -49,24 +49,30 @@ slots:
     notes: "Walking lunges."
 
   - role: frog_hop
-    slot_type: time_domain
-    duration_minutes: 4
+    slot_type: emom
+    rounds: 4
+    work_sec: 30
+    rest_sec: 30
     exercise_filter:
       exercise_ids: [frog_hop]
       ordered: true
     notes: "4 x 30 s on / 30 s off; rest 2 minutes."
 
   - role: split_jump
-    slot_type: time_domain
-    duration_minutes: 4
+    slot_type: emom
+    rounds: 4
+    work_sec: 30
+    rest_sec: 30
     exercise_filter:
       exercise_ids: [lunge_jumping]
       ordered: true
     notes: "4 x 30 s on / 30 s off; rest 2 minutes."
 
   - role: burpee
-    slot_type: time_domain
-    duration_minutes: 4
+    slot_type: emom
+    rounds: 4
+    work_sec: 30
+    rest_sec: 30
     exercise_filter:
       exercise_ids: [burpee]
       ordered: true

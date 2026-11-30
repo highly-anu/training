@@ -1,13 +1,66 @@
 {
-  "_about": "Session workout icons: one per session, chosen for its main exercise, tinted with its modality's colour on every client. src/session_icon.py resolves a session's: an archetype's or the lead exercise's own `icon:`, else the lead exercise's category (`exercise_category_defaults`), else — when the session has no lead exercise to read, as an archived row — the archetype's category (`archetype_category_defaults`). A session with none draws its modality icon. tools/icons/gen_workout_icons.py draws each id for the web from tools/icons/workout_glyphs.py; iOS, the Apple Watch and the widgets use the `kettlebell` symbolset (ios/tools/make_kettlebell_symbol.py), Garmin its cat_kettlebell bitmap. `fallback` is the icon a platform without the asset draws instead.",
-  "version": 1,
+  "_about": "Session workout icons: one per session, chosen for its main exercise, tinted with its modality's colour on every client. src/session_icon.py resolves a session's: an archetype's or the lead exercise's own `icon:`, else the lead exercise's category (`exercise_category_defaults`), else — when the session has no lead exercise to read, as an archived row or a class of timed blocks — the archetype's category (`archetype_category_defaults`). A session with none draws its modality icon. Each id is drawn once, in tools/icons/workout_glyphs.py; tools/icons/gen_workout_icons.py writes the paths for the web (workoutIcons.generated.ts) and for the API (workout_icon_paths.json, served by GET /api/icons), so a client that draws served paths shows a new icon without a release. iOS, the Apple Watch and the widgets compile `kettlebell` as a symbolset (ios/tools/make_kettlebell_symbol.py) and draw their modality icon for an id they do not have; Garmin draws its category bitmap. `fallback` is the icon a platform without the asset draws instead (null: its modality icon).",
+  "version": 2,
   "icons": [
-    {"id": "kettlebell", "label": "Kettlebell", "fallback": null}
+    {
+      "id": "kettlebell",
+      "label": "Kettlebell",
+      "fallback": null
+    },
+    {
+      "id": "barbell",
+      "label": "Barbell",
+      "fallback": null
+    },
+    {
+      "id": "dumbbell",
+      "label": "Dumbbell",
+      "fallback": null
+    },
+    {
+      "id": "rings",
+      "label": "Rings",
+      "fallback": null
+    },
+    {
+      "id": "jump_rope",
+      "label": "Jump rope",
+      "fallback": null
+    },
+    {
+      "id": "pack",
+      "label": "Pack",
+      "fallback": null
+    },
+    {
+      "id": "stopwatch",
+      "label": "Intervals",
+      "fallback": null
+    },
+    {
+      "id": "mountain",
+      "label": "Mountain",
+      "fallback": null
+    },
+    {
+      "id": "mat",
+      "label": "Mat",
+      "fallback": null
+    },
+    {
+      "id": "belt",
+      "label": "Belt",
+      "fallback": null
+    }
   ],
   "exercise_category_defaults": {
-    "kettlebell": "kettlebell"
+    "kettlebell": "kettlebell",
+    "barbell": "barbell",
+    "mobility": "mat",
+    "rehab": "mat"
   },
   "archetype_category_defaults": {
-    "kettlebell": "kettlebell"
+    "kettlebell": "kettlebell",
+    "combat_sport": "belt"
   }
 }

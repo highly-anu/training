@@ -48,8 +48,10 @@ slots:
     notes: "6 x 30/30 frog hops up stairs or uphill; four rounds, 3 minutes between rounds."
 
   - role: push_up_intervals
-    slot_type: time_domain
-    duration_minutes: 8
+    slot_type: emom
+    rounds: 15
+    work_sec: 10
+    rest_sec: 20
     exercise_filter:
       exercise_ids: [push_up]
       ordered: true

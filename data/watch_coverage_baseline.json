@@ -1,0 +1,27 @@
+{
+  "crossfit": {
+    "components_over_three": 6,
+    "duplicate_exercise_id": 10
+  },
+  "gym_jones": {
+    "components_over_three": 4,
+    "duplicate_exercise_id": 23,
+    "interval_in_prose": 1
+  },
+  "horsemen_gpp": {
+    "components_over_three": 5,
+    "duplicate_exercise_id": 51
+  },
+  "ido_portal": {
+    "duplicate_exercise_id": 8
+  },
+  "kelly_starrett": {
+    "cooldown_in_prose": 1
+  },
+  "starting_strength": {
+    "warmup_in_prose": 4
+  },
+  "uphill_athlete": {
+    "duplicate_exercise_id": 1
+  }
+}

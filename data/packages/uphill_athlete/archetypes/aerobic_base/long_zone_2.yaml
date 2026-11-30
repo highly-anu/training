@@ -2,6 +2,7 @@ id: long_zone_2
 name: Long Day
 modality: aerobic_base
 category: conditioning
+icon: mountain
 training_levels:
 - intermediate
 - advanced

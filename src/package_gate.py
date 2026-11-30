@@ -188,6 +188,32 @@ def _smoke(pkg: str) -> tuple[list[dict], list[dict]]:
     return problems, programs
 
 
+def _screen_warnings(pkg: str) -> list[dict]:
+    """What the package's sessions write only in words (src/prose_structure.py,
+    over every archetype: src/watch_coverage.package_findings): a warm-up or
+    cool-down no step carries, a clock no interval screen runs. The phone's
+    player and both watches draw a step only where a slot is, so the athlete
+    is told and no screen is. Legal — the session still generates — and
+    authoring; the app's builder holds its own packages to none."""
+    from src import prose_structure, watch_coverage
+    out = []
+    try:
+        findings = watch_coverage.package_findings(pkg)
+    except Exception:   # advice; never fails a package that generates
+        return []
+    # One warning for one sentence, however many sessions say it (a category's
+    # advice is in every workout of its pool).
+    said: dict = {}
+    for f in findings:
+        where = f"{f['archetype']}" + (f".{f['role']}" if f.get('role') else '')
+        said.setdefault((f['code'], f.get('text') or ''), []).append(where)
+    for (code, text), wheres in said.items():
+        names = ', '.join(wheres[:6]) + (f' and {len(wheres) - 6} more' if len(wheres) > 6 else '')
+        quote = f" (“{text}”)" if text else ''
+        out.append(_problem('smoke', code, f"{names}: {prose_structure.WORDS[code]}{quote} {prose_structure.FIX[code]}"))
+    return out
+
+
 def _coverage_warnings(programs: list) -> list[dict]:
     """What the generated weeks could not cover although the athlete had every
     implement: a session no archetype serves, one that stands in for another
@@ -298,6 +324,7 @@ def check_package(pkg_dir: str, *, smoke: bool = True, owner_prefix: str | None 
     found, programs = _smoke(pkg)
     problems += found
     warnings += _coverage_warnings(programs)
+    warnings += _screen_warnings(pkg)
     if any(p['code'] == 'raised' for p in found):
         skip(STAGES[4:], 'generation raised')
         return finish()

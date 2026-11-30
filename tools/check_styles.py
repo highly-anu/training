@@ -28,7 +28,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src import goals, implements, levels, loader, phases  # noqa: E402
+from src import goals, implements, levels, loader, phases, week_template  # noqa: E402
 from src.generator import generate  # noqa: E402
 # The per-phase loop is shared with the gate for one package (src/package_gate.py).
 from src.package_smoke import days_for as _days_for, smoke_philosophy  # noqa: E402
@@ -78,7 +78,7 @@ def composable_tracks() -> list[dict]:
                 for ph in track['phases']:
                     fw = fw_by_id.get(ph['framework_id'], {})
                     for cid, cat in (fw.get('categories') or {}).items():
-                        if cid != fw.get('warm_up_category'):
+                        if cid not in week_template.bracket_categories(fw):
                             levels |= {lv for aid in cat.get('archetypes') or []
                                        for lv in archetypes.get(aid, {}).get('training_levels') or LEVELS}
             else:

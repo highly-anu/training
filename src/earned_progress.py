@@ -47,7 +47,7 @@ def _key(session: dict, role: str) -> tuple:
     """The slot's identity across the program: its own session and role,
     whether the session stands alone or is the second piece of a day
     (`<archetype id>__<role>`, week_template.compose)."""
-    if '__' in role and not role.startswith('warm_up__'):
+    if '__' in role and not role.startswith(('warm_up__', 'cool_down__')):
         piece, bare = role.split('__', 1)
         return piece, bare
     return (session.get('archetype') or {}).get('id'), role

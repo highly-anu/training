@@ -62,6 +62,7 @@ deferred is under *Later*.
 | 23 | Levels: every package from novice to elite — all eleven done 2026-11-08; what is left is listed under Open | P2 | S | engine, content |
 | 24 | Manual builder: an athlete composes sessions, then a track, from existing exercises — in the Dev Lab first. A slot's own weight and steps (24.1), the server's session library (24.2) and the web's session builder (24.3), the program builder (24.4) and earned progression (24.5) are in; what is left is listed under Still to do | P1 | L | engine, API, web |
 | 25 | Sharing: a method, a program or a session as a link that opens on the web and in the app — all five steps are in (2026-11-25); what is left is listed under Open | P1 | L | API, web, iOS |
+| 26 | Session screens: every warm-up, cool-down and clock a step on the phone and both watches — the server and the packages are in (2026-11-30); one iOS and one Connect IQ release are left | P1 | M | API, content, iOS, watch |
 
 ---
 
@@ -2512,6 +2513,63 @@ Open:
    are tested), the share sheet from a session and the program, and Shared links in Settings.
 5. *A program regenerated mid-way* is shared from its first week: the recipe is the whole
    program, not where the sharer stands in it.
+
+---
+
+### 26. Session screens: every warm-up, cool-down and clock is a step — P1 · M
+
+**Why.** A method built with the package builder (twenty-two kettlebell workouts) said
+"warm up 5 minutes first" as a category's advice and "every minute on the minute for 20
+min" as a load's text. The phone's player and both watches draw a step only where a slot
+is and run a clock only where a slot's type has one, so the athlete was told and no
+screen was: no warm-up step, a for-time screen where an interval clock belonged. Read the
+same way, the shipped packages had warm-up slots only their notes called a warm-up, five
+work/rest pieces written as minutes, and two `watch.yaml` overrides keyed to roles no
+program has.
+
+**Done (2026-11-30, `feat/session-screens`), all by deploy — no app release.**
+- `today-session?spec=1`: `stage` on a step off the main work and `stageLabels`; an
+  interval's movements folded into its line; a step with no exercise named by its own role.
+- `src/week_template.py`: `cool_down_category`, a category's own `warm_up` / `cool_down`.
+- `watch.yaml` `roles:`; Wildman's get-up and paced-set screens reach real sessions.
+- `src/prose_structure.py`, `src/watch_coverage.py`, `tools/print_watch_steps.py`,
+  `test_watch_coverage.py` (baseline `data/watch_coverage_baseline.json`).
+- The package gate warns of a warm-up, cool-down or clock written only in words; the
+  builder holds its own packages to none, is told how to write them, and may give an
+  exercise a shipped demonstration (`media_from`, the `list_demos` tool).
+- Packages: Gym Jones' and Ido's warm-ups staged, five Gym Jones intervals on the clock,
+  Horsemen's recovery sessions main work.
+- Ten session icons, served as paths by `GET /api/icons`; the web draws served ones.
+
+**Open.**
+1. **The kettlebell method itself** — the owner runs Revise on it in production (the
+   builder now refuses a warm-up or a clock in words), then rebuilds the program from
+   tomorrow. A hand-fixed copy generated as intended locally: a warm-up pool a day type,
+   the four EMOMs and the 20/10 stations on the interval clock.
+2. **One iOS and one Connect IQ release** (docs/watch.md, the rows marked pending): the
+   stage as a label on a step and as groups in the pre-start list; the step's note
+   visible while it runs (a `cue` line; the Garmin draws none today); Swift folding
+   movements under an interval itself (the server's fold then stays for older builds, by
+   the `spec` version a client sends); a rest counted between the rounds of a rounds or
+   for-time piece (`round_rest_sec` is already in the load); supersets alternating (a
+   `groupId`); the round line beyond three movements; a step's identity by role
+   (`stepId`) in logs, timelines and lists, so an easy run that opens and closes a
+   session is two steps (`duplicate_exercise_id`, 93 sessions today); icons drawn from
+   `GET /api/icons` (a SwiftUI `Shape` from the path, the compiled symbol as fallback).
+3. **Prose a package still writes** (`tools/print_watch_steps.py --all --findings`):
+   Starting Strength's warm-up sets ("after the warm-up", "warm up with doubles or
+   singles") need the contract to prescribe work-up sets from the day's weight; Marcus
+   Filly's warm-up and cool-down are one timed row each whose movements are in its note;
+   BJJ's class warm-up likewise; Gym Jones' tabata row (blocks of intervals with rests
+   between). Each is a change to that package's record.
+4. **The icons await the owner's eye** (ios/docs/custom-icons.md: a drawn icon is
+   approved before it ships in a symbolset). The kettlebell's per-lift variants stay out
+   of the vocabulary as before.
+5. **A package modality's icon names are unchecked**: `display.icon` is a lucide name for
+   the web and an SF Symbol for the phone and watch, and a name neither has draws nothing.
+   The gate needs the two lists checked in to refuse one.
+6. **`data/watch_day_fixture.json` carries no staged step**: add a warm-up to its
+   synthetic day with the release that reads `stage`, so `WatchDayTests` decode one.
 
 ## Later
 

@@ -353,20 +353,9 @@
        "a": "reps",
        "b": "rpe_or_set",
        "gauge": "set",
-       "lines": "phases",
-       "lap": "next_side",
-       "template": "sets",
-       "phases": [
-        "roll",
-        "post",
-        "bridge",
-        "sweep",
-        "lunge",
-        "stand"
-       ],
-       "behaviours": {
-        "side_tracked": true
-       }
+       "lines": "last_then_next",
+       "lap": "complete_set",
+       "template": "sets"
       },
       "s1": {
        "title": [

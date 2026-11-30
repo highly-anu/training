@@ -4,7 +4,8 @@ A phase may declare `week_templates`: seven days per week of the phase, each
 `rest` or one or more day categories of its framework (`categories`). A
 category is a pool of named workouts taken in rotation, and the day's session
 is the next one the athlete can do as written — level, equipment, injuries,
-time — opened by a workout from the framework's `warm_up_category`. Nothing
+time — opened by a workout from the framework's `warm_up_category` and closed by
+one from its `cool_down_category` (a category may name its own for either). Nothing
 here scales a workout: one that does not fit is passed over for the next, then
 for the category's declared `fallback`, and the week says so.
 
@@ -26,10 +27,11 @@ def day_spec(day) -> dict | None:
     if day == REST:
         return None
     if isinstance(day, str):
-        return {'categories': [day], 'warm_up': None, 'light': False}
+        return {'categories': [day], 'warm_up': None, 'cool_down': None, 'light': False}
     if isinstance(day, list):
-        return {'categories': list(day), 'warm_up': None, 'light': False}
+        return {'categories': list(day), 'warm_up': None, 'cool_down': None, 'light': False}
     return {'categories': list(day['categories']), 'warm_up': day.get('warm_up'),
+            'cool_down': day.get('cool_down'),
             'light': bool(day.get('light'))}
 
 
@@ -89,6 +91,50 @@ def place_days(kept: list[tuple[int, dict]], preferred: list[int], forced_rest: 
     return list(zip(days, specs))
 
 
+# What opens and what closes a templated day, each a category of its own.
+BRACKETS = ('warm_up', 'cool_down')
+_BRACKET_NOTE = {'warm_up': 'Warm-up', 'cool_down': 'Cool-down'}
+
+
+def bracket_category(framework: dict, spec: dict, which: str) -> str | None:
+    """The category that opens (`warm_up`) or closes (`cool_down`) a day, or
+    None. The day says, else its first category does: false for none, a
+    category id for its own (a strength day's warm-up is not a conditioning
+    day's), true or nothing for the framework's `<which>_category`."""
+    categories = framework.get('categories') or {}
+    said = spec.get(which)
+    if said is None:
+        said = (categories.get(spec['categories'][0]) or {}).get(which)
+    if said is False:
+        return None
+    cat = said if isinstance(said, str) else framework.get(f'{which}_category')
+    return cat if cat in categories else None
+
+
+def bracket_categories(framework: dict, which: str | None = None) -> set:
+    """Every category of the framework that only opens or closes a day (or
+    only `which` of the two): never a day's own workout, never a pool a
+    regenerate picks from."""
+    kinds = (which,) if which else BRACKETS
+    out = {framework.get(f'{w}_category') for w in kinds}
+    for cat in (framework.get('categories') or {}).values():
+        out |= {cat.get(w) for w in kinds if isinstance(cat.get(w), str)}
+    return {c for c in out if c}
+
+
+def composed_part(role: str | None) -> tuple[str | None, str | None, str]:
+    """(bracket, archetype id, bare role) of a composed session's slot role:
+    ('warm_up', id, role) for `warm_up__<id>__<role>`, ('cool_down', …) for a
+    closing piece, (None, id, role) for a later piece's `<id>__<role>`, and
+    (None, None, role) for the first piece's own."""
+    parts = str(role or '').split('__')
+    if len(parts) == 3 and parts[0] in BRACKETS:
+        return parts[0], parts[1], parts[2]
+    if len(parts) == 2:
+        return None, parts[0], parts[1]
+    return None, None, str(role or '')
+
+
 def advice_for(category: dict, level: str | None) -> str | None:
     """A category's `advice` for the athlete's level: the method's
     recommendation, left to the athlete (when to move up a ladder or to the
@@ -132,10 +178,10 @@ def _prefixed(arch: dict, prefix: str, note: str = '', light: bool = False, bare
 
 
 def compose(pieces: list[tuple[str, dict]], warm: dict | None, light: bool, categories: dict,
-            level: str | None = None, light_share: float = 0.8) -> dict:
+            level: str | None = None, light_share: float = 0.8, cool: dict | None = None) -> dict:
     """One session's archetype: the warm-up's slots, then each piece's in the
-    day's order, each piece's first movement closing with its category's
-    advice for the athlete's level. Its id is the first piece's, so rotation,
+    day's order, then the cool-down's, each piece's first movement closing with
+    its category's advice for the athlete's level. Its id is the first piece's, so rotation,
     history and the analytics read the day's named workout."""
     main = pieces[0][1]
     slots = []
@@ -147,12 +193,15 @@ def compose(pieces: list[tuple[str, dict]], warm: dict | None, light: bool, cate
         slots += _prefixed(arch, '' if k == 0 else f"{arch['id']}__",
                            f"{arch['name']}: " if len(pieces) > 1 else '', light, bare=False,
                            advice=advice_for(categories.get(cat) or {}, level), light_share=light_share)
+    if cool:
+        slots += _prefixed(cool, f"cool_down__{cool['id']}__", f"Cool-down ({cool['name']}). ")
     minutes = sum(a.get('duration_estimate_minutes') or 0 for _, a in pieces) + \
-        ((warm or {}).get('duration_estimate_minutes') or 0)
+        ((warm or {}).get('duration_estimate_minutes') or 0) + ((cool or {}).get('duration_estimate_minutes') or 0)
     composed = {**main, 'name': ' + '.join(a['name'] for _, a in pieces), 'slots': slots,
                 'duration_estimate_minutes': minutes,
                 'required_equipment': sorted({e for _, a in pieces for e in a.get('required_equipment') or []}
-                                             | set((warm or {}).get('required_equipment') or []))}
+                                             | set((warm or {}).get('required_equipment') or [])
+                                             | set((cool or {}).get('required_equipment') or []))}
     composed.pop('scaling_eligible', None)    # each slot says, from its own piece
     return composed
 
@@ -195,7 +244,6 @@ def plan_week(entry: dict, framework: dict, constraints: dict, archetypes: dict,
         kept, sorted(constraints.get('preferred_days') or []),
         sorted(constraints.get('forced_rest_days') or []), day_minutes,
         lambda spec: categories.get(spec['categories'][0], {}).get('long_day', False))
-    warm_cat = framework.get('warm_up_category')
     schedule: dict = {}
     asking: list[dict] = []   # every pool asked for the day in hand (the trace)
     if trace is not None:
@@ -255,29 +303,34 @@ def plan_week(entry: dict, framework: dict, constraints: dict, archetypes: dict,
         if trace is not None:
             asking = trace['days'].setdefault(day, {'categories': list(spec['categories']), 'minutes': limit,
                                                     'asked': [], 'left_out': False})['asked']
-        warm_spec = categories.get(warm_cat) if warm_cat else None
-        wants_warm = bool(warm_spec) and (spec['warm_up'] if spec['warm_up'] is not None else
-                                          categories.get(spec['categories'][0], {}).get('warm_up', True))
-        # The shortest warm-up this athlete can do is what the day keeps free.
-        warm_min = min((archetypes[a].get('duration_estimate_minutes') or 0
-                        for a in (warm_spec or {}).get('archetypes', [])
+        warm_cat = bracket_category(framework, spec, 'warm_up')
+        cool_cat = bracket_category(framework, spec, 'cool_down')
+
+        def shortest(cat: str | None) -> float | None:
+            """The shortest workout of an opening or closing pool this athlete
+            can do: what the day keeps free for it."""
+            return min((archetypes[a].get('duration_estimate_minutes') or 0
+                        for a in (categories.get(cat) or {}).get('archetypes', [])
                         if a in archetypes and fits(archetypes[a], limit)), default=None)
-        if warm_min is None:
-            wants_warm = False
+
+        warm_min, cool_min = shortest(warm_cat), shortest(cool_cat)
+        wants_warm, wants_cool = warm_min is not None, cool_min is not None
         pieces = []
-        left = limit - (warm_min or 0 if wants_warm else 0)
+        left = limit - (warm_min or 0) - (cool_min or 0)
         for cat in spec['categories']:
             name = categories.get(cat, {}).get('name', cat)
             arch = own(cat, left)
             found = (cat, arch) if arch is not None else None
-            if found is None and wants_warm and not pieces:
-                # The written workout before its warm-up: without room for
-                # both, the athlete warms up on their own.
+            if found is None and (wants_warm or wants_cool) and not pieces:
+                # The written workout before its warm-up and cool-down: without
+                # room for all, the athlete does those on their own.
                 arch = own(cat, limit)
                 if arch is not None:
-                    found, wants_warm, left = (cat, arch), False, limit
+                    lost = ' or '.join(w for w, on in (('warm-up', wants_warm), ('cool-down', wants_cool)) if on)
+                    own_words = ' and '.join(w for w, on in (('warm up', wants_warm), ('cool down', wants_cool)) if on)
+                    found, wants_warm, wants_cool, left = (cat, arch), False, False, limit
                     notes.append(f"{arch['name']} fills {limit:g} minutes; its day has no "
-                                 'warm-up from the list — warm up on your own.')
+                                 f'{lost} from the list — {own_words} on your own.')
             if found is None:
                 found = fallback(cat, left)
             if found is None:
@@ -292,11 +345,16 @@ def plan_week(entry: dict, framework: dict, constraints: dict, archetypes: dict,
             if trace is not None:
                 trace['days'][day]['left_out'] = True
             continue
-        warm = None
+        warm = cool = None
+        used = sum(a.get('duration_estimate_minutes') or 0 for _, a in pieces)
         if wants_warm:
-            warm = own(warm_cat, limit - sum(a.get('duration_estimate_minutes') or 0 for _, a in pieces))
+            warm = own(warm_cat, limit - used - (cool_min or 0 if wants_cool else 0))
             if warm is None:
                 notes.append(f"No warm-up fits in {limit:g} minutes beside the day's workout; warm up on your own.")
+        if wants_cool:
+            cool = own(cool_cat, limit - used - ((warm or {}).get('duration_estimate_minutes') or 0))
+            if cool is None:
+                notes.append(f"No cool-down fits in {limit:g} minutes beside the day's workout; cool down on your own.")
         cat = pieces[0][0]
         schedule[day] = [{
             'modality': categories[cat]['modality'],
@@ -304,9 +362,11 @@ def plan_week(entry: dict, framework: dict, constraints: dict, archetypes: dict,
             'category_name': ' + '.join(categories[c]['name'] for c, _ in pieces),
             'pieces': [{'category': c, 'archetype_id': a['id'], 'name': a['name']} for c, a in pieces],
             **({'warm_up': {'archetype_id': warm['id'], 'name': warm['name']}} if warm else {}),
+            **({'cool_down': {'archetype_id': cool['id'], 'name': cool['name']}} if cool else {}),
             **({'light': True} if spec['light'] else {}),
             '_forced_archetype': compose(pieces, warm, spec['light'], categories, constraints.get('training_level'),
-                                         float((framework.get('progression_defaults') or {}).get('light_share', 0.8))),
+                                         float((framework.get('progression_defaults') or {}).get('light_share', 0.8)),
+                                         cool=cool),
         }]
     return schedule, list(dict.fromkeys(notes))
 
@@ -340,10 +400,10 @@ def regenerate_day(framework: dict, category: str | None, modality: str, constra
     by a warm-up that fits beside it. `choose` picks among the candidates (the
     route passes random.choice, so a regenerate gives something new)."""
     categories = framework.get('categories') or {}
-    warm_cat = framework.get('warm_up_category')
+    brackets = bracket_categories(framework)
     if category not in categories:
         category = next((c for c, spec in categories.items()
-                         if c != warm_cat and spec['modality'] == modality), None)
+                         if c not in brackets and spec['modality'] == modality), None)
     if category is None:
         return None
     spec = categories[category]
@@ -354,24 +414,28 @@ def regenerate_day(framework: dict, category: str | None, modality: str, constra
     if not found:
         return None
     main = choose(found)
-    warm = None
-    if spec.get('warm_up', True) and warm_cat in categories:
-        left = limit - (main.get('duration_estimate_minutes') or 0)
-        warms = [archetypes[a] for a in categories[warm_cat]['archetypes'] if a in archetypes and fits(archetypes[a], left)]
-        warm = choose(warms) if warms else None
+    day = {'categories': [category]}
+    left = limit - (main.get('duration_estimate_minutes') or 0)
+    picked = {}
+    for which in BRACKETS:
+        cat = bracket_category(framework, day, which)
+        fitting = [archetypes[a] for a in (categories.get(cat) or {}).get('archetypes', [])
+                   if a in archetypes and fits(archetypes[a], left)]
+        if fitting:
+            picked[which] = choose(fitting)
+            left -= picked[which].get('duration_estimate_minutes') or 0
+    warm, cool = picked.get('warm_up'), picked.get('cool_down')
     return {'modality': spec['modality'], 'category': category, 'category_name': spec['name'],
             'pieces': [{'category': category, 'archetype_id': main['id'], 'name': main['name']}],
             **({'warm_up': {'archetype_id': warm['id'], 'name': warm['name']}} if warm else {}),
+            **({'cool_down': {'archetype_id': cool['id'], 'name': cool['name']}} if cool else {}),
             '_forced_archetype': compose([(category, main)], warm, False, categories,
-                                         constraints.get('training_level'))}
+                                         constraints.get('training_level'), cool=cool)}
 
 
 def source_slot(archetype_id: str, role: str) -> tuple[str, str]:
     """(archetype id, role) of a composed session's slot: a warm-up's
-    `warm_up__<id>__<role>`, a second piece's `<id>__<role>`, else as given."""
-    parts = role.split('__')
-    if len(parts) == 3 and parts[0] == 'warm_up':
-        return parts[1], parts[2]
-    if len(parts) == 2:
-        return parts[0], parts[1]
-    return archetype_id, role
+    `warm_up__<id>__<role>`, a cool-down's `cool_down__<id>__<role>`, a second
+    piece's `<id>__<role>`, else as given."""
+    _, source, bare = composed_part(role)
+    return source or archetype_id, bare

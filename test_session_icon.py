@@ -60,8 +60,12 @@ def test_resolution() -> None:
     # whatever the archetype's category.
     barbell = {'modality': 'max_strength', 'archetype': {'id': 'not_an_archetype', 'category': 'kettlebell'},
                'exercises': [ea('wk_kb_halo', 'warm_up'), ea('back_squat', 'main', 'sets_reps')]}
-    check('barbell main lift → no icon', session_icon.session_icon(barbell) is None,
+    check('barbell main lift → the barbell, never the warm-up\'s bell', session_icon.session_icon(barbell) == 'barbell',
           str(session_icon.session_icon(barbell)))
+    plain = {'modality': 'aerobic_base', 'archetype': {'id': 'not_an_archetype', 'category': 'conditioning'},
+             'exercises': [ea('run_easy', 'main', 'time_domain')]}
+    check('a category with no icon of its own → none (the modality\'s is drawn)',
+          session_icon.session_icon(plain) is None, str(session_icon.session_icon(plain)))
     # No exercise to read: the archetype's category.
     empty = {'modality': 'power', 'archetype': {'id': 'not_an_archetype', 'category': 'kettlebell'},
              'exercises': []}
@@ -124,8 +128,18 @@ def test_api() -> None:
         'philosophy_id': 'starting_strength', 'num_weeks': 1,
         'constraints': {'days_per_week': 3, 'session_time_minutes': 75, 'training_level': 'novice',
                         'equipment': ['barbell', 'rack', 'plates', 'bench'], 'injury_flags': []}}).get_json() or {}
-    check('a barbell program has none', _icons(barbell) and not any(i for _, i in _icons(barbell)),
+    check('a barbell program leads with the barbell', _icons(barbell) and all(i == 'barbell' for _, i in _icons(barbell)),
           str(_icons(barbell)[:3]))
+    served = client.get('/api/icons').get_json()
+    ids = [i['id'] for i in served['icons']]
+    check('every icon of the vocabulary is served as a path on the 100 box, for a client that compiles none',
+          served['box'] == 100 and set(ids) == session_icon.icon_ids() and 'kettlebell' in ids
+          and all(i['d'].startswith('M') and i['d'].endswith('Z') and i['label'] for i in served['icons']), str(ids))
+    check('...in the vocabulary\'s order, with its version', ids == [i['id'] for i in session_icon.vocabulary()['icons']]
+          and served['version'] == session_icon.vocabulary()['version'])
+    import subprocess
+    current = subprocess.run([sys.executable, 'tools/icons/gen_workout_icons.py', '--check'], capture_output=True, text=True)
+    check('the served paths and the web\'s are what the glyphs draw', current.returncode == 0, current.stdout.strip())
 
     stored: dict = {}
     real = {k: getattr(db, k) for k in ('_get_pg_conn',)}

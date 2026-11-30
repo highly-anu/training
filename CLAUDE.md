@@ -190,6 +190,7 @@ All prefixed `/api/`:
 | GET | `/standards/suggestions` | results logged sessions suggest, pending, each in the server's words — value, level, what it would follow, `isBest`, `replacesText`, the session's name (`src/standard_results.py`) |
 | POST | `/standards/suggestions/<id>/confirm\|dismiss\|reopen` | save one as a result (the body may correct it: `text`, `value`, `kg`), "Not a test", or undo that; 404 when it is not the athlete's or not in a state that allows it, 503 when the write fails |
 | GET | `/modalities` | `Modality[]` |
+| GET | `/icons` | the session workout icons as paths: `{version, box: 100, icons: [{id, label, d, fallback}]}` (`session_icon.served`, from `data/commons/workout_icon_paths.json`); static, no sign-in — a client that draws them needs no release for a new icon |
 | GET | `/archetypes` | `Archetype[]` |
 | GET | `/ontology` | Lightweight projection with counts |
 | GET | `/constraints/equipment-profiles` | `EquipmentProfile[]` |
@@ -744,7 +745,13 @@ is the source of the patterns, not the neighbouring screen:
   exercise, tinted with its modality colour, the same on the web, phone, widgets and both
   watches. `src/session_icon.py` derives `icon` on every read (archetype or exercise `icon:`,
   else the lead exercise's category, `data/commons/workout_icons.json`) and the save and the
-  content hash strip it, like `phase_summary`. One icon so far: `kettlebell`. In Explore's
+  content hash strip it, like `phase_summary`. Ten icons since 2026-11-30 (`kettlebell`,
+  `barbell`, `dumbbell`, `rings`, `jump_rope`, `pack`, `stopwatch`, `mountain`, `mat`,
+  `belt`), each drawn once in `tools/icons/workout_glyphs.py`; `gen_workout_icons.py` writes
+  the web's table and `data/commons/workout_icon_paths.json`, which `GET /api/icons` serves
+  so a client that draws served paths needs no release for a new icon — the web does
+  (`components/icons/workoutIcons.ts`); the phone, widgets and watches still compile
+  `kettlebell` alone and draw the modality's icon for an id they lack (roadmap 26). In Explore's
   philosophy pages a modality is said by `components/shared/ModalityMark.tsx` alone — the
   session's icon, else the modality's, in its colour on a neutral surface (frontend-design
   §8.1; `designRules` fails a border, stripe or fill there). Web
@@ -1264,6 +1271,42 @@ way they own their analytics. Layout and the add-a-philosophy walk-through:
   watch stores them apart from the day (`weekAhead`), and `SyncCache` serves a
   cached day only if it is today's — yesterday's rest day used to stand in for
   a failed morning sync.
+- **A step exists only where a slot does** (since 2026-11-30, roadmap 26). The phone's
+  player and both watches draw one step a slot and run a clock only where the slot's type
+  has one; a note is on no screen during the step (the Garmin never draws it). So a
+  warm-up, a cool-down and a clock are written as structure, never as words:
+  - **Stage.** With `?spec=1` a step off the main work carries `stage` (`prep`, `finisher`,
+    `cooldown`) and the session `stageLabels`. `session_blocks.step_stages` is the one
+    reading, for the web's blocks too: the slot's own `stage`, a composed day's
+    `warm_up__` / `cool_down__` prefix, a contract step by its **block's** role
+    (`<module>_recovery` closes, the rest `<module>_<event>_recovery` between two events
+    does not), else the role through `slot_stages.yaml`. Derived on read, never stored.
+    No client draws it yet.
+  - **An interval of several movements is one step.** The `amrap_movement` slots under an
+    `emom` leave the list and the interval's line says them (`focus`: "2 Clean · 1 Press ·
+    3 Front squat", `api._fold_interval_movements`) — the Garmin folded them, the Apple
+    Watch and the phone drew each as a step after the clock.
+  - **A templated day may close as it opens** (`src/week_template.py`): `cool_down_category`
+    beside `warm_up_category`, and a category's own `warm_up: <category id>` /
+    `cool_down:` where a strength day and a conditioning day differ. `composed_part(role)`
+    reads a composed role; `bracket_categories(framework)` are the pools no day's own
+    workout comes from.
+  - **`watch.yaml` `roles:`** keys a screen by a step's stored role for any session — a
+    contract's `<module id>_<block role>`, which no archetype's `slots` has. Both of
+    Wildman's overrides were written for roles no program had (`main`, an archetype nothing
+    ran) and drew for nobody for a year; the tests passed because they hand-wrote the role.
+  - **What is only in words is found.** `src/prose_structure.py` (pure) names it —
+    `warmup_in_prose`, `cooldown_in_prose`, `interval_in_prose` (authoring), `rest_unshown`,
+    `superset_unshown`, `components_over_three`, `duplicate_exercise_id`,
+    `unfilled_dropped` (the screens' own limits today) — and reports only what the source
+    wrote: a session with no warm-up written gets none (CrossFit). `src/watch_coverage.py`
+    runs it over every package's programs; `tools/print_watch_steps.py <package|--all>
+    [--findings] [--packages-dir <overlay>]` prints every session as the watches get it,
+    for reading; `test_watch_coverage.py` fails on a `watch.yaml` entry no session reaches
+    and ratchets the rest on `data/watch_coverage_baseline.json` (`--update-baseline`).
+    The package gate warns of the authoring three over every archetype
+    (`watch_coverage.package_findings`, once a sentence), and the builder does not finish
+    with one (`package_gate._screen_warnings`; its `check_these` says the screens' limits).
 
 ## Workout Player (phone)
 
@@ -2002,6 +2045,9 @@ watch vocabulary (the Monkey C tests need the Connect IQ simulator open):
 
 ```bash
 SUPABASE_URL='' .venv/bin/python test_watch_spec.py   # resolver, payload, generated files, core neutrality
+SUPABASE_URL='' .venv/bin/python test_watch_coverage.py   # words with no step, screens written for nobody, per package; --update-baseline
+SUPABASE_URL='' .venv/bin/python tools/print_watch_steps.py <package|--all> [--findings]   # every session as the watches get it, for reading
+python3 tools/icons/gen_workout_icons.py [--check] [--html /tmp/icons.html]   # after a glyph or workout_icons.json change: the web's table and the served paths
 SUPABASE_URL='' .venv/bin/python garmin/tools/gen_watch_demo.py   # after a watch.yaml or vocabulary change
 garmin/TrainingCompanionCIQ/build.sh --release        # all products
 garmin/TrainingCompanionCIQ/build.sh --test           # the core's (:test) functions, in the simulator

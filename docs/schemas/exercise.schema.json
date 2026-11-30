@@ -40,9 +40,14 @@
       ],
       "description": "Which exercise library file this lives in."
     },
+    "media_from": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "description": "The id of an exercise whose demonstration, description and cues this one shows (loader.load_exercise_media): the same movement under another package's id. An entry of its own in exercise_media.yaml comes first; an id with no media shows nothing."
+    },
     "icon": {
       "type": "string",
-      "pattern": "^[a-z]+(\\.[a-z]+)*$",
+      "pattern": "^[a-z_]+(\\.[a-z_]+)*$",
       "description": "The workout icon of a session this exercise leads: an id from data/commons/workout_icons.json (src/session_icon.py). An archetype's own icon comes first."
     },
     "modality": {

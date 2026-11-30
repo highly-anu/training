@@ -77,7 +77,7 @@ def _piece_of(ea: dict, pieces: list[dict]) -> str | None:
     composed slot's role names its source ('warm_up__<id>__<role>',
     '<id>__<role>'); the first piece keeps its own roles."""
     role = str(ea.get('slot_role') or '')
-    if role.startswith('warm_up__'):
+    if role.startswith(('warm_up__', 'cool_down__')):
         return None
     for piece in pieces[1:]:
         if role.startswith(f"{piece['id']}__"):

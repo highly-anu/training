@@ -330,7 +330,7 @@ def _plan_week_tests(entry: dict, resolved_by_day: dict, archetypes: list, const
             # A templated day keeps its category (the day the test stands in
             # for); the replaced day's pieces and warm-up are not the test's.
             test_session = {k: v for k, v in session.items()
-                            if not k.startswith('_') and k not in ('pieces', 'warm_up', 'light', 'category_name')}
+                            if not k.startswith('_') and k not in ('pieces', 'warm_up', 'cool_down', 'light', 'category_name')}
             test_session['modality'] = arch.get('modality')
             populated = populate(test_session, arch)
             # The scored piece is every slot with a standard and the movements

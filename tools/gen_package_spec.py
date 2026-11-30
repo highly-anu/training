@@ -130,6 +130,7 @@ def block_values() -> str:
     kinds = loader.load_phase_kinds()
     levels = _yaml('commons', 'training_levels.yaml')
     watch = json.load(open(os.path.join(ROOT, 'data', 'commons', 'watch_vocabulary.json'), encoding='utf-8'))
+    icons = json.load(open(os.path.join(ROOT, 'data', 'commons', 'workout_icons.json'), encoding='utf-8'))
     from src.analytics import vocabulary as analytics_vocabulary
     primitives = sorted(analytics_vocabulary.to_client().get('primitives') or {})
     out = []
@@ -172,7 +173,10 @@ def block_values() -> str:
             '**Injury flags** (an exercise\'s `contraindicated_with`, a package pattern\'s `excluded_by`): '
             + _code(f['id'] for f in flags) + '.', '',
             f"**Analytics primitives** (`analytics.yaml` `primitive`): {_code(primitives)}.", '',
-            f"**Watch templates** (`watch.yaml` `template`): {_code(watch.get('templates') or {})}."]
+            f"**Watch templates** (`watch.yaml` `template`): {_code(watch.get('templates') or {})}.", '',
+            "**Session icons** (an archetype's or an exercise's `icon`; without one the lead exercise's category "
+            'chooses — ' + ', '.join(f'`{c}` → `{i}`' for c, i in (icons.get('exercise_category_defaults') or {}).items())
+            + " — else the modality's own icon is drawn): " + _code(i['id'] for i in icons.get('icons') or []) + '.']
     return '\n'.join(line for line in out if line is not None)
 
 

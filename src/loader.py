@@ -564,7 +564,28 @@ def load_exercise_media() -> dict:
                 merged.setdefault(key, value)
         else:
             merged.update(data)
+    # An exercise may show another's demonstration and cues (`media_from`): a
+    # package's own goblet squat is the movement a shipped one already shows.
+    # Its own entry, when it writes one, comes first.
+    index, _ = load_all_exercises()
+    for ex_id, ex in index.items():
+        source = ex.get('media_from')
+        if source and ex_id not in merged and source in merged:
+            merged[ex_id] = merged[source]
     return merged
+
+
+def demonstrated_exercises() -> list[dict]:
+    """[{id, name}] of the exercises that have a demonstration to show (an
+    animation in some exercise_media.yaml of their own): what another
+    exercise's `media_from` may name."""
+    index, _ = load_all_exercises()
+    media = load_exercise_media()
+    return sorted(({'id': ex_id, 'name': (index.get(ex_id) or {}).get('name') or ex_id}
+                   for ex_id, entry in media.items()
+                   if ex_id in index and not (index[ex_id] or {}).get('media_from')
+                   and ((entry or {}).get('animation') or {}).get('type') not in (None, 'none')),
+                  key=lambda e: e['name'].lower())
 
 
 def load_all_data() -> dict:

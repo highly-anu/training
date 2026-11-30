@@ -23,7 +23,8 @@ from __future__ import annotations
 
 import os
 
-from src import goals, implements, levels as _levels, loader, phases, session_blocks, session_icon, training_contract
+from src import (goals, implements, levels as _levels, loader, phases, session_blocks, session_icon,
+                 training_contract, week_template)
 from src.analytics import benchmarks_data
 from src.explore_links import policy_for, slot_exercises
 
@@ -125,6 +126,7 @@ def _template_week(phase: dict, framework: dict) -> dict:
     categories by name and modality."""
     categories = framework.get('categories') or {}
     warm = framework.get('warm_up_category')
+    cool = framework.get('cool_down_category')
 
     def piece(cat: str) -> dict:
         c = categories.get(cat) or {}
@@ -136,17 +138,19 @@ def _template_week(phase: dict, framework: dict) -> dict:
         for i, day in enumerate(template):
             spec = _day_spec(day)
             # week_template.plan_week's rule: the day says, else its first
-            # category does, else it is warmed up.
-            wants_warm = bool(spec and warm in categories) and (
-                spec['warm_up'] if spec.get('warm_up') is not None
-                else (categories.get(spec['categories'][0]) or {}).get('warm_up', True))
+            # category does, else it is warmed up (and cooled down) by the
+            # framework's own.
+            wants_warm = bool(spec and week_template.bracket_category(framework, spec, 'warm_up'))
+            wants_cool = bool(spec and week_template.bracket_category(framework, spec, 'cool_down'))
             days.append({'day': WEEKDAYS[i], 'rest': spec is None,
                          'pieces': [piece(c) for c in spec['categories']] if spec else [],
-                         'warmUp': wants_warm, 'light': bool(spec and spec.get('light'))})
+                         'warmUp': wants_warm, **({'coolDown': True} if wants_cool else {}),
+                         'light': bool(spec and spec.get('light'))})
         weeks.append(days)
     return {'kind': 'template', 'weeks': weeks,
             'dropOrder': [piece(c)['name'] for c in phase.get('drop_order') or []],
-            'warmUp': (categories.get(warm) or {}).get('name') if warm else None}
+            'warmUp': (categories.get(warm) or {}).get('name') if warm else None,
+            **({'coolDown': categories[cool].get('name')} if cool in categories else {})}
 
 
 def _day_spec(day) -> dict | None:
@@ -156,7 +160,8 @@ def _day_spec(day) -> dict | None:
         return {'categories': [day]}
     if isinstance(day, list):
         return {'categories': list(day)}
-    return {'categories': list(day['categories']), 'warm_up': day.get('warm_up'), 'light': day.get('light')}
+    return {'categories': list(day['categories']), 'warm_up': day.get('warm_up'),
+            'cool_down': day.get('cool_down'), 'light': day.get('light')}
 
 
 def _contract_items(blocks: list, exercises: dict) -> list[dict]:
@@ -472,7 +477,9 @@ def _sessions(phil: dict, track_docs: list, framework_ids: list, frameworks: dic
             placed.update(ids)
             groups.append({'kind': 'category', 'id': cid, 'name': cat.get('name') or words(cid),
                            'modality': cat.get('modality'), **advice_fields(cat.get('advice')),
-                           'warmUp': cid == fw.get('warm_up_category'), 'sessions': ids})
+                           'warmUp': cid in week_template.bracket_categories(fw, 'warm_up'),
+                           **({'coolDown': True} if cid in week_template.bracket_categories(fw, 'cool_down') else {}),
+                           'sessions': ids})
     for t in track_docs:
         for p in t['phases']:
             if p['week']['kind'] != 'contract':

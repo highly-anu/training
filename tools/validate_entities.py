@@ -143,8 +143,14 @@ def _extra_checks(data: dict, schema_filename: str, path: str | None = None) -> 
                 named = {c for w in ph['week_templates'] for d in w if d != 'rest'
                          for c in ([d] if isinstance(d, str) else d if isinstance(d, list) else d['categories'])}
                 named |= set(ph.get('drop_order') or [])
-                if fw.get('warm_up_category'):
-                    named.add(fw['warm_up_category'])
+                # What opens or closes a day: the framework's, a category's own,
+                # a template day's.
+                for which in ('warm_up', 'cool_down'):
+                    if fw.get(f'{which}_category'):
+                        named.add(fw[f'{which}_category'])
+                    named |= {c[which] for c in cats.values() if isinstance(c.get(which), str)}
+                    named |= {d[which] for w in ph['week_templates'] for d in w
+                              if isinstance(d, dict) and isinstance(d.get(which), str)}
                 for c in sorted(named - set(cats)):
                     errors.append(f"{where}: day category '{c}' is not in {fw.get('id')}'s categories")
                 for cid, cat in cats.items():

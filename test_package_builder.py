@@ -157,8 +157,9 @@ def test_built():
           and first['betas'] == ['server-side-fallback-2026-07-01'] and 'tool_choice' not in first
           and first['cache_control'] == {'type': 'ephemeral'})
     names = [t['name'] for t in first['tools']]
-    check('with the eight tools, each streamed eagerly and closed to other fields, and no web tool',
-          names == ['write_file', 'read_file', 'delete_file', 'list_files', 'get_schema', 'check_package', 'finish', 'decline']
+    check('with the nine tools, each streamed eagerly and closed to other fields, and no web tool',
+          names == ['write_file', 'read_file', 'delete_file', 'list_files', 'list_demos', 'get_schema', 'check_package',
+                    'finish', 'decline']
           and all(t['eager_input_streaming'] is True and t['input_schema']['additionalProperties'] is False
                   for t in first['tools']), names)
     opening = first['messages'][0]['content'][0]['text']
@@ -216,6 +217,23 @@ def test_fix_and_retry():
           row['status'] == 'done' and row['usage']['checks'] == 2, (row['status'], row.get('error'), row['usage']))
 
     clean()
+    stone_day = next(p for p in FILES if p.endswith('stone_day.yaml'))
+    worded = dict(FILES)
+    worded[stone_day] = FILES[stone_day].replace('sources:', 'notes: "Warm up five minutes first: easy carries."\nsources:')
+    script = Script(write_all(worded), say(use('check_package')),
+                    say(use('write_file', path=stone_day, content=FILES[stone_day])),
+                    say(use('finish', summary='Done.')))
+    row = run(script)
+    answer = json.loads(results_of(script.requests[2])[0]['content'])
+    check('a warm-up written only in words is a problem for the builder: no screen shows a note while they train',
+          answer['ok'] is False and [p['code'] for p in answer['problems']] == ['warmup_in_prose']
+          and 'Warm up five minutes first' in answer['problems'][0]['message']
+          and 'stage: prep' in answer['problems'][0]['message'], answer)
+    check('(the gate alone lets it in, with the warning)', package_store.check(ME, worded)['ok']
+          and 'warmup_in_prose' in {w['code'] for w in package_store.check(ME, worded)['warnings']})
+    check('and the build finishes once it is gone', row['status'] == 'done', (row['status'], row.get('error')))
+
+    clean()
     unschooled = dict(FILES)
     unschooled['philosophy.yaml'] = FILES['philosophy.yaml'] + 'not_a_field: 1\n'
     script = Script(write_all(unschooled), say(use('finish', summary='Done.')),
@@ -265,6 +283,35 @@ def test_tools():
     check('decline ends the build with the model\'s sentence', row['status'] == 'failed'
           and row['error'] == {'code': 'declined', 'message': 'Only testing.'}, row['error'])
     check('and installs nothing', package_store.get_package(ME, PKG) is None)
+
+
+def test_demos():
+    print('pictures: an exercise of the athlete\'s own shows a shipped demonstration')
+    clean()
+    import yaml
+    from src import loader
+    own = yaml.safe_load(FILES['exercises.yaml'])['exercises'][1]
+
+    def with_demo(params):
+        demos = json.loads(results_of(params)[0]['content'])
+        with_demo.demos = demos
+        text = FILES['exercises.yaml'].replace(f"  - id: {own['id']}\n", f"  - id: {own['id']}\n    media_from: {demos[0]['id']}\n")
+        return write_all({**FILES, 'exercises.yaml': text})
+    script = Script(say(use('list_demos')), with_demo, say(use('finish', summary='Done.')))
+    row = run(script)
+    demos = with_demo.demos
+    check('list_demos answers the shipped exercises that have a demonstration, by id and name',
+          len(demos) > 20 and all(set(d) == {'id', 'name'} for d in demos)
+          and not any(d['id'].startswith(package_store.owner_prefix(ME)) for d in demos), demos[:2])
+    check('the method installs', row['status'] == 'done', (row['status'], row.get('error')))
+    with loader.overlay(None):
+        shipped = loader.load_exercise_media()[demos[0]['id']]
+    mine = client.get(f"/api/exercises/{own['id']}/media").get_json()
+    check('and its exercise shows that demonstration and its cues', mine == shipped and mine.get('animation'), mine)
+    listed = next(e for e in client.get('/api/exercises').get_json() if e['id'] == own['id'])
+    check('...in the exercise list too', listed.get('animation') == shipped['animation'])
+    other = yaml.safe_load(FILES['exercises.yaml'])['exercises'][0]
+    check('an exercise that names none shows none', client.get(f"/api/exercises/{other['id']}/media").get_json() == {})
 
 
 def test_stops():
@@ -529,6 +576,16 @@ def test_program_text():
     deload = [_week(1, 'first', {1: _session('Legs', squat(50.0))}),
               _week(2, 'second', {1: _session('Legs', squat(45.0))}, deload=True)]
     check('a deload week\'s lighter load is not a restart', package_builder._check_these(deload) == [])
+    rounds = lambda **slot: ('clean', {'slot_type': 'rounds_for_time', **slot}, {'target_rounds': 5})   # noqa: E731
+    paired = lambda ex: (ex, {'slot_type': 'sets_reps', 'group': {'id': 'a', 'kind': 'superset'}}, {'sets': 3, 'reps': 8})  # noqa: E731
+    session = _session('Complex', rounds(rest_sec=90), paired('row'), paired('press'))
+    session['archetype'].update(id='complex', slots=[e['slot'] | {'role': e['slot_role']} for e in session['exercises']])
+    limits = package_builder._screen_limits([_week(1, 'first', {1: session})])
+    check('what the screens cannot show yet is said for the words the athlete reads: a rest between rounds, a superset',
+          len(limits) == 2 and 'no rest between the rounds' in limits[0] and 'Complex' in limits[0]
+          and 'superset' in limits[1], limits)
+    check('...and nothing for a session of plain sets',
+          package_builder._screen_limits([_week(1, 'first', {1: _session('Legs', squat(40.0))})]) == [])
     long = package_builder._program_text([_week(n, 'first', {1: _session('Legs', squat(40.0 + n))}) for n in range(1, 900)])
     check('a program longer than a check shows is cut at a line, and says so',
           len(long) < package_builder.PROBE['chars'] + 80 and long.endswith('than a check shows)'), len(long))
@@ -839,7 +896,7 @@ def test_build_report(write: bool):
 
 
 if __name__ == '__main__':
-    for test in (test_built, test_fix_and_retry, test_tools, test_stops, test_budgets, test_model_errors, test_resume,
+    for test in (test_built, test_fix_and_retry, test_tools, test_demos, test_stops, test_budgets, test_model_errors, test_resume,
                  test_revise, test_athlete_week, test_program_text, test_routes, test_imports):
         test()
     test_fixture('--write' in sys.argv)

@@ -51,6 +51,7 @@
               "zoneTarget": null
             }
           ],
+          "icon": "barbell",
           "isDeload": false,
           "modalityId": "max_strength",
           "sessionId": "3-Monday-0"
@@ -407,6 +408,7 @@
           "zoneTarget": null
         }
       ],
+      "icon": "barbell",
       "isDeload": false,
       "modalityId": "max_strength",
       "packageId": null,

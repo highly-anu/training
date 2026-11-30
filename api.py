@@ -454,7 +454,7 @@ def _static_paths() -> list[str]:
     return (['/api/philosophies', '/api/frameworks', '/api/archetypes', '/api/exercises', '/api/modalities',
              '/api/explore/links', '/api/philosophies/glance', '/api/analytics/specs', '/api/analytics/vocabulary',
              '/api/similarity', '/api/standards', '/api/standards?sex=male', '/api/standards?sex=female',
-             '/api/constraints/equipment-profiles', '/api/constraints/injury-flags', '/api/equipment', '/api/ontology']
+             '/api/constraints/equipment-profiles', '/api/constraints/injury-flags', '/api/equipment', '/api/icons', '/api/ontology']
             + [f"/api/philosophies/{g['id']}/describe" for g in explore_philosophy.glance_all()])
 
 
@@ -737,7 +737,7 @@ def _transform_program(raw: dict, goal: dict, constraints: dict, validation) -> 
                     **({'test': session['test']} if session.get('test') else {}),
                     # A templated day (src/week_template.py): its category, the
                     # named workouts it does and the warm-up that opens it.
-                    **{k: session[k] for k in ('category', 'category_name', 'pieces', 'warm_up', 'light')
+                    **{k: session[k] for k in ('category', 'category_name', 'pieces', 'warm_up', 'cool_down', 'light')
                        if session.get(k)},
                     # A composed program's track for this session, and its
                     # phase and framework (src/composition.py); absent alone.
@@ -845,6 +845,14 @@ def create_modality():
 @static_json
 def get_equipment():
     return jsonify(loader.load_equipment())
+
+
+@app.get('/api/icons')
+@static_json
+def get_icons():
+    """The session workout icons as paths (src/session_icon.served): a client
+    that draws them shows an icon added to the vocabulary without a release."""
+    return jsonify(_session_icon.served())
 
 
 @app.get('/api/constraints/equipment-profiles')
@@ -3362,7 +3370,7 @@ def _generate_session_inner(body):
         # An extra: counted only once done (analytics.context.Context.sessions).
         **({'added': True, 'provenance': _added_provenance(arch)} if add else {}),
         'is_deload': is_deload,
-        **{k: populated[k] for k in ('category', 'category_name', 'pieces', 'warm_up') if populated.get(k)},
+        **{k: populated[k] for k in ('category', 'category_name', 'pieces', 'warm_up', 'cool_down') if populated.get(k)},
         'duration_min': arch.get('duration_estimate_minutes') if arch else None,
         'exercises': cleaned,
     })
@@ -5232,11 +5240,6 @@ def _fmt_watch_load(slot_type: str, load: dict, rest_until_hr: int | None = None
     return ''
 
 
-def _humanize_role(role: str) -> str:
-    """'positional_sparring' -> 'Positional Sparring'. Names exercise-less blocks."""
-    return (role or 'Block').replace('_', ' ').title()
-
-
 @loader.scoped_cache
 def _exercise_bells() -> dict:
     """{exercise id: bells} for the double-bell exercises (exercises.yaml
@@ -5297,7 +5300,7 @@ def _encode_watch_exercise(ea: dict, modality: str, max_hr: int | None = None) -
 
     out = {
         'exerciseId': ex.get('id'),
-        'name': ex.get('name') or _humanize_role(slot_role),
+        'name': ex.get('name') or _session_blocks.step_name(slot_role),
         'slotType': slot_type,
         'slotRole': slot_role,
         'isMeta': is_meta,
@@ -5368,6 +5371,54 @@ def _encode_watch_exercise(ea: dict, modality: str, max_hr: int | None = None) -
     return out
 
 
+def _short_names(names: list[str]) -> list[str]:
+    """Movement names for one line of a watch: without a closing bracket's
+    aside, and without the word they all open with ("Kettlebell clean",
+    "Kettlebell strict press" → "Clean", "Strict press")."""
+    bare = [re.sub(r'\s*\([^)]*\)\s*$', '', n or '').strip() or (n or '') for n in names]
+    words = [n.split() for n in bare]
+    if len(bare) > 1 and all(len(w) > 1 for w in words) and len({w[0].lower() for w in words}) == 1:
+        bare = [' '.join(w[1:]) for w in words]
+    return [n[:1].upper() + n[1:] for n in bare]
+
+
+def _movement_count(e: dict, name: str) -> str:
+    """One movement of a round in a few characters: "2 Clean", "Row"."""
+    n = e.get('repsPerRound')
+    side = ' each side' if e.get('eachSide') else ''
+    return f"{n} {name}{side}" if n else name
+
+
+def _fold_interval_movements(exercises: list[dict]) -> list[dict]:
+    """An interval whose every round is several movements (an EMOM of a
+    complex: 2 cleans, 1 press, 3 front squats on the minute) as one step.
+
+    The movements under an `emom` slot (`parent_slot_role`) leave the list and
+    the interval's line says them — "2 Clean · 1 Press · 3 Front squat" — so
+    the clock runs the piece on every client. Each client folds the movements
+    of a rounds or for-time piece itself; under an interval the Garmin did and
+    the Apple Watch and the phone drew each as a step of its own after the
+    clock had finished."""
+    parents = {e['slotRole']: e for e in exercises
+               if e['slotRole'] and _watch_spec.template_for_slot_type(e['slotType']) == 'interval'}
+    if not parents:
+        return exercises
+    out, parts = [], {}
+    for e in exercises:
+        parent = parents.get(e.get('parentSlotRole') or '')
+        if parent is not None and parent is not e and e['slotType'] == 'amrap_movement':
+            parts.setdefault(parent['slotRole'], []).append(e)
+            continue
+        out.append(e)
+    for role, movements in parts.items():
+        lead = parents[role]
+        every = [lead] + movements
+        lead['focus'] = ' · '.join(_movement_count(m, n) for m, n in
+                                   zip(every, _short_names([m['name'] for m in every])))
+        lead['_folded'] = True
+    return out
+
+
 def _own_modality_display(modality: str) -> dict | None:
     """The display of a modality one of the athlete's own packages brings
     (vocabulary.yaml), with its `family` — what a watch that has never heard of
@@ -5408,6 +5459,8 @@ def encode_watch_session(s: dict, session_key: str, *, completed: bool = False,
     archetype = s.get('archetype') or {}
     exercises = [e for e in (_encode_watch_exercise(ea, modality, max_hr)
                              for ea in (s.get('exercises') or [])) if e is not None]
+    if spec_level >= 1:
+        exercises = _fold_interval_movements(exercises)
     refs = [e.pop('_standard', None) for e in exercises]
     fields = [e.pop('_fields', None) or [] for e in exercises]
     out = {
@@ -5443,8 +5496,20 @@ def encode_watch_session(s: dict, session_key: str, *, completed: bool = False,
         by_id = _bd.by_id() if any(refs) else {}
         vocab = _watch_spec.vocabulary()
         asked = (vocab.get('capture') or {}).get('asked') or []
+        # Where each step sits in the session (src/session_blocks.py): sent
+        # only off the main work, with each stage's word once a session.
+        stages = _session_blocks.step_stages(s)
+        labels: dict = {}
         for e, key, ref, logged in zip(exercises, keys, refs, fields):
             e['screen'] = key
+            stage = stages.get(e['slotRole']) or 'main'
+            if stage != 'main':
+                e['stage'] = stage
+                labels[stage] = _session_blocks.stage_label(stage)
+            # An interval whose rounds are several movements says them in its
+            # line (`_fold_interval_movements`).
+            if e.pop('_folded', False):
+                e['screen'] = key = _watch_spec.with_lines(table, key, 'focus')
             # What the watch asks at the end because the screen does not
             # record it (a timed kettlebell set's reps); a test asks for its
             # result instead.
@@ -5465,6 +5530,8 @@ def encode_watch_session(s: dict, session_key: str, *, completed: bool = False,
         out['packageId'] = package_id
         out['watch'] = _watch_spec.session_identity(package_id)
         out['screens'] = table
+        if labels:
+            out['stageLabels'] = labels
     return out
 
 

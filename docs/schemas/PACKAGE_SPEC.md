@@ -33,7 +33,8 @@ Philosophy          the method: beliefs, scope, and one or more tracks
 Two things belong to the engine, not to a package, and a package only chooses among them:
 **how a week is built** (three shapes, section 3) and **how a load progresses** (the
 progression models). A package cannot add a slot type, a progression or contract model, a
-phase kind, a training level, an intensity, a watch template or an icon.
+phase kind, a training level, an intensity, a watch template or an icon (it chooses one of
+the session icons listed in section 5).
 
 A package may **only draw on itself** (and on packages its philosophy lists in
 `borrows_from`). When it cannot fill a session or a slot, the slot is left empty and
@@ -181,9 +182,12 @@ it:
 The exercise comes from **this package's** `exercises.yaml` only, filtered by the athlete's
 level, equipment and injuries. A slot nothing fits is left empty with the reason.
 
-**Write a session so it can be drawn.** The apps show a session as blocks — what opens it,
-what repeats in rounds or every minute, the rests, what closes it — read from the slots,
-never from the notes:
+**Write a session so it can be drawn — and run.** The apps show a session as blocks — what
+opens it, what repeats in rounds or every minute, the rests, what closes it — and the
+phone's workout player and both watches run it step by step: one step for each slot, a clock
+where the slot's type has one. All of it is read from the slots, never from the notes: a
+note is on no screen while the athlete trains, so "warm up five minutes first" in a note is
+a warm-up nobody is shown.
 
 - Movements done together in rounds are **one piece**: the first movement's slot is the
   `for_time`, `rounds_for_time`, `amrap` or `emom` slot and carries `rounds`, the minutes
@@ -194,10 +198,29 @@ never from the notes:
 - Say where a slot sits with `stage`: `prep` (a warm-up), `main`, `finisher`, `cooldown`.
   Without it the slot's role is read (`warm_up`, `cool_down`, `…_finisher`), else it is
   main work.
+- **A warm-up or cool-down the method names is slots**, with their own exercises and their
+  minutes counted in `duration_estimate_minutes`: `stage: prep` slots first, `stage:
+  cooldown` slots last. A timed block with no one movement ("5 minutes easy, your choice")
+  is a `time_domain` slot with `skip_exercise: true`, named by its role. On week templates,
+  write the warm-up once as its own category of short `pool_only` archetypes and let the
+  days open with it: the framework's `warm_up_category`, or a category's own
+  `warm_up: <category id>` where a strength day and a conditioning day warm up differently
+  (`warm_up: false` for none); `cool_down_category` and `cool_down:` close a day the same
+  way. Where the method names neither, write neither — nothing is added for you.
+- **Anything on a clock is an `emom` slot** with `rounds`, `work_sec` and `rest_sec`: every
+  minute on the minute for 20 minutes is `rounds: 20, work_sec: 60, rest_sec: 0`; 20 s on
+  and 10 s off eight times is `rounds: 8, work_sec: 20, rest_sec: 10`. A complex done on
+  the minute is that slot with its other movements as `amrap_movement` slots under it.
+  Stations on a clock are one `emom` slot each, with a `skip_exercise` `time_domain` slot
+  between them for a timed rest. `for_time`, `rounds_for_time` and `amrap` have no minute
+  clock, and their screens count no rest between rounds: they are for pieces the athlete
+  paces.
 - Slots done as a superset or with alternating sets share a
   `group: {id: <any id>, kind: superset | alternate}`.
 - Keep `load` to what is lifted ("heavy bell, about your 5-rep press") and `notes` to how
-  to do the movement. Rounds, rests and "every minute" belong in the fields above.
+  to do the movement. Rounds, rests and "every minute" belong in the fields above. The gate
+  warns of a warm-up, a cool-down or a clock it finds only in words (`warmup_in_prose`,
+  `cooldown_in_prose`, `interval_in_prose`), and the app's builder does not finish with one.
 
 **`exercises.yaml`** — `exercises:` a list; each requires `id`, `name`, `category`,
 `modality` (a list), `equipment` (a list; `none` or `open_space` for nothing), `effort`.
@@ -278,6 +301,8 @@ entry a `primitive` with a `scope`. One entry is the `headline`.
 **Analytics primitives** (`analytics.yaml` `primitive`): `aerobic_efficiency`, `benchmark_level`, `distance`, `duration`, `hold_seconds`, `load_at_rpe`, `rate`, `rounds`, `session_completion`, `set_load`, `unlocks`, `zone_minutes`.
 
 **Watch templates** (`watch.yaml` `template`): `sets`, `hold`, `interval`, `rounds`, `for_time`, `distance`, `timed`, `round_timer`.
+
+**Session icons** (an archetype's or an exercise's `icon`; without one the lead exercise's category chooses — `kettlebell` → `kettlebell`, `barbell` → `barbell`, `mobility` → `mat`, `rehab` → `mat` — else the modality's own icon is drawn): `kettlebell`, `barbell`, `dumbbell`, `rings`, `jump_rope`, `pack`, `stopwatch`, `mountain`, `mat`, `belt`.
 <!-- /gen:values -->
 
 ## 6. How a package is checked
