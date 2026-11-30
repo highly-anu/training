@@ -1,25 +1,45 @@
 # How Wildman Kettlebell sessions look on the watch (docs/schemas/watch.schema.json).
+#
+# Every track runs on the training contract, whose steps carry its own roles
+# (`<module id>_<block role>`), and a module that shares another's day rides
+# in that module's archetype: the screens are keyed by role, for any session.
 id: wildman_kettlebell
 spec_version: 1
+roles:
+  # The get-up as practice: a timed block worked one side at a time, LAP
+  # switching sides, with the six positions under the rule.
+  getup_mobility_getup: &getup
+    title: [name, side, load]
+    lap: next_side
+    lines: phases
+    phases: [roll, post, bridge, sweep, lunge, stand]
+    behaviours: { side_tracked: true }
+  technique_getup: *getup
+  # The windmill, one side at a time.
+  getup_mobility_windmill:
+    title: [name, side, load]
+    lap: next_side
+    behaviours: { side_tracked: true }
+  # Timed sets paced to a target: the RPM is the session. The pace is the
+  # exercise's IKMF cap per minute, sent as targetRpm (there is no package
+  # default: one number cannot fit five events). A timed block puts it beside
+  # the clock; the rests between events keep the clock's own fields.
+  pentathlon_events_clean: &paced { b: rpm }
+  pentathlon_events_long_cycle_press: *paced
+  pentathlon_events_jerk: *paced
+  pentathlon_events_half_snatch: *paced
+  pentathlon_events_push_press: *paced
+  pentathlon_repeats_clean: *paced
+  pentathlon_repeats_long_cycle_press: *paced
+  pentathlon_repeats_jerk: *paced
+  pentathlon_repeats_half_snatch: *paced
+  pentathlon_repeats_push_press: *paced
 archetypes:
-  tgu_practice:
+  # The test's own events, as written in its archetype.
+  kb_pentathlon_test:
     slots:
-      # The get-up practice block: a timed block worked one side at a time,
-      # LAP switching sides, with the six positions under the rule.
-      main:
-        title: [name, side, load]
-        lap: next_side
-        lines: phases
-        phases: [roll, post, bridge, sweep, lunge, stand]
-        behaviours: { side_tracked: true }
-      accessory:
-        behaviours: { side_tracked: true }
-  kb_pentathlon_training:
-    slots:
-      # Timed sets paced to a target: the RPM is the session. The pace is the
-      # exercise's IKMF cap per minute, sent as targetRpm (there is no package
-      # default: one number cannot fit five events). A timed block puts it
-      # beside the clock.
-      main:
-        slot_types:
-          time_domain: { b: rpm }
+      clean: *paced
+      long_cycle_press: *paced
+      jerk: *paced
+      half_snatch: *paced
+      push_press: *paced

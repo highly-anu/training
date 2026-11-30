@@ -185,6 +185,27 @@ class Stages(unittest.TestCase):
 
     def test_a_composed_day(self):
         self.assertEqual(sb.stage_of('warm_up__w1__jog'), 'prep')
+        self.assertEqual(sb.stage_of('cool_down__c1__couch'), 'cooldown')
+        self.assertEqual(sb.stage_of('p1__main'), 'main')
+
+    def test_a_session_stages_its_steps_once_for_every_reader(self):
+        # A slot that says its stage, a composed day's prefixes, and a
+        # contract's step by its block's own role.
+        session = {'archetype': {'slots': [{'role': 'squats', 'stage': 'prep'}]},
+                   'modules': [{'id': 'swing'}, {'id': 'pentathlon_events'}],
+                   'exercises': [{'slot_role': r} for r in (
+                       'squats', 'main', 'cool_down__c1__couch', 'swing_prep', 'swing_recovery',
+                       'pentathlon_events_clean_recovery', 'pentathlon_events_recovery')]}
+        self.assertEqual(sb.step_stages(session), {
+            'squats': 'prep', 'main': 'main', 'cool_down__c1__couch': 'cooldown', 'swing_prep': 'prep',
+            'swing_recovery': 'cooldown', 'pentathlon_events_clean_recovery': 'main',
+            'pentathlon_events_recovery': 'cooldown'})
+        blocks = sb.for_session({**session, 'exercises': [
+            {'slot_role': 'swing_recovery', 'slot_type': 'skill_practice', 'load': {'duration_minutes': 2},
+             'exercise': {'id': 'halo', 'name': 'Halo'}}]})
+        self.assertEqual(blocks[0]['stage'], 'cooldown')
+        self.assertEqual(sb.step_name('warm_up__w1__easy_flow'), 'Easy Flow')
+        self.assertEqual(sb.step_name('positional_sparring'), 'Positional Sparring')
         self.assertEqual(sb.stage_of('p2__cool_down'), 'cooldown')
         self.assertEqual(sb.stage_of('p2__fran'), 'main')
 

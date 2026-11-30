@@ -11,6 +11,7 @@ watch's core.
 Resolution, most specific last (each layer deep-merges over the one before):
 
     package  defaults.slot_types.<type>
+    package  roles.<role>            (and its slot_types.<type>)
     archetype (keys at its top level apply to all of its slots)
     archetype slot_types.<type>
     archetype slots.<role>
@@ -96,14 +97,35 @@ def package_spec(package_id: str | None) -> dict:
     return _declared().get(package_id) or {}
 
 
+def role_matches(key: str, role: str | None) -> bool:
+    """Whether a watch.yaml slot key names a step's role: the role itself, or
+    a composed day's `warm_up__<id>__<role>` / `<id>__<role>` by its own role."""
+    if not role:
+        return False
+    return key == role or key == role.split('__')[-1]
+
+
+def _slot_entry(slots: dict, slot_role: str | None) -> dict:
+    """The archetype's entry for a step's role: the role as stored, else a
+    composed role's own (a templated day prefixes every piece after the first
+    with its archetype, and the warm-up with `warm_up__<id>__`)."""
+    if not slot_role:
+        return {}
+    return slots.get(slot_role) or slots.get(slot_role.split('__')[-1]) or {}
+
+
 def resolve(package_id: str | None, archetype_id: str | None,
             slot_role: str | None, slot_type: str | None) -> dict:
     """The screen spec for one slot of one archetype, fully resolved."""
     pkg = package_spec(package_id)
     layers = [((pkg.get('defaults') or {}).get('slot_types') or {}).get(slot_type or '')]
+    # A role the package names for any session: a contract's module keeps its
+    # screen on a day another module's archetype carries.
+    by_role = _slot_entry(pkg.get('roles') or {}, slot_role)
+    layers += [by_role, (by_role.get('slot_types') or {}).get(slot_type or '')]
     arch = (pkg.get('archetypes') or {}).get(archetype_id or '') or {}
     if arch:
-        slot = (arch.get('slots') or {}).get(slot_role or '') or {}
+        slot = _slot_entry(arch.get('slots') or {}, slot_role)
         layers += [
             _spec_part(arch),
             (arch.get('slot_types') or {}).get(slot_type or ''),
@@ -293,6 +315,19 @@ def spec_problems(archetype_list: list, installed: set, only: str | None = None)
             if slot_type not in vocab['defaults']['slot_types']:
                 problems.append(f"{where}: defaults name unknown slot type {slot_type!r}")
             problems.extend(spec_errors(screen, f"{where}: defaults.{slot_type}"))
+
+        # A role named for any session: its vocabulary here, whether a program
+        # has the role in src/watch_coverage.py (a contract composes its roles).
+        for role, screen in (spec.get('roles') or {}).items():
+            problems.extend(spec_errors(screen, f"{where}: roles.{role}"))
+            for slot_type, narrow in (screen.get('slot_types') or {}).items():
+                problems.extend(spec_errors(narrow, f"{where}: roles.{role}.{slot_type}"))
+                if slot_type not in vocab['defaults']['slot_types']:
+                    problems.append(f"{where}: roles.{role} names unknown slot type {slot_type!r}")
+                # The resolved screen for that slot type: an action its
+                # template allows, the behaviours its fields need.
+                problems.extend(resolved_errors(resolve(pkg, None, role, slot_type),
+                                                f"{where}: roles.{role}.{slot_type} (resolved)"))
 
         for arch_id, entry in (spec.get('archetypes') or {}).items():
             arch = archetypes.get(arch_id)

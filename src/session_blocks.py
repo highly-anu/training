@@ -31,6 +31,8 @@ _STAGES_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 # Slot types that are a piece: they carry the rounds or the minutes the
 # movements under them share.
 _PIECES = ('for_time', 'rounds_for_time', 'amrap', 'emom')
+# A composed day's opening and closing workouts (week_template.compose).
+_COMPOSED = {'warm_up': 'prep', 'cool_down': 'cooldown'}
 _LADDER = re.compile(r'^\s*(\d+(?:\s*-\s*\d+)+)\s*(.*)$')
 _EACH_SIDE = re.compile(r'\b(each|per|a)\s+(side|hand|arm|leg)\b|/\s*side', re.I)
 
@@ -51,13 +53,14 @@ def stage_label(stage: str) -> str:
 
 def stage_of(role: str | None, declared: str | None = None) -> str:
     """The slot's own `stage`, else its role read through the commons' table,
-    else main work. A composed day's warm-up (`warm_up__<id>__<role>`) opens it."""
+    else main work. A composed day's warm-up (`warm_up__<id>__<role>`) opens it
+    and its cool-down (`cool_down__<id>__<role>`) closes it."""
     if declared in stages():
         return declared
     role = str(role or '')
     parts = role.split('__')
-    if len(parts) == 3 and parts[0] == 'warm_up':
-        return 'prep'
+    if len(parts) == 3 and parts[0] in _COMPOSED:
+        return _COMPOSED[parts[0]]
     bare = parts[-1]
     for stage, patterns in (_table().get('roles') or {}).items():
         if any(fnmatch.fnmatch(bare, p) for p in patterns):
@@ -439,7 +442,8 @@ def _title(role) -> str:
 
 
 def _bare(role) -> str:
-    """A composed day's `warm_up__<id>__<role>` or `<id>__<role>` as its role."""
+    """A composed day's `warm_up__<id>__<role>`, `cool_down__<id>__<role>` or
+    `<id>__<role>` as its role."""
     return str(role or '').split('__')[-1]
 
 
@@ -483,15 +487,43 @@ def for_session(session: dict) -> list[dict]:
     """A session of a program: its exercises as prescribed."""
     arch = session.get('archetype') if isinstance(session.get('archetype'), dict) else {}
     written = {s.get('role'): s for s in arch.get('slots') or [] if isinstance(s, dict)}
+    stages = step_stages(session)
     items, names = [], {}
     for ea in session.get('exercises') or []:
         if not isinstance(ea, dict) or not ea.get('slot_role'):
             continue
-        items.append(_from_assignment(ea, written.get(ea['slot_role'])))
+        items.append({**_from_assignment(ea, written.get(ea['slot_role'])), 'stage': stages[ea['slot_role']]})
         ex = ea.get('exercise')
         if isinstance(ex, dict) and ex.get('name'):
             names[ea['slot_role']] = ex['name']
     return build(items, names=names)
+
+
+def step_stages(session: dict) -> dict:
+    """{slot role: stage} for a session's steps — the stage its own archetype's
+    slot writes, else the role's. What the watches and the phone's player are
+    told of a step (api.encode_watch_session); derived on read, never stored."""
+    arch = session.get('archetype') if isinstance(session.get('archetype'), dict) else {}
+    written = {s.get('role'): s.get('stage') for s in arch.get('slots') or [] if isinstance(s, dict)}
+    # A training contract's step is `<module id>_<block role>`: the block's
+    # own role is what says where it sits (a module's closing `recovery`, not
+    # the rest `<…>_<event>_recovery` between two events).
+    modules = sorted((str(m['id']) for m in session.get('modules') or []
+                      if isinstance(m, dict) and m.get('id')), key=len, reverse=True)
+    out = {}
+    for ea in session.get('exercises') or []:
+        role = ea.get('slot_role') if isinstance(ea, dict) else None
+        if not role:
+            continue
+        own = next((role[len(m) + 1:] for m in modules if role.startswith(m + '_')), role)
+        out[role] = stage_of(own, ea.get('stage') or written.get(role))
+    return out
+
+
+def step_name(role: str | None) -> str:
+    """A step with no exercise, named from its role: a composed day's
+    `warm_up__<id>__<role>` by its own role, not its address."""
+    return _bare(role).replace('_', ' ').strip().title() or 'Block'
 
 
 def _sessions(weeks: list):

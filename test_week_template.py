@@ -69,6 +69,48 @@ def test_rotation_equipment_time_and_fallback():
     assert with_sled[2][0]['category'] == 'pe'
 
 
+def test_a_cool_down_closes_the_day_and_a_category_names_its_own_warm_up():
+    arch = {**ARCH, 'c1': _arch('c1', 5), 'wc': _arch('wc', 5)}
+    cats = {**CATS,
+            'cool': {'name': 'Cool-down', 'modality': 'mobility', 'archetypes': ['c1'], 'warm_up': False,
+                     'cool_down': False},
+            'warm_pe': {'name': 'Conditioning warm-up', 'modality': 'mixed_modal_conditioning', 'archetypes': ['wc'],
+                        'warm_up': False, 'cool_down': False},
+            # A conditioning day opens with its own warm-up and has no cool-down.
+            'pe': {**CATS['pe'], 'warm_up': 'warm_pe', 'cool_down': False},
+            'warm': {**CATS['warm'], 'cool_down': False}}
+    fw = {'categories': cats, 'warm_up_category': 'warm', 'cool_down_category': 'cool'}
+    assert wt.bracket_categories(fw) == {'warm', 'cool', 'warm_pe'}
+    assert wt.bracket_categories(fw, 'cool_down') == {'cool'}
+    entry = {'week_template': ['str', 'pe', 'rest', 'rec', 'rest', 'rest', 'rest']}
+    week, notes = wt.plan_week(entry, fw, {'days_per_week': 3, 'session_time_minutes': 70}, arch, {},
+                               _fits(['tire']))
+    strength, conditioning, recovery = week[1][0], week[2][0], week[4][0]
+    assert strength['warm_up']['archetype_id'] == 'w1' and strength['cool_down']['archetype_id'] == 'c1'
+    roles = [s['role'] for s in strength['_forced_archetype']['slots']]
+    assert roles == ['warm_up__w1__main', 'warm_up__w1__b', 'main', 'b', 'cool_down__c1__main', 'cool_down__c1__b'], roles
+    assert strength['_forced_archetype']['duration_estimate_minutes'] == 10 + 50 + 5
+    assert strength['_forced_archetype']['slots'][4]['notes'].startswith('Cool-down (C1).')
+    assert wt.source_slot('s1', 'cool_down__c1__b') == ('c1', 'b')
+    assert wt.composed_part('cool_down__c1__b') == ('cool_down', 'c1', 'b')
+    assert wt.composed_part('p1__b') == (None, 'p1', 'b') and wt.composed_part('main') == (None, None, 'main')
+    # Its own warm-up, and none of the framework's cool-down.
+    assert conditioning['warm_up']['archetype_id'] == 'wc' and 'cool_down' not in conditioning
+    # A recovery day opens with nothing (its category says so) and still closes.
+    assert 'warm_up' not in recovery and recovery['cool_down']['archetype_id'] == 'c1'
+    # Without room for all three the written workout comes first, and the week says so.
+    tight, notes = wt.plan_week({'week_template': ['str'] + ['rest'] * 6}, fw,
+                                {'days_per_week': 1, 'session_time_minutes': 55}, arch, {}, _fits([]))
+    assert 'warm_up' not in tight[1][0] and 'cool_down' not in tight[1][0]
+    assert any('warm up and cool down on your own' in n for n in notes), notes
+    # A regenerate picks from the day's own pools, never from an opening or closing one.
+    day = wt.regenerate_day(fw, None, 'mixed_modal_conditioning', {'session_time_minutes': 70}, arch,
+                            _fits(['tire']), lambda xs: xs[0])
+    assert day['category'] == 'pe' and day['warm_up']['archetype_id'] == 'wc' and 'cool_down' not in day
+    day = wt.regenerate_day(fw, 'str', 'max_strength', {'session_time_minutes': 70}, arch, _fits([]), lambda xs: xs[0])
+    assert day['warm_up']['archetype_id'] == 'w1' and day['cool_down']['archetype_id'] == 'c1'
+
+
 def test_compose_prefixes_roles_and_marks_light_days():
     arch = wt.compose([('str', ARCH['s1']), ('pe', ARCH['p1'])], ARCH['w1'], True, CATS)
     roles = [s['role'] for s in arch['slots']]

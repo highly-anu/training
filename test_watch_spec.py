@@ -9,6 +9,8 @@
 - a throwaway package with its own watch.yaml reaches the today-session
   payload with no change to src/ or the watch's core;
 - a borrowed session shows its owner's screens;
+- a screen keyed by role reaches a contract's and a composed day's steps;
+- a step says its stage, and an interval of several movements is one step;
 - one session's screens stay small enough for the watch;
 - the watch's generated Vocab.mc and the demo programmes are current, and
   garmin/core names no package or archetype.
@@ -98,9 +100,15 @@ def test_declared_overrides():
            [('warm_up', 'time_domain'), ('technique_drilling', 'skill_practice')]]
     check('a BJJ class is a round timer on every block, with its fields',
           all(s['template'] == 'round_timer' and s['a'] == 'block_left' for s in bjj))
-    tgu = r('wildman_kettlebell', 'tgu_practice', 'main', 'skill_practice')
-    check('the Wildman get-up block switches sides on LAP and shows the side',
-          tgu['template'] == 'timed' and tgu['lap'] == 'next_side' and 'side' in tgu['title'])
+    # The contract's own role, on its own day and on a day another module's
+    # archetype carries (may_share_day).
+    for arch_id in ('kb_getup_mobility_practice', 'kb_ballistic_session'):
+        tgu = r('wildman_kettlebell', arch_id, 'getup_mobility_getup', 'skill_practice')
+        check(f'the Wildman get-up block switches sides on LAP and shows the side ({arch_id})',
+              tgu['template'] == 'timed' and tgu['lap'] == 'next_side' and 'side' in tgu['title']
+              and tgu['lines'] == 'phases')
+    rest = r('wildman_kettlebell', 'kb_pentathlon_training', 'pentathlon_events_jerk_recovery', 'time_domain')
+    check('...and the rest between two events keeps the clock\'s own fields', rest['b'] == 'zone_or_time', str(rest))
     inert = dict(r(None, None, None, 'time_domain'), behaviours={'side_tracked': True})
     check('side_tracked on a step that never alternates is an error',
           any('never alternates' in e for e in watch_spec.resolved_errors(inert, 'x')))
@@ -275,13 +283,80 @@ def test_pentathlon_pace():
 
     out = api.encode_watch_session(
         {'modality': 'strength_endurance', 'archetype': {'id': 'kb_pentathlon_training'},
-         'exercises': [{'slot_role': 'main', 'slot_type': 'time_domain', 'exercise': jerk,
+         # The role the contract gives the event's step.
+         'exercises': [{'slot_role': 'pentathlon_events_jerk', 'slot_type': 'time_domain', 'exercise': jerk,
                         'load': load}]}, '1-Monday-0', spec_level=1)
     ex = out['exercises'][0]
     check('the watch gets targetRpm', ex.get('targetRpm') == 20, str(ex.get('targetRpm')))
     spec = out['screens'][ex['screen']]
     check('the screen shows the pace and has no flat default',
           spec.get('b') == 'rpm' and 'metronome_rpm' not in (spec.get('behaviours') or {}), str(spec))
+
+
+def test_roles_stages_and_folded_intervals():
+    print('\na step says where it sits, and an interval of several movements is one step')
+    import api
+    ex = lambda i, n: {'id': i, 'name': n}                      # noqa: E731
+    # A composed day: the warm-up's slots under their prefix, the workout —
+    # an EMOM of a complex — and a closing stretch.
+    s = {'modality': 'strength_endurance',
+         'archetype': {'id': 'x_complex', 'slots': [{'role': 'opener', 'stage': 'prep'}]},
+         'exercises': [
+             {'slot_role': 'warm_up__w1__halo', 'slot_type': 'skill_practice', 'exercise': ex('halo', 'Halo'),
+              'load': {'duration_minutes': 2}},
+             {'slot_role': 'warm_up__w1__flow', 'slot_type': 'time_domain', 'meta': True,
+              'load': {'duration_minutes': 3}},
+             {'slot_role': 'opener', 'slot_type': 'sets_reps', 'exercise': ex('swing', 'Swing'),
+              'load': {'sets': 2, 'reps': 10}},
+             {'slot_role': 'complex', 'slot_type': 'emom', 'exercise': ex('clean', 'Clean'),
+              'load': {'target_rounds': 20, 'work_sec': 60, 'rest_sec': 0, 'reps_per_round': 2, 'format': 'emom'}},
+             {'slot_role': 'press', 'slot_type': 'amrap_movement', 'parent_slot_role': 'complex',
+              'exercise': ex('press', 'Press'), 'load': {'reps_per_round': 1}},
+             {'slot_role': 'squat', 'slot_type': 'amrap_movement', 'parent_slot_role': 'complex',
+              'exercise': ex('fsq', 'Front squat'), 'load': {'reps_per_round': 3}},
+             {'slot_role': 'row', 'slot_type': 'sets_reps', 'exercise': ex('row', 'Row'),
+              'load': {'sets': 2, 'reps': 10}},
+             {'slot_role': 'cool_down__c1__stretch', 'slot_type': 'static_hold', 'exercise': ex('couch', 'Couch stretch'),
+              'load': {'hold_seconds': 60}},
+         ]}
+    out = api.encode_watch_session(s, 'k', spec_level=1)
+    steps = {e['slotRole']: e for e in out['exercises']}
+    check('the warm-up, a slot that says so, and the cool-down carry their stage; main work none',
+          [(r, e.get('stage')) for r, e in steps.items()]
+          == [('warm_up__w1__halo', 'prep'), ('warm_up__w1__flow', 'prep'), ('opener', 'prep'),
+              ('complex', None), ('row', None), ('cool_down__c1__stretch', 'cooldown')],
+          str([(r, e.get('stage')) for r, e in steps.items()]))
+    check('each stage is worded once a session', out.get('stageLabels') == {'prep': 'Start', 'cooldown': 'Cool-down'},
+          str(out.get('stageLabels')))
+    check('a step with no exercise is named by its own role, not its address',
+          steps['warm_up__w1__flow']['name'] == 'Flow', steps['warm_up__w1__flow']['name'])
+    lead = steps['complex']
+    check('the movements of an interval leave the list and its line says them',
+          lead['focus'] == '2 Clean · 1 Press · 3 Front squat'
+          and out['screens'][lead['screen']]['template'] == 'interval'
+          and out['screens'][lead['screen']]['lines'] == 'focus', str(lead.get('focus')))
+    check('...so the clock runs the piece and nothing follows it as a step of its own',
+          'press' not in steps and 'squat' not in steps)
+    plain = api.encode_watch_session(s, 'k')
+    check('without spec nothing is folded and no stage is sent (builds before 1.4)',
+          len(plain['exercises']) == 8 and not any('stage' in e for e in plain['exercises'])
+          and 'stageLabels' not in plain)
+    amrap = {'modality': 'mixed_modal_conditioning', 'archetype': {'id': 'x'},
+             'exercises': [{'slot_role': 'a', 'slot_type': 'amrap', 'exercise': ex('swing', 'Swing'),
+                            'load': {'time_minutes': 20, 'reps_per_round': 10}},
+                           {'slot_role': 'b', 'slot_type': 'amrap_movement', 'parent_slot_role': 'a',
+                            'exercise': ex('row', 'Row'), 'load': {'reps_per_round': 5}}]}
+    check('a rounds piece keeps its movements: each client folds those itself',
+          len(api.encode_watch_session(amrap, 'k', spec_level=1)['exercises']) == 2)
+    # A contract's closing block and the rest between two events.
+    c = {'modality': 'strength_endurance', 'archetype': {'id': 'kb_pentathlon_training'},
+         'modules': [{'id': 'pentathlon_events'}],
+         'exercises': [{'slot_role': r, 'slot_type': 'time_domain', 'exercise': ex(r, r), 'load': {'duration_minutes': 3}}
+                       for r in ('pentathlon_events_prep', 'pentathlon_events_clean',
+                                 'pentathlon_events_clean_recovery', 'pentathlon_events_recovery')]}
+    got = [e.get('stage') for e in api.encode_watch_session(c, 'k', spec_level=1)['exercises']]
+    check("a contract's step is staged by its block's role: prep, the event, the rest between, the close",
+          got == ['prep', None, None, 'cooldown'], str(got))
 
 
 def test_server_fields_both_watches_use():
@@ -416,6 +491,7 @@ def main() -> int:
     test_throwaway_package_reaches_the_payload()
     test_borrowed_session_shows_its_owner()
     test_pentathlon_pace()
+    test_roles_stages_and_folded_intervals()
     test_server_fields_both_watches_use()
     test_a_test_step_says_its_standard()
     test_watch_side_is_current()
