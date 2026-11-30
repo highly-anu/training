@@ -38,7 +38,7 @@ _COOL = re.compile(r'\bcool(?:ing|ed)?[\s-]?downs?\b', re.I)
 _SECONDS = r'\d+\s*(?:s|sec|secs|seconds?)\b'
 _THEN = r'\s*(?:/|,|:|and|then)\s*'
 _INTERVAL = re.compile(
-    r'(?<!after the )(?<!before the )\bE\d*MOM\b|\bevery\s+(?:\d+\s+)?minutes?\b|\bon\s+the\s+minute\b|\btabata\b'
+    r'(?<!after the )(?<!before the )(?<!-)\bE\d*MOM\b(?!s?\s+(?:is|was|are)\s+(?:done|over|finished))|\bevery\s+(?:\d+\s+)?minutes?\b|\bon\s+the\s+minute\b|\btabata\b'
     rf'|{_SECONDS}\s*(?:on|of\s+work|work){_THEN}{_SECONDS}'
     rf'|{_SECONDS}{_THEN}{_SECONDS}\s*(?:off|of\s+rest|rest)\b',
     re.I)
@@ -156,6 +156,22 @@ def session_findings(session: dict, encoded: dict, extra_text: str = '') -> list
             continue
         add('unfilled_dropped', ea.get('slot_role'), '')
     return out
+
+
+# What a package's author can put right in the files, and what is the
+# screens' own limit today (said to an author, never held against a package).
+AUTHORING = ('warmup_in_prose', 'cooldown_in_prose', 'interval_in_prose')
+FIX = {
+    'warmup_in_prose': 'Write the warm-up as slots that open the session (`stage: prep`), or as a warm-up '
+                       "category the framework's days open with (`warm_up_category`, or a category's own "
+                       '`warm_up: <category id>`); a note is shown on no watch during the step.',
+    'cooldown_in_prose': 'Write the cool-down as slots that close the session (`stage: cooldown`), or as a '
+                         "category the framework's days close with (`cool_down_category`).",
+    'interval_in_prose': 'Make the slot an `emom` with `rounds`, `work_sec` and `rest_sec` (every minute on the '
+                         'minute for 20 minutes is rounds: 20, work_sec: 60, rest_sec: 0; the movements of each '
+                         'round are `amrap_movement` slots under it), so the clock runs it — or reword the text if '
+                         'it describes no clock.',
+}
 
 
 def counts(findings: list[dict]) -> dict:

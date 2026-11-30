@@ -146,6 +146,19 @@ to match. Exercises are prefixed too: you cannot see the shipped ids.
 with what you write". Read it before you choose between the scheduler and week templates: the scheduler computes \
 and ramps loads but puts sessions on days itself; week templates fix the days and the workouts, and prescribe as \
 written only when the framework says so.
+- The athlete trains from the phone's player or a watch, which run a session step by step: one step for each slot, \
+a clock where the slot's type has one. What is only in a note is on no screen while they train. So a warm-up or a \
+cool-down the method names is slots — `stage: prep` slots that open the session and `stage: cooldown` slots that \
+close it, or, with week templates, a small warm-up category the framework's days open with (`warm_up_category`, or a \
+category's own `warm_up: <category id>` when a strength day and a conditioning day warm up differently) — never a \
+sentence of advice. Give them their own light exercises and count their minutes in the session's length. Where the \
+athlete's source names no warm-up or cool-down, write none.
+- Anything on a clock is an `emom` slot: `rounds`, `work_sec`, `rest_sec` ("every minute on the minute for 20 \
+minutes" is rounds 20, work_sec 60, rest_sec 0; "20 s on, 10 s off, 8 times" is rounds 8, work_sec 20, rest_sec 10). \
+A complex done on the minute is that slot with its other movements as `amrap_movement` slots under it. Stations on a \
+clock are one `emom` slot each, with a `skip_exercise` `time_domain` slot (a role such as `rest_1`) for a timed \
+rest between them. `rounds_for_time`, `for_time` and `amrap` have no minute clock and count no rest: use them for \
+pieces the athlete paces themselves. The check reports a warm-up, a cool-down or a clock it finds only in words.
 - What a package cannot express yet: a load computed as a percentage of a max, a load that goes up only after a \
 session went well, sets or reps that grow week by week at one load (write a phase per step, each with its own \
 version of the session), a set of as many reps as possible recorded as such, a session pinned to a weekday on the \
@@ -421,6 +434,34 @@ def _check_these(weeks: list) -> list[str]:
     return notes
 
 
+def _screen_limits(weeks: list) -> list[str]:
+    """What the phone's player and the watches cannot show of these sessions
+    yet, for the words the athlete reads: nothing an author can change in the
+    structure (a warm-up or a clock written only in words is a problem of the
+    check itself, src/package_gate._screen_warnings)."""
+    from src import prose_structure, watch_coverage
+    try:
+        findings = watch_coverage.program_findings(weeks)
+    except Exception as e:
+        _log.warning('screen limits not read: %s', e)
+        return []
+    said = {
+        'rest_unshown': 'The screens count no rest between the rounds of a rounds or for-time piece ({names}): the '
+                        'athlete rests on their own, so the rest must be in the words they read (the slot\'s `load`).',
+        'superset_unshown': 'A superset is drawn as blocks on the session page, but the player and the watches run '
+                            'all sets of one movement, then all of the other ({names}). Where the pairing matters, '
+                            'write it as one piece: a `rounds_for_time` slot with the second movement under it.',
+        'components_over_three': 'A round of more than three movements shows three on the watch\'s line ({names}); '
+                                 'the session page lists them all. Fine for a complex the athlete learns once.',
+    }
+    out = []
+    for code, text in said.items():
+        names = list(dict.fromkeys(f['archetype_name'] or f['archetype'] for f in findings if f['code'] == code))
+        if names:
+            out.append(text.format(names=', '.join(names[:4]) + (' …' if len(names) > 4 else '')))
+    return out
+
+
 def athlete_program(answers: dict):
     """A probe for package_store.check: with the draft laid out and every gate
     passed, each track's whole program generated with the athlete's own
@@ -474,7 +515,7 @@ def athlete_program(answers: dict):
                 out[key] = report[key][:10]
         if raw.get('compromises'):
             out['compromises'] = [str(c)[:300] for c in raw['compromises']][:8]
-        notes = _check_these(weeks)
+        notes = _check_these(weeks) + _screen_limits(weeks)
         if notes:
             out['check_these'] = notes
         return out

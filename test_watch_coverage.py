@@ -82,7 +82,8 @@ def test_clocks_rests_and_supersets():
                   'Tabata: as many as you can', '15 x 10 seconds, 20 seconds rest'):
         check(f'"{words}" on a timed block',
               codes([{'role': 'station', 'slot_type': 'time_domain', 'notes': words}]) == ['interval_in_prose'], words)
-    for words in ('300 seconds on rings, broken as needed.', 'Rest 45 s, then repeat.', '3 minutes easy'):
+    for words in ('300 seconds on rings, broken as needed.', 'Rest 45 s, then repeat.', '3 minutes easy',
+                  'After the EMOM: squats straight into rows.', 'Romanian deadlift or barbell row post-EMOM.'):
         check(f'"{words}" is no clock', codes([{'role': 'station', 'slot_type': 'time_domain', 'notes': words}]) == [])
     check('a rest between rounds the for-time screen never counts',
           codes([{'role': 'complex', 'slot_type': 'rounds_for_time', 'rest_sec': 150}]) == ['rest_unshown'])

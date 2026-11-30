@@ -225,6 +225,56 @@ def test_generation_findings():
         package_smoke.smoke_package, package_smoke.audit_program = real_smoke, real_audit
 
 
+def test_words_with_no_step():
+    print('a warm-up and a clock written only in words')
+    # Every id of the scratch package under a new name, so two copies do not collide.
+    def staged(name: str, edit) -> dict:
+        dest = os.path.join(FOLDER, f'{name}_minimal')        # the folder is the id
+        shutil.copytree(os.path.join(FOLDER, SCRATCH), dest)
+        for root, _dirs, names in os.walk(dest):
+            for n in names:
+                path = os.path.join(root, n)
+                text = open(path, encoding='utf-8').read().replace('scratch_', f'{name}_')
+                target = os.path.join(root, n.replace('scratch_', f'{name}_'))
+                os.remove(path)
+                open(target, 'w', encoding='utf-8').write(edit(os.path.relpath(target, dest), text))
+        try:
+            return package_gate.check_package(dest)
+        finally:
+            shutil.rmtree(dest)
+
+    def in_words(path, text):
+        if path.endswith('stone_day.yaml'):
+            text = text.replace('sources:', 'notes: "Warm up five minutes first: carries and easy lifts."\nsources:')
+            text = text.replace('    rest_sec: 90', '    rest_sec: 90\n    notes: "One carry every minute on the minute."')
+        return text
+
+    r = staged('wordsa', in_words)
+    said = {w['code']: w['message'] for w in r['warnings']}
+    check('the package still passes: these are warnings', r['ok'], r['problems'][:3])
+    check('the warm-up no step carries is named, with the source\'s own sentence and what to write',
+          'Warm up five minutes first' in said.get('warmup_in_prose', '') and 'stage: prep' in said['warmup_in_prose'],
+          said)
+    check('...and the clock no interval screen runs', 'every minute on the minute' in said.get('interval_in_prose', '')
+          and '`emom`' in said['interval_in_prose'], said)
+    check('each is a warning of the generation stage, which the builder holds its own packages to',
+          all(w['stage'] == 'smoke' for w in r['warnings'] if w['code'].endswith('_in_prose')))
+
+    def as_steps(path, text):
+        if path.endswith('stone_day.yaml'):
+            text = in_words(path, text).replace('  - role: stone_to_shoulder', '  - role: easy_lifts\n'
+                '    slot_type: sets_reps\n    stage: prep\n    sets: 2\n    reps: 3\n    intensity: low\n'
+                '    exercise_filter:\n      movement_pattern: wordsb_shouldering\n  - role: stone_to_shoulder')
+            text = text.replace('    slot_type: sets_reps\n    sets: 3\n    reps: 1',
+                                '    slot_type: emom\n    rounds: 10\n    work_sec: 60\n    rest_sec: 0\n    reps_per_round: 1')
+        return text
+
+    r = staged('wordsb', as_steps)
+    check('written as an opening slot and an interval, neither is said',
+          r['ok'] and not [w for w in r['warnings'] if w['code'].endswith('_in_prose')],
+          {'problems': r['problems'][:3], 'warnings': r['warnings'][:3]})
+
+
 def test_tools_share_it():
     print('the tools run the same code')
     from tools import add_package, check_provenance, check_styles
@@ -250,6 +300,7 @@ def main() -> int:
     test_schema()
     test_ids()
     test_generation_findings()
+    test_words_with_no_step()
     test_tools_share_it()
     if FAILURES:
         print(f'{len(FAILURES)} failed')

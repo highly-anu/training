@@ -337,6 +337,10 @@ def test_roles_stages_and_folded_intervals():
           and out['screens'][lead['screen']]['lines'] == 'focus', str(lead.get('focus')))
     check('...so the clock runs the piece and nothing follows it as a step of its own',
           'press' not in steps and 'squat' not in steps)
+    check('the line is short enough for a watch: no shared first word, no aside in brackets',
+          api._short_names(['Kettlebell clean', 'Kettlebell strict press', 'Kettlebell front squat (one bell racked)'])
+          == ['Clean', 'Strict press', 'Front squat']
+          and api._short_names(['Kettlebell snatch', 'Burpee']) == ['Kettlebell snatch', 'Burpee'])
     plain = api.encode_watch_session(s, 'k')
     check('without spec nothing is folded and no stage is sent (builds before 1.4)',
           len(plain['exercises']) == 8 and not any('stage' in e for e in plain['exercises'])

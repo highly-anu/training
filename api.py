@@ -5363,11 +5363,22 @@ def _encode_watch_exercise(ea: dict, modality: str, max_hr: int | None = None) -
     return out
 
 
-def _movement_count(e: dict) -> str:
+def _short_names(names: list[str]) -> list[str]:
+    """Movement names for one line of a watch: without a closing bracket's
+    aside, and without the word they all open with ("Kettlebell clean",
+    "Kettlebell strict press" → "Clean", "Strict press")."""
+    bare = [re.sub(r'\s*\([^)]*\)\s*$', '', n or '').strip() or (n or '') for n in names]
+    words = [n.split() for n in bare]
+    if len(bare) > 1 and all(len(w) > 1 for w in words) and len({w[0].lower() for w in words}) == 1:
+        bare = [' '.join(w[1:]) for w in words]
+    return [n[:1].upper() + n[1:] for n in bare]
+
+
+def _movement_count(e: dict, name: str) -> str:
     """One movement of a round in a few characters: "2 Clean", "Row"."""
     n = e.get('repsPerRound')
     side = ' each side' if e.get('eachSide') else ''
-    return f"{n} {e['name']}{side}" if n else e['name']
+    return f"{n} {name}{side}" if n else name
 
 
 def _fold_interval_movements(exercises: list[dict]) -> list[dict]:
@@ -5393,7 +5404,9 @@ def _fold_interval_movements(exercises: list[dict]) -> list[dict]:
         out.append(e)
     for role, movements in parts.items():
         lead = parents[role]
-        lead['focus'] = ' · '.join(_movement_count(m) for m in [lead] + movements)
+        every = [lead] + movements
+        lead['focus'] = ' · '.join(_movement_count(m, n) for m, n in
+                                   zip(every, _short_names([m['name'] for m in every])))
         lead['_folded'] = True
     return out
 

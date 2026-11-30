@@ -15,9 +15,103 @@ from __future__ import annotations
 
 import json
 
-from src import loader, prose_structure, watch_spec
+from src import loader, prose_structure, session_blocks, watch_spec
 
 PROFILES = ('ideal', 'level-')
+
+
+def sketch(session: dict) -> dict:
+    """What the watch gets for a session, as far as prose_structure reads it —
+    each step's role, slot type, stage, the template its screen resolves to —
+    from a session as generated or as stored, without the route's encoder (the
+    package gate and the builder read programs where no route runs). The steps
+    it keeps and folds are the encoder's: no step for an empty or injury-skipped
+    slot, one step for an interval and its movements."""
+    arch_id = (session.get('archetype') or {}).get('id')
+    package = watch_spec.session_package(session)
+    stages = session_blocks.step_stages(session)
+    steps = []
+    for ea in session.get('exercises') or []:
+        if not isinstance(ea, dict):
+            continue
+        slot = ea.get('slot') or {}
+        ex = ea.get('exercise') or {}
+        meta = bool(ea.get('meta') or ea.get('skip_exercise') or slot.get('skip_exercise'))
+        if ea.get('injury_skip') or (not ex and not meta):
+            continue
+        role = ea.get('slot_role') or ''
+        slot_type = ea.get('slot_type') or slot.get('slot_type') or 'sets_reps'
+        load = ea.get('load') if isinstance(ea.get('load'), dict) else {}
+        template = watch_spec.resolve(package, arch_id, role or None, slot_type)['template']
+        stage = stages.get(role) or 'main'
+        steps.append({'exerciseId': ex.get('id'), 'name': ex.get('name') or session_blocks.step_name(role),
+                      'slotRole': role, 'slotType': slot_type, 'isMeta': meta,
+                      'parentSlotRole': ea.get('parent_slot_role') or slot.get('parent_slot_role'),
+                      'repsPerRound': load.get('reps_per_round'), 'repScheme': load.get('rep_scheme'),
+                      'screen': template, **({'stage': stage} if stage != 'main' else {})})
+    intervals = {e['slotRole'] for e in steps if e['screen'] == 'interval'}
+    steps = [e for e in steps if not (e['slotType'] == 'amrap_movement' and e['parentSlotRole'] in intervals)]
+    return {'archetypeId': arch_id, 'packageId': package, 'exercises': steps,
+            'screens': {e['screen']: {'template': e['screen']} for e in steps}}
+
+
+def program_findings(weeks: list) -> list[dict]:
+    """What a generated program's sessions write only in words, once per
+    archetype and slot: each finding with its `archetype` (id and name)."""
+    out, seen = [], set()
+    for week in weeks or []:
+        for sessions in (week.get('schedule') or {}).values():
+            for session in sessions or []:
+                arch = session.get('archetype') if isinstance(session.get('archetype'), dict) else None
+                if not arch:
+                    continue
+                for f in prose_structure.session_findings(session, sketch(session)):
+                    key = (f['code'], arch.get('id'), f['role'])
+                    if key not in seen:
+                        seen.add(key)
+                        out.append({**f, 'archetype': arch.get('id'), 'archetype_name': arch.get('name')})
+    return out
+
+
+def package_findings(package: str) -> list[dict]:
+    """What each session shape of a package writes only in words, read from
+    its files — every archetype, whether or not a generated week reaches it
+    (a pool of twenty workouts shows four in a week). An archetype is read as
+    the session it becomes: with its category's advice, and opened or closed
+    by the warm-up or cool-down its framework's days compose around it
+    (src/week_template.py). Only what an author can put right
+    (`prose_structure.AUTHORING`); what needs the athlete's exercises — two
+    steps on one exercise, an empty slot — is a generated program's to say."""
+    from src import week_template
+    frameworks = [f for f in loader.load_all_frameworks().values() if f.get('_package') == package
+                  or f.get('source_philosophy') == package]
+    out = []
+    for arch in loader.load_all_archetypes():
+        if arch.get('_package') != package:
+            continue
+        homes = [(fw, cid, cat) for fw in frameworks for cid, cat in (fw.get('categories') or {}).items()
+                 if arch.get('id') in (cat.get('archetypes') or [])]
+        if any(cid in week_template.bracket_categories(fw) for fw, cid, _ in homes):
+            continue                        # itself a warm-up or a cool-down: read with the day it opens
+        advice = []
+        for _fw, _cid, cat in homes:
+            said = cat.get('advice')
+            advice += list(said.values()) if isinstance(said, dict) else [said]
+        session = {'archetype': arch, 'exercises': [
+            {'slot_role': s.get('role'), 'slot': s, 'exercise': {'id': f"_{s.get('role')}", 'name': s.get('role')}}
+            for s in arch.get('slots') or [] if isinstance(s, dict) and s.get('role')]}
+        composed = {which: bool(homes) and all(week_template.bracket_category(fw, {'categories': [cid]}, which)
+                                               for fw, cid, _ in homes)
+                    for which in week_template.BRACKETS}
+        for f in prose_structure.session_findings(session, sketch(session),
+                                                  ' '.join(a for a in advice if isinstance(a, str))):
+            if f['code'] not in prose_structure.AUTHORING:
+                continue
+            if (f['code'], composed['warm_up']) == ('warmup_in_prose', True) \
+                    or (f['code'], composed['cool_down']) == ('cooldown_in_prose', True):
+                continue
+            out.append({**f, 'archetype': arch.get('id'), 'archetype_name': arch.get('name')})
+    return out
 
 
 def _shape(session: dict, encoded: dict) -> tuple:
