@@ -2543,6 +2543,32 @@ scheduled ahead of the ranked list.
 - **iOS Library tab** — the contextual exercise sheet exists
   (`ExerciseDetailSheet`, design-system §6.14); a tab only once there is
   content to browse rather than look up.
+- **A dev environment the phone can reach: the API on the NAS, over Tailscale** —
+  hardware testing is the phone and the watch, with no Mac beside them, and the only
+  server either can reach is production. Simulators and worktrees are off production by
+  default since 2026-11-30 (#356), after the transfer-quota outage of 2026-11-27; a
+  phone has no such target. The server side is the API's Docker image and a Postgres on
+  the NAS, published with `tailscale serve` (HTTPS on the NAS's `ts.net` name: the app
+  allows plain HTTP to localhost only, and Connect IQ requires HTTPS), on a database
+  seeded from a `scripts/backup_prod.sh` dump or a sample history. Three things to
+  settle on the app side first:
+  - **Which build can switch target — deferred 2026-11-30, the owner's choice.**
+    TestFlight builds are release builds and the switch in Settings ▸ Diagnostics is
+    debug-only (`SettingsView.apiTargetSection`, `#if DEBUG`). Either (a) the switch
+    opens in release builds to accounts with the `dev` role — the role is read from a
+    production token, so the phone signs in before it can switch, and the choice must
+    survive leaving production; no Mac needed after that, and every tester's build
+    carries the code — or (b) a debug build is installed on the phone from the Mac —
+    no code in the shipped app, but a Mac each time the build changes, and a
+    free-standing debug install expires. (a) fits testing without a Mac; (b) is no
+    work now.
+  - **Sign-in.** A dev server runs with Supabase unset and answers as `local-dev-user`,
+    and the app skips sign-in only for localhost and `.local` hosts
+    (`APITarget.isLocal`). The NAS host would need the same treatment (its `ts.net`
+    name is reachable only inside the tailnet), or the dev server its own accounts.
+  - **The watch.** The Garmin app's API host is a property
+    (`resources/properties/properties.xml`, `Config.mc`), set per install from Garmin
+    Connect; the Apple Watch follows the phone.
 
 ## Parked
 
