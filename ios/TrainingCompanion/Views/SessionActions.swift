@@ -36,8 +36,17 @@ struct SessionActionSet {
     var canAdd: Bool {
         appState.api != nil && appState.canAddSession(weekIndex: weekIndex, dayName: dayName)
     }
-    /// Nothing to offer: a past rest day.
-    var isEmpty: Bool { indices.isEmpty && !canAdd }
+    /// Nothing to offer: a past rest day, or sessions none of which has an item.
+    var isEmpty: Bool { !canAdd && !indices.contains(where: hasItems) }
+
+    private func canMove(_ i: Int) -> Bool {
+        !appState.moveTargets(weekIndex: weekIndex, dayName: dayName, sessionIndex: i).isEmpty
+    }
+    private func canRemove(_ i: Int) -> Bool {
+        guard sessions[i].isAdded, let week else { return false }
+        return !appState.isSessionComplete(appState.makeSessionKey(weekNumber: week.weekNumber, dayName: dayName, index: i))
+    }
+    private func hasItems(_ i: Int) -> Bool { canMove(i) || appState.api != nil || canRemove(i) }
 
     @ViewBuilder
     func items(_ sheet: Binding<SheetKind?>) -> some View {
@@ -60,15 +69,14 @@ struct SessionActionSet {
     @ViewBuilder
     private func items(_ i: Int, _ sheet: Binding<SheetKind?>) -> some View {
         // Not for a session that is done, linked or behind the athlete (`MoveTargets`).
-        if !appState.moveTargets(weekIndex: weekIndex, dayName: dayName, sessionIndex: i).isEmpty {
+        if canMove(i) {
             Button { sheet.wrappedValue = .move(i) } label: { Label("Move to Another Day", systemImage: "arrow.left.arrow.right") }
         }
         if appState.api != nil {
             Button { sheet.wrappedValue = .replace(i) } label: { Label("Replace", systemImage: "arrow.2.circlepath") }
         }
         // Only an extra the athlete added can go, and only before it is done.
-        if sessions[i].isAdded, let week,
-           !appState.isSessionComplete(appState.makeSessionKey(weekNumber: week.weekNumber, dayName: dayName, index: i)) {
+        if canRemove(i) {
             Button(role: .destructive) {
                 appState.removeSession(weekIndex: weekIndex, day: dayName, sessionIndex: i)
             } label: {

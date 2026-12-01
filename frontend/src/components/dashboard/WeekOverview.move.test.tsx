@@ -3,7 +3,7 @@
  * The "…" menu's Move to: the week's own days always, a neighbouring week's
  * only for a session that is not done and not behind the athlete.
  */
-import { describe, it, expect, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, afterEach, afterAll, beforeEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import { addDays, format, startOfWeek } from 'date-fns'
 import { WeekOverview } from './WeekOverview'
@@ -12,6 +12,11 @@ import { useProfileStore } from '@/store/profileStore'
 import type { GeneratedProgram, Session } from '@/api/types'
 
 afterEach(cleanup)
+
+// A Wednesday: days behind and days ahead in the session's own week, whatever day the suite runs.
+vi.useFakeTimers({ toFake: ['Date'] })
+vi.setSystemTime(new Date(2026, 11, 2, 12))
+afterAll(() => { vi.useRealTimers() })
 
 const today = format(new Date(), 'EEEE')
 const monday = format(startOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd')
@@ -51,7 +56,9 @@ describe('Move to', () => {
     const before = days.slice(0, days.indexOf(today))
     const items = screen.getAllByRole('menuitem').map((el) => el.textContent)
     // The first group is the week's own days; next week's rows carry a date.
+    expect(before).toEqual(['Monday', 'Tuesday'])
     for (const day of before) expect(items).not.toContain(day)
+    for (const day of days.slice(days.indexOf(today) + 1)) expect(items).toContain(day)
   })
 
   it('does not move a done session at all', () => {

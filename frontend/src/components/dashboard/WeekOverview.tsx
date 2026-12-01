@@ -400,7 +400,6 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
   const workoutMatches = useBioStore(s => s.workoutMatches)
   const moveSession = useProgramStore(s => s.moveSession)
   const currentProgram = useProgramStore(s => s.currentProgram)
-  const today = useMemo(() => format(new Date(), 'yyyy-MM-dd'), [])
 
   function hasLinkedWorkout(weekNum: number, day: string, si: number, matches: WorkoutMatch[]): boolean {
     return hasSessionMatch(
@@ -441,7 +440,8 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
 
   const targetsFor = (day: string, si: number) => {
     const dayLogs = sessionLogs[`${weekData?.week_number}-${day}`]
-    return moveTargets(currentProgram, programStartDate, { weekIndex, day }, today,
+    // Today is read at the time of asking: a tab left open overnight must not offer yesterday.
+    return moveTargets(currentProgram, programStartDate, { weekIndex, day }, format(new Date(), 'yyyy-MM-dd'),
       dayLogs?.[si] === true || hasLinkedWorkout(weekData?.week_number ?? 1, day, si, workoutMatches))
   }
 
