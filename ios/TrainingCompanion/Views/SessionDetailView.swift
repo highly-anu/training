@@ -54,6 +54,7 @@ struct SessionDetailView: View {
     /// The workout player, full screen (design-system §6.44).
     @State private var player: WorkoutPlayerModel.Target? = nil
     @StateObject private var briefing = SessionBriefingLoader()
+    @State private var briefingRow: SessionBriefing.Row?
     @EnvironmentObject private var router: AppRouter
     /// The player grows out of Start workout.
     @Namespace private var zoom
@@ -126,6 +127,11 @@ struct SessionDetailView: View {
             // The exercise reference (§6.14): what the movement is and how to
             // do it, without leaving the session — pushed, as the swap is
             // (§6.48); both were sheets on this sheet until 1.37.
+            .appPush(item: $briefingRow) { row in
+                BriefingHistoryView(row: row, tint: ModalityStyle.color(for: currentSession.modality),
+                                    pending: Set(briefing.briefing?.pending.map(\.sessionKey) ?? []),
+                                    onOpenSession: openEarlierSession)
+            }
             .appPush(item: $exerciseSheet) { item in
                 if let ex = item.assignment.exercise {
                     ExerciseDetailSheet(exerciseId: ex.id, name: ex.name, assignment: item.assignment,
@@ -677,25 +683,28 @@ struct SessionDetailView: View {
 
     // MARK: - Before you start
 
-    /// Today against the earlier times it was done (§6.61), for a session
-    /// still to do; nothing when the server has nothing to add.
+    /// The session in cards, each exercise against its earlier times (§6.61),
+    /// for a session still to do. A movement's history is pushed: this
+    /// screen is a sheet already.
     @ViewBuilder private var briefingSection: some View {
-        if !isDone, briefing.briefing?.saysSomething ?? (briefing.isLoading || briefing.error != nil) {
+        if !isDone, !(briefing.briefing?.cards.isEmpty ?? !(briefing.isLoading || briefing.error != nil)) {
             Section("Before you start") {
-                SessionBriefingView(loader: briefing, tint: ModalityStyle.color(for: currentSession.modality),
-                                    onOpenSession: { key in
-                                        // This sheet first: its closing clears the
-                                        // session Today presents, and would take the
-                                        // one being opened with it.
-                                        dismiss()
-                                        Task {
-                                            try? await Task.sleep(for: .milliseconds(450))
-                                            router.openSession(key)
-                                        }
-                                    }) { await loadBriefing(force: true) }
+                SessionBriefView(loader: briefing, tint: ModalityStyle.color(for: currentSession.modality),
+                                 onShowHistory: { briefingRow = $0 }) { await loadBriefing(force: true) }
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
+        }
+    }
+
+    /// Opens an earlier session to confirm it, from a movement's history.
+    private func openEarlierSession(_ key: String) {
+        // This sheet first: its closing clears the session Today presents,
+        // and would take the one being opened with it.
+        dismiss()
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            router.openSession(key)
         }
     }
 

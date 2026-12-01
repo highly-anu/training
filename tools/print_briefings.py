@@ -78,3 +78,10 @@ for phil in loader.load_philosophies():
                 last = it['last']['text'][:60] if it['last'] else '-'
                 print(f"     {it['entry'][8:] if it['entry'].startswith('default_') else it['entry']:9} {it['title'][:34]:34} | {it['today']['text'][:44]:44} | n={it['times']} run={'/'.join(str(len(e['run'])) + ((e.get('metric') or {}).get('id', '-')[:6]) for e in it['exercises'])} last={last} | {(it.get('cycle') or {}).get('text','')} | {(it.get('suggestion') or {}).get('text','-')[:90]}")
             if len(doc['items']) > 7: print(f"     … {len(doc['items'])-7} more items")
+            change = {e['exerciseId']: (e.get('change') or {}) for it in doc['items'] for e in it['exercises']}
+            print(f"     summary: {(doc['session'].get('summary') or {}).get('text', '-')} | {(doc['session'].get('last') or {}).get('text', '-')}")
+            for part in doc['parts']:
+                moves = ', '.join(f"{m['name'][:22]}{' ' + m['count'] if m.get('count') else ''}"
+                                  + (f" [{change.get(m['exerciseId'], {}).get('text') or 'vs ' + ((change.get(m['exerciseId'], {}).get('against') or {}).get('text') or '?')[:24]}]" if m['itemId'] else '')
+                                  for m in part['movements'])
+                print(f"       {part['stage']:8} {part['shape']:9} {(part['headline'] or '')[:26]:26} | {moves[:150]}")

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from datetime import date as _date
 
-from src import briefing_spec, last_time, training_contract
+from src import briefing_spec, last_time, session_blocks, session_icon, training_contract
 from src.analytics.exercise_series import done_text, done_values, prescribed_text, prescribed_values
 
 _DONE_AS_WRITTEN = ('clean', 'made')
@@ -28,6 +28,7 @@ _METRICS = {
 _MAX_ITEMS = 12
 # Slots whose log is one result: a clock, a count of rounds.
 _RESULT_SLOTS = frozenset({'for_time', 'rounds_for_time', 'amrap'})
+_TIMED_RESULT = frozenset({'for_time', 'rounds_for_time'})
 
 
 def _num(v) -> float | None:
@@ -313,6 +314,9 @@ def _occurrence(kind: str, ident, occ: dict, eas: list[dict], show: list[str], t
         entry = logged.get(_eid(ea)) if isinstance(logged.get(_eid(ea)), dict) else {}
         values = _values(ea, session)
         planned = _text(ea, values, show)
+        if ea.get('slot_type') in _TIMED_RESULT:
+            # The cap is the plan's, not a result: only a logged clock is this piece's time.
+            values.pop('time', None)
         if status != 'unconfirmed' and entry:
             done, sets_done = done_values(entry)
             if _num(entry.get('weightKg')) is not None:
@@ -323,6 +327,9 @@ def _occurrence(kind: str, ident, occ: dict, eas: list[dict], show: list[str], t
                     values[k] = done[k_done]
             if values.get('rounds') is not None and values.get('reps_per_round') is not None:
                 values['total_reps'] = values['rounds'] * values['reps_per_round']
+            # A piece done for time has one number, its clock: the run is drawn in it.
+            if ea.get('slot_type') in _TIMED_RESULT and done.get('time') is not None:
+                values['time'] = done['time']
             # Rounds of so many reps read the same whether or not they earned
             # the step ("5 × 5 · 20 kg · RPE 8"): the log has the rounds, the
             # plan the reps in each.
@@ -344,7 +351,7 @@ def _occurrence(kind: str, ident, occ: dict, eas: list[dict], show: list[str], t
     return {
         # The lead exercise's line; each exercise's own is in `_parts`.
         'date': str(occ.get('date'))[:10], 'dayText': name, 'text': named[0][1] if named else '',
-        '_parts': parts, '_result': result,
+        '_parts': parts, '_result': result, '_log': occ.get('log') or {}, '_minutes': _planned_minutes(session),
         'values': _numbers((lead_values or {})),
         'status': status, **_shortfall(kind, status, occ, eas),
         'isDeload': bool(record.get('deload', session.get('is_deload'))),
@@ -502,12 +509,16 @@ def _suggestion(kind: str, entry: dict, lead: dict, today_values: dict, history:
 _RUN_ORDER = ('weight', 'total_reps', 'reps_per_round', 'rounds', 'time', 'hold', 'distance', 'reps', 'sets')
 
 
-def _run_metric(declared: str | None, show: list[str], today_values: dict, earlier: list[dict]) -> str | None:
-    """The one number an exercise's run is drawn in: the entry's `chart` when
-    these values have it, else the first of the shown numbers, in the order
-    above, that today or an earlier time has."""
+def _run_metric(declared: str | None, show: list[str], today_values: dict, earlier: list[dict],
+                result: str | None = None) -> str | None:
+    """The one number an exercise's run is drawn in: a piece done for one
+    result in that result (`result`: its clock, its rounds) once one is
+    logged, else the entry's `chart` when these values have it, else the first
+    of the shown numbers, in the order above, that today or an earlier time has."""
     def known(k):
         return today_values.get(k) is not None or any(v.get(k) is not None for v in earlier)
+    if result and any(v.get(result) is not None for v in earlier):
+        return result
     if declared and known(declared):
         return declared
     shown = set(show) | ({'total_reps'} if {'rounds', 'reps_per_round'} <= set(show) else set())
@@ -525,21 +536,145 @@ def _run_point(row: dict, text: str, values: dict, metric: str | None) -> dict:
         point['reason'] = row['reason']
     if metric and values.get(metric) is not None:
         point['value'] = values[metric]
+    if values.get('rpe') is not None:
+        point['rpe'] = values['rpe']
     return point
+
+
+# ── Against last time ─────────────────────────────────────────────────────────
+
+# The number a change is said in: the first of these that differs from last time.
+_CHANGE_ORDER = ('weight', 'reps_per_round', 'rounds', 'reps', 'sets', 'time', 'hold', 'distance')
+_CHANGE_UNIT = {'weight': ' kg', 'reps_per_round': ' a round', 'rounds': ' rounds', 'reps': ' reps',
+                'sets': ' sets', 'time': ' min', 'hold': ' s', 'distance': ' km'}
+
+
+def _change(today_values: dict, theirs: list[dict], eid: str, result: bool) -> dict | None:
+    """Today's prescription against the last time this exercise was done, for
+    a glance: `direction` (up, down, same, changed — one number up and another
+    down — or new) and a few words ("+2 a round"), with the last time's own
+    line in `against`. `assumed` when that time is unconfirmed and its numbers
+    are the plan's. No direction where nothing compares: a result to beat (a
+    clock is not prescribed), a weight found on the day."""
+    if not theirs:
+        return {'direction': 'new', 'text': 'First time'}
+    last = next((h for h in reversed(theirs) if not h['isDeload']), theirs[-1])
+    was = last['_parts'][eid]['values']
+    out = {'against': {'date': last['date'], 'dayText': last['dayText'], 'text': last['_parts'][eid]['text'],
+                       'status': last['status']}}
+    if last['status'] == 'unconfirmed':
+        out['assumed'] = True
+    if result:
+        return out
+    both = [k for k in _CHANGE_ORDER if today_values.get(k) is not None and was.get(k) is not None]
+    moved = [k for k in both if today_values[k] != was[k]]
+    if not both:
+        return out
+    if not moved:
+        return dict(out, direction='same', text='Same')
+    ups = [today_values[k] > was[k] for k in moved]
+    if any(ups) and not all(ups):
+        return dict(out, direction='changed', text='New stage')
+    k = moved[0]
+    by = abs(today_values[k] - was[k])
+    unit = ' round' if k == 'rounds' and by == 1 else _CHANGE_UNIT[k]
+    if k == 'distance' and by < 1:
+        by, unit = round(by * 1000), ' m'
+    return dict(out, direction='up' if ups[0] else 'down', text=f"{'+' if ups[0] else '−'}{_n(by)}{unit}")
+
+
+def _planned_minutes(session: dict):
+    return (session.get('archetype') or {}).get('duration_estimate_minutes')
+
+
+def _effort(row: dict, exercise_ids: set | None = None) -> dict:
+    """How hard an earlier session was, from its log: the highest RPE logged on
+    one of today's exercises, the average heart rate where the log has one."""
+    log = row.get('_log') or {}
+    rpes = []
+    for eid, entry in (log.get('exercises') or {}).items():
+        if isinstance(entry, dict) and (exercise_ids is None or eid in exercise_ids):
+            rpe = done_values(entry)[0].get('rpe')
+            if rpe is not None:
+                rpes.append(rpe)
+    out = {}
+    if rpes:
+        out['rpe'] = max(rpes)
+    if _num(log.get('avgHR')) is not None:
+        out['avgHr'] = round(_num(log['avgHR']))
+    return out
+
+
+def _last_session(items_history: list[list[dict]], exercise_ids: set | None = None) -> dict | None:
+    """The last time this session was done: the earlier session that holds the
+    most of today's items, the newest of those. A day that shared one lift
+    with today is not this session while another day had them all."""
+    seen: dict = {}
+    for rows in items_history:
+        for row in rows:
+            at = (row['date'], row.get('sessionKey'))
+            count, _ = seen.get(at, (0, None))
+            seen[at] = (count + 1, row)
+    if not seen:
+        return None
+    _, row = max(seen.values(), key=lambda v: (v[0], v[1]['date']))
+    effort = _effort(row, exercise_ids)
+    words = ([f"RPE {_n(effort['rpe'])}"] if 'rpe' in effort else []) \
+        + ([f"{effort['avgHr']} bpm"] if 'avgHr' in effort else [])
+    return {'date': row['date'], 'dayText': row['dayText'], 'status': row['status'], **effort,
+            'text': f"Last done {row['dayText']}" + (f" · {' · '.join(words)}" if words else '')}
+
+
+_SUMMARY_WORDS = (('up', 'up'), ('same', 'same'), ('down', 'down'), ('changed', 'new stage'), ('new', 'new'))
+
+
+def _summary(exercises: list[dict]) -> dict | None:
+    counts = {}
+    for ex in exercises:
+        direction = (ex.get('change') or {}).get('direction')
+        if direction:
+            counts[direction] = counts.get(direction, 0) + 1
+    if not counts:
+        return None
+    return dict(counts, text=' · '.join(f'{counts[k]} {word}' for k, word in _SUMMARY_WORDS if counts.get(k)))
+
+
+def _parts(session: dict, role_item: dict) -> list[dict]:
+    """The session as its blocks (src/session_blocks.py), each movement joined
+    to the briefing: `exerciseId` — the exercise prescribed for its slot — and
+    `itemId`, the item that follows it, None for a movement nothing follows (a
+    warm-up, a contract module's preparation)."""
+    by_role = {ea.get('slot_role'): ea for ea in session.get('exercises') or []
+               if isinstance(ea, dict) and ea.get('slot_role')}
+    out = []
+    for block in session_blocks.for_session(session):
+        movements = []
+        for m in block.get('movements') or []:
+            ea = by_role.get(m.get('role')) or {}
+            eid = (ea.get('exercise') or {}).get('id') if isinstance(ea.get('exercise'), dict) else None
+            movements.append({**m, 'exerciseId': eid, 'itemId': role_item.get(m.get('role'))})
+        out.append({**block, 'movements': movements})
+    return out
 
 
 # ── The document ──────────────────────────────────────────────────────────────
 
 def build(session: dict, *, date: str, spec: dict | None = None, history: list[dict] | None = None,
           key: str | None = None, uid: str | None = None, modules: dict | None = None,
-          standards: dict | None = None) -> dict:
+          standards: dict | None = None, week: dict | None = None) -> dict:
     """The briefing for one planned session.
 
     `history`: occurrences `{date, session, log, matched, key, current}` — any
     earlier planned session of the athlete with its log; only those done before
     `date` are read. `modules`: {module id: {name, progression}} of the
     session's contract track. `standards`: {standard id: {name, best, target}}
-    (src/standards.watch_standard).
+    (src/standards.watch_standard). `week`: {index, of, phaseName} of the
+    session's week, for the header's words.
+
+    Beside the items: `parts` — the session block by block, each movement
+    pointing at the item that follows it; on each exercise `change`, today
+    against its last time; on the session `last` (when it was last done and
+    how hard) and `summary` (how many exercises go up, stay, go down).
     """
     spec = spec or briefing_spec.spec_for(_package(session))
     modules, standards = modules or {}, standards or {}
@@ -569,7 +704,7 @@ def build(session: dict, *, date: str, spec: dict | None = None, history: list[d
         group = groups.setdefault(identity, {'entry': entry, 'title': title or _eid(ea), 'eas': []})
         group['eas'].append(ea)
 
-    items, pending = [], {}
+    items, pending, role_item, items_history = [], {}, {}, []
     for identity, group in list(groups.items())[:_MAX_ITEMS]:
         kind, ident, _variant = identity
         entry, eas = group['entry'], group['eas']
@@ -583,6 +718,10 @@ def build(session: dict, *, date: str, spec: dict | None = None, history: list[d
             if theirs:
                 all_history.append(_occurrence(kind, ident, occ, theirs, show, date))
         history_rows = all_history[-entry['history']:] if entry['history'] else []
+        items_history.append(all_history)
+        for ea in eas:
+            if ea.get('slot_role'):
+                role_item.setdefault(ea['slot_role'], f'{kind}:{ident}')
 
         cycle = None
         if entry['cycle'] and kind == 'module':
@@ -618,10 +757,15 @@ def build(session: dict, *, date: str, spec: dict | None = None, history: list[d
             eid = ln['exerciseId']
             values = _values(ea, session)
             theirs = [h for h in all_history if eid in h['_parts']]
-            metric = _run_metric(entry['chart'], show, values, [h['_parts'][eid]['values'] for h in theirs])
+            # One result a piece: its clock or its rounds, where the slot is scored that way.
+            result = 'time' if ea.get('slot_type') in _TIMED_RESULT else \
+                'rounds' if ea.get('slot_type') == 'amrap' else None
+            # Today a timed piece has a cap, never a clock: it is no point of the run.
+            drawn = {k: v for k, v in values.items() if not (result == 'time' and k == 'time')}
+            metric = _run_metric(entry['chart'], show, drawn, [h['_parts'][eid]['values'] for h in theirs], result)
             today_line = {'text': ln['text'], 'values': _numbers(values)}
-            if metric and values.get(metric) is not None:
-                today_line['value'] = values[metric]
+            if metric and drawn.get(metric) is not None:
+                today_line['value'] = drawn[metric]
             exercise = {
                 'exerciseId': eid, 'name': ln['name'], 'today': today_line,
                 'history': [{'date': h['date'], 'dayText': h['dayText'], 'status': h['status'],
@@ -635,6 +779,9 @@ def build(session: dict, *, date: str, spec: dict | None = None, history: list[d
             }
             if metric:
                 exercise['metric'] = _metric(metric)
+            change = _change(values, theirs, eid, bool(result))
+            if change:
+                exercise['change'] = change
             exercises.append(exercise)
         item = {
             'id': f"{kind}:{ident}", 'entry': entry['id'], 'kind': kind, 'title': group['title'],
@@ -660,13 +807,33 @@ def build(session: dict, *, date: str, spec: dict | None = None, history: list[d
         items.append(item)
 
     arch = session.get('archetype') or {}
+    parts = _parts(session, role_item)
+    # The summary counts what the athlete came for: an exercise only a
+    # warm-up or a cool-down holds is left out of it.
+    side = {m['exerciseId'] for p in parts if p.get('stage') in ('prep', 'cooldown') for m in p['movements']}
+    core = {m['exerciseId'] for p in parts if p.get('stage') not in ('prep', 'cooldown') for m in p['movements']}
+    summary = _summary([ex for it in items for ex in it['exercises'] if ex['exerciseId'] not in side - core])
+    last = _last_session(items_history, {ex['exerciseId'] for it in items for ex in it['exercises']})
+    week_words = None
+    if week and week.get('index') is not None:
+        # A program numbered from the athlete's absolute week (an event date)
+        # says its own number, and no "of": week 16 of 16 would be its first.
+        number = week.get('number')
+        own = isinstance(number, int) and number != week['index'] + 1
+        week_words = (f"Week {number}" if own else
+                      f"Week {week['index'] + 1}" + (f" of {week['of']}" if week.get('of') else '')) \
+            + (f" · {week['phaseName']}" if week.get('phaseName') else '')
     return {
         'session': {
             'key': key, 'uid': uid, 'date': date[:10], 'name': arch.get('name'),
             'modality': session.get('modality'), 'minutes': arch.get('duration_estimate_minutes'),
             'isDeload': bool(session.get('is_deload')), 'isTest': bool(session.get('test')),
-            'packageId': package,
+            'packageId': package, 'icon': session_icon.session_icon(session),
+            **({'weekText': week_words} if week_words else {}),
+            **({'last': last} if last else {}),
+            **({'summary': summary} if summary else {}),
         },
+        'parts': parts,
         'spec': spec.get('source'),
         'headline': f"{items[0]['title']} · {items[0]['today']['text']}" if items and items[0]['today']['text']
         else (items[0]['title'] if items else None),

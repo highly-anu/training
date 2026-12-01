@@ -233,7 +233,7 @@ def test_the_run_is_every_time_and_the_history_the_entry_s_count():
     # One number a time: the file's chart, reps in all.
     assert own['metric'] == swing['metric'] and own['metric']['id'] == 'total_reps'
     assert all(p['value'] == h['values']['total_reps'] for p, h in zip(own['run'][1:], swing['history']))
-    assert set(own['run'][0]) == {'date', 'dayText', 'status', 'isDeload', 'sessionKey', 'text', 'value'}
+    assert set(own['run'][0]) == {'date', 'dayText', 'status', 'isDeload', 'sessionKey', 'text', 'value', 'rpe'}
     assert own['run'][-1]['text'] == swing['history'][-1]['text']
     assert own['today']['value'] == swing['today']['values']['total_reps']
     assert own['timesText'] == '7 sessions'
@@ -493,7 +493,193 @@ def test_the_route_answers_from_the_stored_program():
          api._health.get_matches, api._today_for, api._active_version_or_none) = keep
 
 
+# ── The session in parts, against last time ───────────────────────────────────
+
+def _fran():
+    return {'modality': 'conditioning', 'pieces': [{'category': 'girls', 'archetype_id': 'w_fran', 'name': 'Fran'}],
+            'archetype': {'id': 'w_fran', 'name': 'Fran', '_package': 'p', 'duration_estimate_minutes': 15},
+            'exercises': [
+                {'exercise': {'id': 'row', 'name': 'Row'}, 'slot_type': 'time_domain',
+                 'slot_role': 'warm_up__w_row__row', 'load': {'duration_minutes': 5}},
+                {'exercise': {'id': 'thruster', 'name': 'Thruster'}, 'slot_type': 'for_time', 'slot_role': 'thruster',
+                 'load': {'target_rounds': 3}},
+                {'exercise': {'id': 'pull_up', 'name': 'Pull-Up'}, 'slot_type': 'amrap_movement',
+                 'slot_role': 'pull_up', 'parent_slot_role': 'thruster', 'load': {}}]}
+
+
+def test_the_parts_are_the_session_s_blocks_each_movement_pointing_at_its_item():
+    doc, _, target = swing_briefing(lambda swings, rows: [confirm(r, weight=24) for r in swings])
+    parts = doc['parts']
+    assert parts and {p['stage'] for p in parts} >= {'main'}, [p['stage'] for p in parts]
+    assert all(p['headline'] is not None and p['stageLabel'] for p in parts)
+    # Every movement names the exercise prescribed for its slot.
+    by_role = {ea['slot_role']: ea['exercise']['id'] for ea in target['session']['exercises'] if ea.get('exercise')}
+    for p in parts:
+        for m in p['movements']:
+            assert m['exerciseId'] == by_role.get(m['role']), m
+    followed = [m for p in parts for m in p['movements'] if m['itemId']]
+    assert {m['itemId'] for m in followed} == {i['id'] for i in doc['items']}
+    assert all(p['stage'] not in ('prep', 'cooldown') for p in parts for m in p['movements'] if m['itemId'])
+    # What opens and closes the module is a part of the session and nobody's item.
+    assert any(m['itemId'] is None for p in parts for m in p['movements'])
+
+
+def test_a_package_with_no_file_of_its_own_has_parts_and_a_warm_up_nobody_follows():
+    doc = briefing.build(_fran(), date='2026-11-10', history=[])
+    assert doc['spec'] == 'default'
+    stages = [p['stage'] for p in doc['parts']]
+    assert stages[0] == 'prep' and 'main' in stages, stages
+    warm = doc['parts'][0]['movements'][0]
+    assert warm['exerciseId'] == 'row' and warm['itemId'] is None
+    main = next(p for p in doc['parts'] if p['stage'] == 'main')
+    assert [m['itemId'] for m in main['movements']] == ['archetype:w_fran'] * len(main['movements'])
+    assert all((e['change'] == {'direction': 'new', 'text': 'First time'}) for e in doc['items'][0]['exercises'])
+    assert doc['session']['summary']['text'] == '2 new' and 'last' not in doc['session']
+
+
+def test_today_against_last_time_is_a_direction_and_a_few_words():
+    doc, swings, _ = swing_briefing(lambda swings, rows: [confirm(r, weight=24) for r in swings])
+    change = item(doc, 'module:swing')['exercises'][0]['change']
+    assert change['direction'] == 'up' and change['text'] == '+2 a round', change
+    assert change['against']['text'] == '10 × 10 · 24 kg · RPE 6' and change['against']['date'] == swings[2]['date']
+    assert 'assumed' not in change
+    summary = doc['session']['summary']
+    assert summary['up'] >= 1 and summary['text'].startswith(f"{summary['up']} up")
+
+
+def test_a_change_against_an_unconfirmed_session_says_it_assumes():
+    doc, _, _ = swing_briefing(lambda swings, rows: [confirm(r) for r in swings[:2]]
+                               + [dict(swings[2], matched=True)])
+    change = item(doc, 'module:swing')['exercises'][0]['change']
+    assert change['assumed'] is True and change['against']['status'] == 'unconfirmed', change
+
+
+def test_each_direction_has_its_words():
+    def row(values, status='clean', deload=False):
+        return {'date': '2026-11-01', 'dayText': '1 Nov', 'status': status, 'isDeload': deload,
+                '_parts': {'x': {'text': 'was', 'values': values}}}
+    def change(today, was, **kw):
+        return briefing._change(today, [row(was, **kw)], 'x', False)
+    assert change({'weight': 60.0}, {'weight': 62.5})['text'] == '−2.5 kg'
+    assert change({'weight': 60.0}, {'weight': 62.5})['direction'] == 'down'
+    assert change({'rounds': 6.0}, {'rounds': 5.0})['text'] == '+1 round'
+    assert change({'sets': 3.0, 'reps': 5.0, 'weight': 60.0}, {'sets': 3.0, 'reps': 5.0, 'weight': 60.0}) \
+        == {'against': {'date': '2026-11-01', 'dayText': '1 Nov', 'text': 'was', 'status': 'clean'},
+            'direction': 'same', 'text': 'Same'}
+    # One number up and another down is a new stage, not a step.
+    assert change({'rounds': 10.0, 'reps_per_round': 1.0}, {'rounds': 5.0, 'reps_per_round': 5.0})['direction'] == 'changed'
+    # A weight found on the day compares with nothing: the last time is still said.
+    worked_up = change({'sets': None, 'weight': None}, {'weight': 60.0})
+    assert 'direction' not in worked_up and worked_up['against']['text'] == 'was'
+    # The last time that was not a deload is the one to compare with.
+    both = briefing._change({'weight': 60.0}, [row({'weight': 57.5}), row({'weight': 40.0}, deload=True)], 'x', False)
+    assert both['text'] == '+2.5 kg'
+
+
+def test_a_workout_done_for_time_is_drawn_in_its_clock_and_prescribes_no_change():
+    session = _fran()
+    earlier = [{'date': f'2026-{m}-01', 'session': copy.deepcopy(session), 'current': False,
+                'log': {'completedAt': f'2026-{m}-01T07:00:00Z', 'exercises': {'thruster': {'durationSec': sec}}}}
+               for m, sec in (('09', 372), ('10', 342))]
+    fran = item(briefing.build(session, date='2026-11-10', history=earlier), 'archetype:w_fran')
+    thruster = fran['exercises'][0]
+    assert thruster['metric']['id'] == 'time' and [p['value'] for p in thruster['run']] == [6.2, 5.7], thruster
+    assert 'direction' not in thruster['change'] and thruster['change']['against']['dayText'] == '1 Oct'
+
+
+def test_a_cap_is_never_drawn_as_a_clock():
+    session = _fran()
+    session['exercises'][1]['load']['time_minutes'] = 10
+    matched = {'date': '2026-09-01', 'session': copy.deepcopy(session), 'current': False, 'log': None,
+               'matched': True}
+    logged = {'date': '2026-10-01', 'session': copy.deepcopy(session), 'current': False,
+              'log': {'completedAt': '2026-10-01T07:00:00Z', 'exercises': {'thruster': {'durationSec': 342}}}}
+    only_matched = item(briefing.build(session, date='2026-11-10', history=[matched]), 'archetype:w_fran')
+    thruster = only_matched['exercises'][0]
+    assert (thruster.get('metric') or {}).get('id') != 'time', thruster.get('metric')
+    assert all(p.get('value') != 10 for p in thruster['run']) and thruster['today'].get('value') != 10, thruster
+    both = item(briefing.build(session, date='2026-11-10', history=[matched, logged]), 'archetype:w_fran')
+    thruster = both['exercises'][0]
+    assert thruster['metric']['id'] == 'time' and [p.get('value') for p in thruster['run']] == [None, 5.7], thruster
+    assert 'value' not in thruster['today'], thruster['today']
+
+
+def _lifts(*ids):
+    return {'modality': 'strength', 'archetype': {'id': 'a_' + '_'.join(ids), 'name': 'Lifts', '_package': 'p'},
+            'exercises': [{'exercise': {'id': i, 'name': i.title()}, 'slot_type': 'sets_reps', 'slot_role': i,
+                           'load': {'sets': 3, 'reps': 5, 'weight_kg': 60}} for i in ids]}
+
+
+def test_last_done_is_the_day_with_the_most_of_today_and_its_effort_today_s_exercises():
+    def done(day, ids, rpes):
+        return {'date': day, 'session': _lifts(*ids), 'current': False,
+                'log': {'completedAt': day + 'T07:00:00Z', 'exercises': {
+                    i: {'sets': [{'setIndex': 0, 'repsActual': 5, 'weightKg': 60, 'rpe': r, 'completed': True}]}
+                    for i, r in zip(ids, rpes)}}}
+    earlier = [done('2026-11-05', ('squat', 'bench'), (7, 6)), done('2026-11-09', ('squat', 'deadlift'), (7, 10))]
+    last = briefing.build(_lifts('squat', 'bench'), date='2026-11-10', history=earlier)['session']['last']
+    assert last['date'] == '2026-11-05' and last['rpe'] == 7, last
+    # With only the other day behind it, that day is the last time, by today's lift alone.
+    last = briefing.build(_lifts('squat', 'bench'), date='2026-11-10', history=earlier[1:])['session']['last']
+    assert last['date'] == '2026-11-09' and last['rpe'] == 7, last
+
+
+def test_the_session_says_when_it_was_last_done_and_how_hard():
+    def logged(swings, rows):
+        done = [confirm(r, rpe=6, weight=24) for r in swings]
+        done[-1]['log']['avgHR'] = 141.6
+        return done
+    doc, swings, _ = swing_briefing(logged)
+    last = doc['session']['last']
+    assert last['date'] == swings[2]['date'] and last['rpe'] == 6 and last['avgHr'] == 142, last
+    assert last['text'] == f"Last done {last['dayText']} · RPE 6 · 142 bpm"
+    first, _, _ = swing_briefing(lambda swings, rows: [], at=0)
+    assert 'last' not in first['session']
+    assert first['session']['icon'] and first['session']['minutes']
+
+
+def test_the_week_is_worded_for_the_header():
+    doc = briefing.build(_fran(), date='2026-11-10', week={'index': 7, 'of': 16, 'phaseName': 'Build'})
+    assert doc['session']['weekText'] == 'Week 8 of 16 · Build'
+    assert 'weekText' not in briefing.build(_fran(), date='2026-11-10')['session']
+    absolute = briefing.build(_fran(), date='2026-11-10', week={'index': 0, 'of': 16, 'number': 16, 'phaseName': 'Base'})
+    assert absolute['session']['weekText'] == 'Week 16 · Base'
+    same = briefing.build(_fran(), date='2026-11-10', week={'index': 7, 'of': 16, 'number': 8})
+    assert same['session']['weekText'] == 'Week 8 of 16'
+
+
+# ── The fixture the phone decodes ─────────────────────────────────────────────
+
+FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'briefing_fixture.json')
+
+
+def fixture_document() -> dict:
+    """A Wildman day with three earlier sessions — two clean, the last one
+    done but unconfirmed, with a heart rate — as the route answers it."""
+    def history(swings, rows):
+        done = [confirm(r, rpe=6, weight=24) for r in swings[:2]] + [dict(swings[2], matched=True)]
+        done[1]['log']['avgHR'] = 141.6
+        return done
+    doc, _, _ = swing_briefing(history)
+    doc['session']['weekText'] = 'Week 2 of 4 · General Practice'
+    return doc
+
+
+def test_the_fixture_is_what_the_server_answers():
+    import json
+    with open(FIXTURE) as f:
+        assert json.load(f) == json.loads(json.dumps(fixture_document())), \
+            'data/briefing_fixture.json is stale: test_briefing.py --write'
+
+
 if __name__ == '__main__':
+    import sys
+    if '--write' in sys.argv:
+        import json
+        with open(FIXTURE, 'w') as f:
+            json.dump(fixture_document(), f, indent=1, ensure_ascii=False)
+            f.write('\n')
+        print(f'wrote {FIXTURE}')
     failed = 0
     for name, fn in sorted(globals().items()):
         if name.startswith('test_') and callable(fn):
