@@ -1390,7 +1390,7 @@ next. No heart rate on the phone: a heart-rate rest runs its cap.
 **Before a session, the server says what it is against what was done** (since 2026-11-15,
 roadmap 22). `GET /api/sessions/briefing?key=<week>-<Day>-<i>` answers, per item of the
 session, today's numbers, the earlier occurrences of the same thing, where it stands in its
-cycle and one suggestion. The phone lays it out (`Views/SessionBriefingView.swift`,
+cycle and one suggestion. The phone lays it out (`Views/SessionBriefView.swift`,
 design-system §6.61: the player's pre-start screen and an undone session's detail; debug
 builds rest there with `TC_PLAYER_OVERVIEW=1`) and so does the web
 (`components/session/SessionBriefing.tsx` in `SessionPanel`, frontend-design §13.10). Every
@@ -1416,6 +1416,21 @@ sentence is the server's.
   one `value`), `metric` (`briefing._run_metric`: the entry's `chart` when the exercise has
   it, else what moves first — weight, reps in all, … a count of sets last), `today.value`,
   `times` and `timesText`. Debug builds open the nth row's sheet with `TC_BRIEFING_SHEET=<n>`.
+- **The session in parts, against last time** (since 2026-12-01). Beside the items the
+  document carries `parts` — the session's blocks (`session_blocks.for_session`), each
+  movement with its `exerciseId` and the `itemId` that follows it (None for a warm-up, a
+  module's preparation) — and on each exercise `change`: `direction` (`up`, `down`, `same`,
+  `changed` — one number up and another down — or `new`) and a few words ("+2 a round") in
+  the first number that differs from the last time that was not a deload, with that time's
+  own line in `against` and `assumed` when it is unconfirmed (its numbers are the plan's).
+  No direction where nothing compares: a clock to beat, a weight found on the day. A piece
+  done for time is drawn in its clock (`run[].value` in `time`), and run points carry the
+  `rpe` logged. `session` adds `icon`, `weekText`, `last` (when it was last done and how
+  hard: the highest RPE logged, the log's `avgHR`) and `summary` (the directions counted
+  over what is not only a warm-up or a cool-down). All from rows `build` already read. The
+  phone draws them as paged cards (`SessionBriefing.cards`, design-system §6.61); the web
+  still draws rows and reads none of these keys (roadmap 22.6). `test_briefing.py --write`
+  records `data/briefing_fixture.json`, which the phone's `BriefingModelTests` decode.
 - **Exercise by exercise.** Each item carries `exercises`: per exercise today's line and
   that exercise's own earlier rows (the occurrence's `_parts`); the item's own `history`
   row is the lead exercise's line, never the exercises joined. An earlier row leaves the

@@ -10,6 +10,167 @@ struct SessionBriefing: Decodable, Equatable {
     var headline: String?
     var items: [Item]
     var pending: [Pending]
+    /// The session's own facts for the brief's header; nil from an older server.
+    var session: Session?
+    /// The session block by block, each movement pointing at the item that
+    /// follows it. Empty from an older server.
+    var parts: [Part]
+
+    struct Session: Decodable, Equatable {
+        var name: String?
+        var modality: String?
+        var minutes: Int?
+        var isDeload: Bool
+        var isTest: Bool
+        var icon: String?
+        /// "Week 8 of 16 · Build".
+        var weekText: String?
+        var last: Last?
+        var summary: Summary?
+
+        struct Last: Decodable, Equatable {
+            /// "Last done Thursday · RPE 7 · 142 bpm".
+            var text: String
+        }
+
+        /// How many of the session's exercises go up, stay, go down, change
+        /// stage or are new against their last time.
+        struct Summary: Equatable {
+            var counts: [Direction: Int]
+            var text: String
+        }
+
+        private enum Keys: String, CodingKey {
+            case name, modality, minutes, isDeload, isTest, icon, weekText, last, summary
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Keys.self)
+            name = try? c.decodeIfPresent(String.self, forKey: .name)
+            modality = try? c.decodeIfPresent(String.self, forKey: .modality)
+            minutes = (try? c.decodeIfPresent(Double.self, forKey: .minutes)).map { Int($0.rounded()) }
+            isDeload = (try? c.decodeIfPresent(Bool.self, forKey: .isDeload)) ?? false
+            isTest = (try? c.decodeIfPresent(Bool.self, forKey: .isTest)) ?? false
+            icon = try? c.decodeIfPresent(String.self, forKey: .icon)
+            weekText = try? c.decodeIfPresent(String.self, forKey: .weekText)
+            last = try? c.decodeIfPresent(Last.self, forKey: .last)
+            if let raw = try? c.nestedContainer(keyedBy: SummaryKeys.self, forKey: .summary) {
+                var counts: [Direction: Int] = [:]
+                for direction in Direction.allCases {
+                    if let key = SummaryKeys(rawValue: direction.rawValue),
+                       let n = try? raw.decodeIfPresent(Int.self, forKey: key), n > 0 { counts[direction] = n }
+                }
+                if !counts.isEmpty {
+                    summary = Summary(counts: counts, text: (try? raw.decodeIfPresent(String.self, forKey: .text)) ?? "")
+                }
+            }
+        }
+
+        private enum SummaryKeys: String, CodingKey { case up, same, down, changed, new, text }
+    }
+
+    /// Today against the last time: which way, in the order a summary reads.
+    enum Direction: String, CaseIterable {
+        case up, same, down, changed, new
+
+        var symbol: String {
+            switch self {
+            case .up: return "arrow.up"
+            case .same: return "equal"
+            case .down: return "arrow.down"
+            case .changed: return "arrow.left.arrow.right"
+            case .new: return "sparkles"
+            }
+        }
+
+        /// The word a count takes in the summary ("2 up").
+        var word: String { self == .changed ? "new stage" : rawValue }
+    }
+
+    /// An exercise today against its last time (src/briefing.py `_change`).
+    /// No direction where nothing compares: a clock to beat, a weight found
+    /// on the day — the last time is still said.
+    struct Change: Decodable, Equatable {
+        var direction: Direction?
+        /// "+2 a round", "Same", "First time".
+        var text: String?
+        var againstDay: String?
+        var againstText: String?
+        var againstStatus: Status?
+        /// The last time is unconfirmed: its numbers are the plan's.
+        var assumed: Bool
+
+        private enum Keys: String, CodingKey { case direction, text, against, assumed }
+        private enum AgainstKeys: String, CodingKey { case dayText, text, status }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Keys.self)
+            direction = (try? c.decodeIfPresent(String.self, forKey: .direction)).flatMap(Direction.init(rawValue:))
+            text = try? c.decodeIfPresent(String.self, forKey: .text)
+            let against = try? c.nestedContainer(keyedBy: AgainstKeys.self, forKey: .against)
+            againstDay = try? against?.decodeIfPresent(String.self, forKey: .dayText)
+            againstText = try? against?.decodeIfPresent(String.self, forKey: .text)
+            againstStatus = (try? against?.decodeIfPresent(String.self, forKey: .status)).flatMap(Status.init(rawValue:))
+            assumed = (try? c.decodeIfPresent(Bool.self, forKey: .assumed)) ?? false
+        }
+
+        /// "Thursday · 10 × 10 · RPE 6".
+        var againstLine: String? {
+            guard let againstText, !againstText.isEmpty else { return nil }
+            guard let day = againstDay, !day.isEmpty else { return againstText }
+            return "\(day.prefix(1).uppercased() + day.dropFirst()) · \(againstText)"
+        }
+    }
+
+    /// One block of the session (src/session_blocks.py), its movements joined
+    /// to the briefing's items.
+    struct Part: Decodable, Equatable, Identifiable {
+        var id: String
+        var stage: String
+        var stageLabel: String
+        var shape: String
+        var headline: String?
+        /// What ends a round: its rest, and what sends it round again.
+        var foot: String?
+        var movements: [Movement]
+
+        struct Movement: Decodable, Equatable {
+            var role: String
+            var name: String
+            var count: String?
+            var exerciseId: String?
+            var itemId: String?
+
+            private enum Keys: String, CodingKey { case role, name, count, exerciseId, itemId }
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: Keys.self)
+                role = try c.decode(String.self, forKey: .role)
+                name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+                count = (try? c.decodeIfPresent(String.self, forKey: .count))
+                    ?? (try? c.decodeIfPresent(Int.self, forKey: .count)).map(String.init)
+                exerciseId = try? c.decodeIfPresent(String.self, forKey: .exerciseId)
+                itemId = try? c.decodeIfPresent(String.self, forKey: .itemId)
+            }
+        }
+
+        private enum Keys: String, CodingKey { case id, stage, stageLabel, shape, headline, rest, again, movements }
+        private enum RestKeys: String, CodingKey { case text }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Keys.self)
+            id = try c.decode(String.self, forKey: .id)
+            stage = (try? c.decodeIfPresent(String.self, forKey: .stage)) ?? "main"
+            stageLabel = (try? c.decodeIfPresent(String.self, forKey: .stageLabel)) ?? ""
+            shape = (try? c.decodeIfPresent(String.self, forKey: .shape)) ?? "sets"
+            headline = try? c.decodeIfPresent(String.self, forKey: .headline)
+            let rest = try? c.nestedContainer(keyedBy: RestKeys.self, forKey: .rest)
+            let words = [try? rest?.decodeIfPresent(String.self, forKey: .text),
+                         try? c.decodeIfPresent(String.self, forKey: .again)].compactMap { $0 }.filter { !$0.isEmpty }
+            foot = words.isEmpty ? nil : words.joined(separator: " · ")
+            movements = ((try? c.decodeIfPresent([Lossy<Movement>].self, forKey: .movements)) ?? []).compactMap(\.value)
+        }
+    }
 
     struct Item: Decodable, Equatable, Identifiable {
         var id: String
@@ -74,8 +235,9 @@ struct SessionBriefing: Decodable, Equatable {
         var times: Int?
         var timesText: String?
         var metric: Metric?
+        var change: Change?
 
-        private enum Keys: String, CodingKey { case exerciseId, name, today, history, run, times, timesText, metric }
+        private enum Keys: String, CodingKey { case exerciseId, name, today, history, run, times, timesText, metric, change }
         private enum TodayKeys: String, CodingKey { case text, value }
 
         init(from decoder: Decoder) throws {
@@ -90,6 +252,7 @@ struct SessionBriefing: Decodable, Equatable {
             times = try? c.decodeIfPresent(Int.self, forKey: .times)
             timesText = try? c.decodeIfPresent(String.self, forKey: .timesText)
             metric = try? c.decodeIfPresent(Metric.self, forKey: .metric)
+            change = try? c.decodeIfPresent(Change.self, forKey: .change)
         }
     }
 
@@ -110,8 +273,10 @@ struct SessionBriefing: Decodable, Equatable {
         var values: [String: Double]
         /// A run's point: this time's number in the run's metric.
         var value: Double?
+        /// The effort logged that time, where one was.
+        var rpe: Double?
 
-        private enum Keys: String, CodingKey { case date, dayText, text, status, isDeload, sessionKey, values, value }
+        private enum Keys: String, CodingKey { case date, dayText, text, status, isDeload, sessionKey, values, value, rpe }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: Keys.self)
@@ -123,12 +288,13 @@ struct SessionBriefing: Decodable, Equatable {
             sessionKey = try? c.decodeIfPresent(String.self, forKey: .sessionKey)
             values = (try? c.decodeIfPresent([String: Double].self, forKey: .values)) ?? [:]
             value = try? c.decodeIfPresent(Double.self, forKey: .value)
+            rpe = try? c.decodeIfPresent(Double.self, forKey: .rpe)
         }
     }
 
     /// What an earlier occurrence was. A status this build does not know
     /// reads as logged.
-    enum Status: String {
+    enum Status: String, Equatable {
         case clean, made, missed, logged, unconfirmed
 
         var label: String {
@@ -184,13 +350,15 @@ struct SessionBriefing: Decodable, Equatable {
         var isDeload: Bool
     }
 
-    private enum Keys: String, CodingKey { case headline, items, pending }
+    private enum Keys: String, CodingKey { case headline, items, pending, session, parts }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         headline = try? c.decodeIfPresent(String.self, forKey: .headline)
         items = ((try? c.decodeIfPresent([Lossy<Item>].self, forKey: .items)) ?? []).compactMap(\.value)
         pending = ((try? c.decodeIfPresent([Lossy<Pending>].self, forKey: .pending)) ?? []).compactMap(\.value)
+        session = try? c.decodeIfPresent(Session.self, forKey: .session)
+        parts = ((try? c.decodeIfPresent([Lossy<Part>].self, forKey: .parts)) ?? []).compactMap(\.value)
     }
 
     /// Whether there is anything beyond the prescription to say: an earlier
@@ -230,6 +398,8 @@ struct SessionBriefing: Decodable, Equatable {
         var caption: String
         /// The item's one suggestion, under its last row.
         var suggestion: Suggestion?
+        /// Today against the last time, for the card's chip.
+        var change: Change? = nil
         var item: Item
 
         var marks: [Mark] { run.map { Mark(value: $0.value, status: $0.status, isDeload: $0.isDeload) } }
@@ -264,6 +434,10 @@ struct SessionBriefing: Decodable, Equatable {
             var parts = ["\(name). Today: \(todayText)", caption]
             if !run.isEmpty, !caption.contains("session") {
                 parts.append(run.count == 1 ? "1 earlier session" : "\(run.count) earlier sessions")
+            }
+            if let direction = change?.direction, let text = change?.text {
+                parts.append(direction == .new || direction == .same || direction == .changed
+                             ? text : "\(text) against last time")
             }
             if let last = run.last {
                 parts.append("Last, \(last.dayText): \(last.text), \(last.status.label.lowercased())")
@@ -322,9 +496,78 @@ struct SessionBriefing: Decodable, Equatable {
                            run: run, metric: exercise.metric ?? (several ? nil : item.metric),
                            caption: (several ? nil : cycle)
                                ?? caption(exercise.times ?? (several ? run.count : item.times), exercise.timesText),
-                           suggestion: index == item.exercises.count - 1 ? suggestion : nil, item: item)
+                           suggestion: index == item.exercises.count - 1 ? suggestion : nil,
+                           change: exercise.change, item: item)
             }
         }
+    }
+
+    // MARK: - Cards
+
+    /// One movement on a card: followed by a row (its numbers, its earlier
+    /// times), or — a warm-up, a module's preparation — only named.
+    struct CardMovement: Equatable, Identifiable {
+        var id: String
+        var name: String
+        var count: String?
+        var row: Row?
+    }
+
+    /// The brief's page (§6.61): one part of the session.
+    struct Card: Equatable, Identifiable {
+        var id: String
+        var stage: String
+        var stageLabel: String
+        var shape: String
+        var headline: String?
+        var foot: String?
+        var movements: [CardMovement]
+
+        var isMain: Bool { stage != "prep" && stage != "cooldown" }
+    }
+
+    /// The session as cards, in its own order: the server's parts, each
+    /// movement with the row of the item that follows it. From a server that
+    /// sends no parts, one card an item — the rows as they were listed.
+    var cards: [Card] {
+        let rows = self.rows
+        guard !parts.isEmpty else {
+            var out: [Card] = []
+            for row in rows {
+                let movement = CardMovement(id: row.id, name: row.name, count: nil, row: row)
+                if let last = out.indices.last, out[last].id == row.item.id {
+                    out[last].movements.append(movement)
+                } else {
+                    out.append(Card(id: row.item.id, stage: "main", stageLabel: "", shape: "sets",
+                                    headline: row.item.exercises.count > 1 ? row.item.title : nil, foot: nil,
+                                    movements: [movement]))
+                }
+            }
+            return out
+        }
+        var byId: [String: Row] = [:]
+        for row in rows { byId[row.id] = row }
+        return parts.enumerated().map { index, part in
+            Card(id: "\(index)-\(part.id)", stage: part.stage, stageLabel: part.stageLabel, shape: part.shape,
+                 headline: part.headline, foot: part.foot,
+                 movements: part.movements.map { m in
+                     let row = m.itemId.flatMap { item in
+                         m.exerciseId.flatMap { byId["\(item)/\($0)"] } ?? byId[item]
+                     }
+                     return CardMovement(id: m.role, name: m.name.isEmpty ? (row?.name ?? "") : m.name,
+                                         count: m.count, row: row)
+                 })
+        }
+    }
+
+    /// The card the brief opens on: the first of the main work.
+    static func firstMain(_ cards: [Card]) -> Int { cards.firstIndex(where: \.isMain) ?? 0 }
+
+    /// "Main work · 2 of 4" — the pager's title, and what VoiceOver says of the page.
+    static func pageTitle(_ cards: [Card], _ index: Int) -> String {
+        guard cards.indices.contains(index) else { return "" }
+        let label = cards[index].stageLabel
+        return (label.isEmpty ? "Part" : label) + " · \(index + 1) of \(cards.count)"
     }
 }
 

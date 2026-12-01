@@ -77,23 +77,27 @@ struct WorkoutPlayerView: View {
                     }
                     .listRowBackground(Color.clear)
                 }
-                // Today against the earlier times it was done (§6.61); with
-                // nothing to add, or unread, the steps' own "Last time" stay.
-                if briefing.briefing?.saysSomething ?? (briefing.isLoading || briefing.error != nil) {
+                // The session in cards, each exercise against its earlier
+                // times (§6.61). While it is read, or when it could not be,
+                // the steps are listed as the player has them.
+                let cards = briefing.briefing?.cards ?? []
+                if !cards.isEmpty || briefing.isLoading || briefing.error != nil {
                     Section {
-                        SessionBriefingView(loader: briefing, tint: tint) { await loadBriefing(force: true) }
+                        SessionBriefView(loader: briefing, tint: tint) { await loadBriefing(force: true) }
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
                     }
                 }
-                Section("Steps") {
-                    ForEach(Array(session.exercises.enumerated()), id: \.offset) { i, ex in
-                        if !WatchSteps.isFolded(session, i) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(ex.name).font(.body.weight(.medium))
-                                Text(WatchSteps.preview(ex, session.screen(for: ex))).font(.subheadline).foregroundStyle(.secondary)
-                                if briefing.briefing?.saysSomething != true, let last = ex.lastTime {
-                                    Text("Last time \(last)").font(.caption).foregroundStyle(.tertiary)
+                if cards.isEmpty {
+                    Section("Steps") {
+                        ForEach(Array(session.exercises.enumerated()), id: \.offset) { i, ex in
+                            if !WatchSteps.isFolded(session, i) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(ex.name).font(.body.weight(.medium))
+                                    Text(WatchSteps.preview(ex, session.screen(for: ex))).font(.subheadline).foregroundStyle(.secondary)
+                                    if let last = ex.lastTime {
+                                        Text("Last time \(last)").font(.caption).foregroundStyle(.tertiary)
+                                    }
                                 }
                             }
                         }

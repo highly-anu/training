@@ -180,4 +180,85 @@ final class BriefingModelTests: XCTestCase {
         XCTAssertFalse(b.saysSomething)
         XCTAssertTrue(b.pending.isEmpty)
     }
+
+    // MARK: - The session in cards (the server's document)
+
+    private static let repo = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+
+    /// `data/briefing_fixture.json` — written by `test_briefing.py --write`,
+    /// which fails when the route's answer and the file part.
+    private func fixture() throws -> SessionBriefing {
+        let data = try Data(contentsOf: Self.repo.appendingPathComponent("data/briefing_fixture.json"))
+        return try JSONDecoder().decode(SessionBriefing.self, from: data)
+    }
+
+    func testTheSessionSaysWhereItSitsAndHowItStands() throws {
+        let session = try XCTUnwrap(try fixture().session)
+        XCTAssertEqual(session.weekText, "Week 2 of 4 · General Practice")
+        XCTAssertEqual(session.icon, "kettlebell")
+        XCTAssertEqual(session.minutes, 25)
+        XCTAssertEqual(session.last?.text, "Last done Monday")
+        XCTAssertEqual(session.summary?.counts, [.up: 2])
+        XCTAssertEqual(session.summary?.text, "2 up")
+    }
+
+    func testACardIsAPartOfTheSessionAndAFollowedMovementHasItsRow() throws {
+        let b = try fixture()
+        let cards = b.cards
+        XCTAssertEqual(cards.map(\.stage), ["prep", "main", "cooldown", "main"])
+        XCTAssertEqual(cards.map(\.isMain), [false, true, false, true])
+        XCTAssertEqual(Set(cards.map(\.id)).count, cards.count)
+        // What opens and closes the session is named, and followed by nothing.
+        XCTAssertEqual(cards[0].movements.map(\.name), ["Kettlebell Deadlift"])
+        XCTAssertNil(cards[0].movements[0].row)
+        // The main work carries the briefing's row: numbers, the run, the change.
+        let swing = try XCTUnwrap(cards[1].movements.first)
+        XCTAssertEqual(cards[1].headline, "Every minute × 10")
+        XCTAssertEqual(swing.name, "Kettlebell Swing (Two-Hand)")
+        let row = try XCTUnwrap(swing.row)
+        XCTAssertEqual(row.todayText, "10 × 12 · on the minute")
+        XCTAssertEqual(row.run.count, 3)
+        XCTAssertEqual(row.change?.direction, .up)
+        XCTAssertEqual(row.change?.text, "+2 a round")
+        XCTAssertEqual(row.change?.againstLine, "Monday · 10 × 10")
+        XCTAssertEqual(row.change?.againstStatus, .unconfirmed)
+        XCTAssertEqual(row.change?.assumed, true)
+        XCTAssertTrue(row.accessibilityLabel.contains("+2 a round against last time"), row.accessibilityLabel)
+    }
+
+    func testTheBriefOpensOnTheMainWorkAndSaysWhichPartItIs() throws {
+        let cards = try fixture().cards
+        XCTAssertEqual(SessionBriefing.firstMain(cards), 1)
+        XCTAssertEqual(SessionBriefing.pageTitle(cards, 1), "Main work · 2 of 4")
+        XCTAssertEqual(SessionBriefing.pageTitle(cards, 9), "")
+        XCTAssertEqual(SessionBriefing.firstMain([]), 0)
+    }
+
+    func testAnOlderServersItemsAreTheCards() throws {
+        // No `parts`: one card an item, its rows the movements.
+        let cards = try decoded().cards
+        XCTAssertEqual(cards.map(\.id), ["module:swing", "exercise:row"])
+        XCTAssertEqual(cards[0].movements.count, 1)
+        XCTAssertNotNil(cards[0].movements[0].row)
+        XCTAssertNil(cards[0].movements[0].row?.change)
+        XCTAssertTrue(cards.allSatisfy(\.isMain))
+    }
+
+    func testEveryDirectionHasASymbolAndAWord() {
+        let symbols = SessionBriefing.Direction.allCases.map(\.symbol)
+        XCTAssertEqual(Set(symbols).count, symbols.count)
+        XCTAssertEqual(SessionBriefing.Direction.changed.word, "new stage")
+        XCTAssertEqual(SessionBriefing.Direction.up.word, "up")
+    }
+
+    func testAChangeWithNothingToCompareStillSaysTheLastTime() throws {
+        let change = try JSONDecoder().decode(SessionBriefing.Change.self, from: Data("""
+        {"against": {"date": "2026-10-01", "dayText": "1 Oct", "text": "5.7 min", "status": "logged"},
+         "a key from the future": 1}
+        """.utf8))
+        XCTAssertNil(change.direction)
+        XCTAssertEqual(change.againstLine, "1 Oct · 5.7 min")
+        XCTAssertFalse(change.assumed)
+    }
 }

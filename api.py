@@ -6236,7 +6236,8 @@ def session_briefing():
     return jsonify(_briefing.build(
         session, date=on, key=f"{_pick(week, 'week_number', 'weekNumber')}-{day}-{i}",
         uid=_program_history_uid(vid, wi, day, i), spec=_briefing_spec.spec_for(package),
-        history=history, modules=modules, standards=standards))
+        history=history, modules=modules, standards=standards,
+        week={'index': wi, 'of': len(weeks), 'phaseName': _pick(week, 'phase_name', 'phaseName')}))
 
 
 @app.put('/api/health/sessions/<path:session_key>')

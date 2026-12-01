@@ -16,64 +16,77 @@ struct BriefingHistorySheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section("Today") {
-                    Text(row.todayText)
-                        .font(AppFont.metricCompact)
-                        .minimumScaleFactor(0.7)
-                        .lineLimit(2)
-                    if let cycle = row.item.cycleText {
-                        VStack(alignment: .leading, spacing: AppMetrics.gapTight) {
-                            Text(cycle).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
-                            if let step = row.item.cycleStep, let of = row.item.cycleOf, of > 1 {
-                                ProgressView(value: Double(step), total: Double(of)).tint(tint)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                    if let suggestion = row.item.suggestion {
-                        Label(suggestion.text, systemImage: Self.symbol(suggestion.kind))
-                            .font(.subheadline)
-                            .foregroundStyle(suggestion.kind == "confirm_pending" ? AppColor.warning : .primary)
-                    }
-                    if let standard = row.item.standard, standard.best != nil || standard.target != nil {
-                        Label([standard.best.map { "Best \($0)" }, standard.target].compactMap { $0 }.joined(separator: " · "),
-                              systemImage: "trophy")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
+            BriefingHistoryView(row: row, tint: tint, pending: pending, onOpenSession: onOpenSession)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 }
-                if !row.series.isEmpty {
-                    Section(row.metric?.label ?? "Earlier sessions") {
-                        SeriesChart(row: row, tint: tint)
-                    }
-                }
-                Section {
-                    if row.run.isEmpty {
-                        Text("The first time on record.").font(.footnote).foregroundStyle(.secondary)
-                    }
-                    ForEach(Array(row.run.reversed().enumerated()), id: \.offset) { _, occurrence in
-                        if let open = onOpenSession, let key = occurrence.sessionKey, pending.contains(key) {
-                            Button { open(key) } label: { OccurrenceRow(occurrence: occurrence, action: "Confirm") }
-                                .buttonStyle(.plain)
-                                .accessibilityHint("Opens that session")
-                        } else {
-                            OccurrenceRow(occurrence: occurrence)
-                        }
-                    }
-                } header: {
-                    Text(row.run.isEmpty ? "Earlier sessions" : "Earlier sessions · \(row.run.count)")
-                } footer: {
-                    if let notes = row.item.notes { Text(notes) }
-                }
-            }
-            .navigationTitle(row.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
         }
         .appSheet(.flexible)
+    }
+}
+
+/// The history itself: a sheet's content (`BriefingHistorySheet`), or a screen
+/// pushed inside a sheet that is already up (the session detail, §6.48).
+struct BriefingHistoryView: View {
+    let row: SessionBriefing.Row
+    var tint: Color = AppColor.accent
+    var pending: Set<String> = []
+    var onOpenSession: ((String) -> Void)? = nil
+
+    var body: some View {
+        List {
+            Section("Today") {
+                Text(row.todayText)
+                    .font(AppFont.metricCompact)
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(2)
+                if let cycle = row.item.cycleText {
+                    VStack(alignment: .leading, spacing: AppMetrics.gapTight) {
+                        Text(cycle).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                        if let step = row.item.cycleStep, let of = row.item.cycleOf, of > 1 {
+                            ProgressView(value: Double(step), total: Double(of)).tint(tint)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                if let suggestion = row.item.suggestion {
+                    Label(suggestion.text, systemImage: Self.symbol(suggestion.kind))
+                        .font(.subheadline)
+                        .foregroundStyle(suggestion.kind == "confirm_pending" ? AppColor.warning : .primary)
+                }
+                if let standard = row.item.standard, standard.best != nil || standard.target != nil {
+                    Label([standard.best.map { "Best \($0)" }, standard.target].compactMap { $0 }.joined(separator: " · "),
+                          systemImage: "trophy")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            if !row.series.isEmpty {
+                Section(row.metric?.label ?? "Earlier sessions") {
+                    SeriesChart(row: row, tint: tint)
+                }
+            }
+            Section {
+                if row.run.isEmpty {
+                    Text("The first time on record.").font(.footnote).foregroundStyle(.secondary)
+                }
+                ForEach(Array(row.run.reversed().enumerated()), id: \.offset) { _, occurrence in
+                    if let open = onOpenSession, let key = occurrence.sessionKey, pending.contains(key) {
+                        Button { open(key) } label: { OccurrenceRow(occurrence: occurrence, action: "Confirm") }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Opens that session")
+                    } else {
+                        OccurrenceRow(occurrence: occurrence)
+                    }
+                }
+            } header: {
+                Text(row.run.isEmpty ? "Earlier sessions" : "Earlier sessions · \(row.run.count)")
+            } footer: {
+                if let notes = row.item.notes { Text(notes) }
+            }
+        }
+        .navigationTitle(row.name)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     static func symbol(_ kind: String) -> String {

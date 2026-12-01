@@ -2229,7 +2229,7 @@ where today stands in it, or what today assumes.
   briefing. `src/briefing.py` builds the document, pure; `GET /api/sessions/briefing?key=`
   gathers this program's sessions and logs and earlier programs' logged sessions through the
   version each was written against. Wildman declares its density cycle. `test_briefing.py`.
-- **22.2 The phone — done.** One `SessionBriefingView` (design-system §6.61) in the player's
+- **22.2 The phone — done.** One `SessionBriefingView` (`SessionBriefView` since 22.6; design-system §6.61) in the player's
   "Before the start" and in the session detail of an undone session: today's numbers, the
   suggestion, the earlier occurrences with their status and a small bar series of the item's metric, the standard to beat, a banner for a session to confirm first.
 - **22.3 The web — done.** The same block in `SessionPanel`, between the header and the exercises.
@@ -2246,6 +2246,15 @@ where today stands in it, or what today assumes.
   and both clients draw one row an exercise: name, today, a strip with a mark for every time
   (height the number, colour how it went), the suggestion. The dated lines, the chart, the
   standard and the session to confirm are the row's sheet.
+- **22.6 The session in cards — the phone done (1.54), the web open.** The server adds
+  `parts` (the session's blocks joined to the items), `change` per exercise (up, same, down,
+  a new stage, new — against the last time), and on the session when it was last done, how
+  hard, and the directions counted. The phone pages one card a part, opened on the main
+  work, with a change chip beside each strip (design-system §6.61). **Open:** the web's
+  session panel still draws 22.5's rows; logged reps, sets and a set's time still do not
+  reach an occurrence's `values` (only weight, rounds, RPE, hold, distance and a for-time
+  clock do), so a missed rep does not show in the strip; heart rate is the session log's
+  own `avgHR` only, never a matched workout's; the bar of parts is not tappable.
 - **Later.** A wrist summary (a `today-session` key and both watches, per `docs/watch.md`);
   a missed session said as such (today it is left out of the history).
 

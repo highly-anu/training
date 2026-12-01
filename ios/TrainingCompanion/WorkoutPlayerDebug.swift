@@ -33,6 +33,8 @@ enum WorkoutPlayerDebug {
     /// `TC_BRIEFING_SHEET=<n>` — open the briefing's nth row's sheet (0 the
     /// first), in the player before the start or in a session's detail.
     static var briefingSheet: Int? { env["TC_BRIEFING_SHEET"].flatMap(Int.init) }
+    /// `TC_BRIEF_PAGE=<n>` — the brief opens on its nth card (0 the first).
+    static var briefPage: Int? { env["TC_BRIEF_PAGE"].flatMap(Int.init) }
 
     private static var taken = false
     private static var saveTaken = false
