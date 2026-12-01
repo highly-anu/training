@@ -6237,7 +6237,9 @@ def session_briefing():
         session, date=on, key=f"{_pick(week, 'week_number', 'weekNumber')}-{day}-{i}",
         uid=_program_history_uid(vid, wi, day, i), spec=_briefing_spec.spec_for(package),
         history=history, modules=modules, standards=standards,
-        week={'index': wi, 'of': len(weeks), 'phaseName': _pick(week, 'phase_name', 'phaseName')}))
+        # A composition's session says its own track's phase; the week's is the lead track's.
+        week={'index': wi, 'of': len(weeks), 'number': _pick(week, 'week_number', 'weekNumber'),
+              'phaseName': session.get('phase_name') or _pick(week, 'phase_name', 'phaseName')}))
 
 
 @app.put('/api/health/sessions/<path:session_key>')

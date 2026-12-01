@@ -587,6 +587,43 @@ def test_a_workout_done_for_time_is_drawn_in_its_clock_and_prescribes_no_change(
     assert 'direction' not in thruster['change'] and thruster['change']['against']['dayText'] == '1 Oct'
 
 
+def test_a_cap_is_never_drawn_as_a_clock():
+    session = _fran()
+    session['exercises'][1]['load']['time_minutes'] = 10
+    matched = {'date': '2026-09-01', 'session': copy.deepcopy(session), 'current': False, 'log': None,
+               'matched': True}
+    logged = {'date': '2026-10-01', 'session': copy.deepcopy(session), 'current': False,
+              'log': {'completedAt': '2026-10-01T07:00:00Z', 'exercises': {'thruster': {'durationSec': 342}}}}
+    only_matched = item(briefing.build(session, date='2026-11-10', history=[matched]), 'archetype:w_fran')
+    thruster = only_matched['exercises'][0]
+    assert (thruster.get('metric') or {}).get('id') != 'time', thruster.get('metric')
+    assert all(p.get('value') != 10 for p in thruster['run']) and thruster['today'].get('value') != 10, thruster
+    both = item(briefing.build(session, date='2026-11-10', history=[matched, logged]), 'archetype:w_fran')
+    thruster = both['exercises'][0]
+    assert thruster['metric']['id'] == 'time' and [p.get('value') for p in thruster['run']] == [None, 5.7], thruster
+    assert 'value' not in thruster['today'], thruster['today']
+
+
+def _lifts(*ids):
+    return {'modality': 'strength', 'archetype': {'id': 'a_' + '_'.join(ids), 'name': 'Lifts', '_package': 'p'},
+            'exercises': [{'exercise': {'id': i, 'name': i.title()}, 'slot_type': 'sets_reps', 'slot_role': i,
+                           'load': {'sets': 3, 'reps': 5, 'weight_kg': 60}} for i in ids]}
+
+
+def test_last_done_is_the_day_with_the_most_of_today_and_its_effort_today_s_exercises():
+    def done(day, ids, rpes):
+        return {'date': day, 'session': _lifts(*ids), 'current': False,
+                'log': {'completedAt': day + 'T07:00:00Z', 'exercises': {
+                    i: {'sets': [{'setIndex': 0, 'repsActual': 5, 'weightKg': 60, 'rpe': r, 'completed': True}]}
+                    for i, r in zip(ids, rpes)}}}
+    earlier = [done('2026-11-05', ('squat', 'bench'), (7, 6)), done('2026-11-09', ('squat', 'deadlift'), (7, 10))]
+    last = briefing.build(_lifts('squat', 'bench'), date='2026-11-10', history=earlier)['session']['last']
+    assert last['date'] == '2026-11-05' and last['rpe'] == 7, last
+    # With only the other day behind it, that day is the last time, by today's lift alone.
+    last = briefing.build(_lifts('squat', 'bench'), date='2026-11-10', history=earlier[1:])['session']['last']
+    assert last['date'] == '2026-11-09' and last['rpe'] == 7, last
+
+
 def test_the_session_says_when_it_was_last_done_and_how_hard():
     def logged(swings, rows):
         done = [confirm(r, rpe=6, weight=24) for r in swings]
@@ -605,6 +642,10 @@ def test_the_week_is_worded_for_the_header():
     doc = briefing.build(_fran(), date='2026-11-10', week={'index': 7, 'of': 16, 'phaseName': 'Build'})
     assert doc['session']['weekText'] == 'Week 8 of 16 · Build'
     assert 'weekText' not in briefing.build(_fran(), date='2026-11-10')['session']
+    absolute = briefing.build(_fran(), date='2026-11-10', week={'index': 0, 'of': 16, 'number': 16, 'phaseName': 'Base'})
+    assert absolute['session']['weekText'] == 'Week 16 · Base'
+    same = briefing.build(_fran(), date='2026-11-10', week={'index': 7, 'of': 16, 'number': 8})
+    assert same['session']['weekText'] == 'Week 8 of 16'
 
 
 # ── The fixture the phone decodes ─────────────────────────────────────────────

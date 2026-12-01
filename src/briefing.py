@@ -314,6 +314,9 @@ def _occurrence(kind: str, ident, occ: dict, eas: list[dict], show: list[str], t
         entry = logged.get(_eid(ea)) if isinstance(logged.get(_eid(ea)), dict) else {}
         values = _values(ea, session)
         planned = _text(ea, values, show)
+        if ea.get('slot_type') in _TIMED_RESULT:
+            # The cap is the plan's, not a result: only a logged clock is this piece's time.
+            values.pop('time', None)
         if status != 'unconfirmed' and entry:
             done, sets_done = done_values(entry)
             if _num(entry.get('weightKg')) is not None:
@@ -584,13 +587,13 @@ def _planned_minutes(session: dict):
     return (session.get('archetype') or {}).get('duration_estimate_minutes')
 
 
-def _effort(row: dict) -> dict:
+def _effort(row: dict, exercise_ids: set | None = None) -> dict:
     """How hard an earlier session was, from its log: the highest RPE logged on
-    an exercise, the average heart rate where the log has one."""
+    one of today's exercises, the average heart rate where the log has one."""
     log = row.get('_log') or {}
     rpes = []
-    for entry in (log.get('exercises') or {}).values():
-        if isinstance(entry, dict):
+    for eid, entry in (log.get('exercises') or {}).items():
+        if isinstance(entry, dict) and (exercise_ids is None or eid in exercise_ids):
             rpe = done_values(entry)[0].get('rpe')
             if rpe is not None:
                 rpes.append(rpe)
@@ -602,14 +605,20 @@ def _effort(row: dict) -> dict:
     return out
 
 
-def _last_session(items_history: list[list[dict]]) -> dict | None:
-    """The last time this session was done: the newest earlier occurrence of
-    its first item that has one."""
-    rows = next((h for h in items_history if h), None)
-    if not rows:
+def _last_session(items_history: list[list[dict]], exercise_ids: set | None = None) -> dict | None:
+    """The last time this session was done: the earlier session that holds the
+    most of today's items, the newest of those. A day that shared one lift
+    with today is not this session while another day had them all."""
+    seen: dict = {}
+    for rows in items_history:
+        for row in rows:
+            at = (row['date'], row.get('sessionKey'))
+            count, _ = seen.get(at, (0, None))
+            seen[at] = (count + 1, row)
+    if not seen:
         return None
-    row = rows[-1]
-    effort = _effort(row)
+    _, row = max(seen.values(), key=lambda v: (v[0], v[1]['date']))
+    effort = _effort(row, exercise_ids)
     words = ([f"RPE {_n(effort['rpe'])}"] if 'rpe' in effort else []) \
         + ([f"{effort['avgHr']} bpm"] if 'avgHr' in effort else [])
     return {'date': row['date'], 'dayText': row['dayText'], 'status': row['status'], **effort,
@@ -751,10 +760,12 @@ def build(session: dict, *, date: str, spec: dict | None = None, history: list[d
             # One result a piece: its clock or its rounds, where the slot is scored that way.
             result = 'time' if ea.get('slot_type') in _TIMED_RESULT else \
                 'rounds' if ea.get('slot_type') == 'amrap' else None
-            metric = _run_metric(entry['chart'], show, values, [h['_parts'][eid]['values'] for h in theirs], result)
+            # Today a timed piece has a cap, never a clock: it is no point of the run.
+            drawn = {k: v for k, v in values.items() if not (result == 'time' and k == 'time')}
+            metric = _run_metric(entry['chart'], show, drawn, [h['_parts'][eid]['values'] for h in theirs], result)
             today_line = {'text': ln['text'], 'values': _numbers(values)}
-            if metric and values.get(metric) is not None:
-                today_line['value'] = values[metric]
+            if metric and drawn.get(metric) is not None:
+                today_line['value'] = drawn[metric]
             exercise = {
                 'exerciseId': eid, 'name': ln['name'], 'today': today_line,
                 'history': [{'date': h['date'], 'dayText': h['dayText'], 'status': h['status'],
@@ -802,10 +813,15 @@ def build(session: dict, *, date: str, spec: dict | None = None, history: list[d
     side = {m['exerciseId'] for p in parts if p.get('stage') in ('prep', 'cooldown') for m in p['movements']}
     core = {m['exerciseId'] for p in parts if p.get('stage') not in ('prep', 'cooldown') for m in p['movements']}
     summary = _summary([ex for it in items for ex in it['exercises'] if ex['exerciseId'] not in side - core])
-    last = _last_session(items_history)
+    last = _last_session(items_history, {ex['exerciseId'] for it in items for ex in it['exercises']})
     week_words = None
     if week and week.get('index') is not None:
-        week_words = f"Week {week['index'] + 1}" + (f" of {week['of']}" if week.get('of') else '') \
+        # A program numbered from the athlete's absolute week (an event date)
+        # says its own number, and no "of": week 16 of 16 would be its first.
+        number = week.get('number')
+        own = isinstance(number, int) and number != week['index'] + 1
+        week_words = (f"Week {number}" if own else
+                      f"Week {week['index'] + 1}" + (f" of {week['of']}" if week.get('of') else '')) \
             + (f" · {week['phaseName']}" if week.get('phaseName') else '')
     return {
         'session': {

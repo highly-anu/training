@@ -547,17 +547,27 @@ struct SessionBriefing: Decodable, Equatable {
         }
         var byId: [String: Row] = [:]
         for row in rows { byId[row.id] = row }
-        return parts.enumerated().map { index, part in
+        var placed: Set<String> = []
+        var out = parts.enumerated().map { index, part in
             Card(id: "\(index)-\(part.id)", stage: part.stage, stageLabel: part.stageLabel, shape: part.shape,
                  headline: part.headline, foot: part.foot,
                  movements: part.movements.map { m in
                      let row = m.itemId.flatMap { item in
                          m.exerciseId.flatMap { byId["\(item)/\($0)"] } ?? byId[item]
                      }
+                     if let row { placed.insert(row.id) }
                      return CardMovement(id: m.role, name: m.name.isEmpty ? (row?.name ?? "") : m.name,
                                          count: m.count, row: row)
                  })
         }
+        // A row no part holds (an exercise stored without its slot's role) is
+        // still part of the session: it closes the cards and is never dropped.
+        let loose = rows.filter { !placed.contains($0.id) }
+        if !loose.isEmpty {
+            out.append(Card(id: "loose", stage: "main", stageLabel: "", shape: "sets", headline: nil, foot: nil,
+                            movements: loose.map { CardMovement(id: $0.id, name: $0.name, count: nil, row: $0) }))
+        }
+        return out
     }
 
     /// The card the brief opens on: the first of the main work.

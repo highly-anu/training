@@ -53,6 +53,21 @@ final class BriefingModelTests: XCTestCase {
         XCTAssertTrue(b.saysSomething)
     }
 
+    /// A row no part holds is kept, in a card of its own after the parts.
+    func testARowNoPartHoldsClosesTheCards() throws {
+        let withParts = json.replacingOccurrences(of: "\"spec\": \"declared\",", with: """
+        "spec": "declared", "parts": [{"id": "p1", "stage": "main", "stageLabel": "Main work", "shape": "emom",
+          "movements": [{"role": "swing", "name": "Kettlebell Swing", "exerciseId": "wk_kb_swing_two_hand",
+                         "itemId": "module:swing"}]}],
+        """)
+        let b = try JSONDecoder().decode(SessionBriefing.self, from: Data(withParts.utf8))
+        let cards = b.cards
+        XCTAssertEqual(cards.count, 2)
+        XCTAssertNotNil(cards[0].movements[0].row)
+        XCTAssertEqual(cards[1].movements.compactMap { $0.row?.name }, ["Row"])
+        XCTAssertEqual(Set(cards.flatMap(\.movements).compactMap { $0.row?.id }).count, b.rows.count)
+    }
+
     // MARK: - Rows (§6.61): one exercise, one strip
 
     private let run = """
