@@ -1282,13 +1282,21 @@ final class AppState: ObservableObject {
     /// server's rule — start + week index × 7 + the weekday's place from
     /// Monday (`workout_matcher.session_calendar_date`).
     func canAddSession(weekIndex: Int, dayName: String) -> Bool {
-        let days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-        guard let startStr = serverProgram?.programStartDate, let start = dayFormatter.date(from: startStr),
-              let dayIdx = days.firstIndex(of: dayName),
-              let date = Calendar.current.date(byAdding: .day, value: weekIndex * 7 + dayIdx, to: start) else {
+        guard let start = programStart,
+              let date = ProgramEdits.date(start: start, weekIndex: weekIndex, dayName: dayName) else {
             return false
         }
-        return Calendar.current.startOfDay(for: date) >= Calendar.current.startOfDay(for: Date())
+        return date >= Calendar.current.startOfDay(for: Date())
+    }
+
+    /// The days a session may move to (`MoveTargets`): a done or linked one
+    /// stays in its week.
+    func moveTargets(weekIndex: Int, dayName: String, sessionIndex: Int) -> [MoveTargets.Group] {
+        guard let program = serverProgram?.currentProgram, let week = program.weeks[safe: weekIndex] else { return [] }
+        let key = makeSessionKey(weekNumber: week.weekNumber, dayName: dayName, index: sessionIndex)
+        return MoveTargets.groups(program: program, start: programStart, fromWeek: weekIndex, fromDay: dayName,
+                                  today: Date(),
+                                  doneOrLinked: isSessionComplete(key) || linkedWorkout(forSessionKey: key) != nil)
     }
 
     /// Returns the program week that contains `date`, or nil if out of range.
@@ -1492,25 +1500,14 @@ final class AppState: ObservableObject {
         }
     }
 
-    func moveSession(weekIndex: Int, fromDay: String, toDay: String, sessionIndex: Int) {
-        guard let sp = serverProgram,
-              let program = sp.currentProgram else { return }
-        var weeks = program.weeks
-        guard weekIndex < weeks.count else { return }
-        var week = weeks[weekIndex]
-        var fromSessions = week.schedule[fromDay] ?? []
-        guard sessionIndex < fromSessions.count else { return }
-        let session = fromSessions.remove(at: sessionIndex)
-        var toSessions = week.schedule[toDay] ?? []
-        toSessions.append(session)
-        var schedule = week.schedule
-        schedule[fromDay] = fromSessions
-        schedule[toDay] = toSessions
-        week = ProgramWeek(weekNumber: week.weekNumber, weekInPhase: week.weekInPhase,
-                           isDeload: week.isDeload, phase: week.phase, schedule: schedule,
-                           extra: week.extra)
-        weeks[weekIndex] = week
-        commit(weeks: weeks, to: sp)
+    /// Moves a session to another day, of its own week or (`toWeekIndex`) of
+    /// another, and saves. Which days are offered is `MoveTargets`.
+    func moveSession(weekIndex: Int, fromDay: String, toDay: String, sessionIndex: Int, toWeekIndex: Int? = nil) {
+        guard let sp = serverProgram, let program = sp.currentProgram,
+              program.weeks[safe: weekIndex]?.schedule[fromDay]?[safe: sessionIndex] != nil else { return }
+        let moved = ProgramEdits.movingSession(in: program, fromWeek: weekIndex, fromDay: fromDay,
+                                               index: sessionIndex, toWeek: toWeekIndex ?? weekIndex, toDay: toDay)
+        commit(weeks: moved.weeks, to: sp)
     }
 
     /// The methodologies the stored program was generated from, as catalog

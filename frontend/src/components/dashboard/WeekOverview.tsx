@@ -30,6 +30,7 @@ import { useProgramStore } from '@/store/programStore'
 import { hasSessionMatch, sessionKeyVariants } from '@/lib/sessionMatching'
 import type { Session, WeekData, WorkoutMatch } from '@/api/types'
 import { COMPLETION } from '@/lib/completionColors'
+import { moveTargets, type MoveWeekTargets } from '@/lib/programEdits'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const DAY_ABB = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
@@ -61,7 +62,9 @@ interface SessionCardProps {
   handle?: ReactNode
   onOpen: () => void
   onToggleComplete: () => void
-  onMove: (toDay: string) => void
+  /** The neighbouring weeks' days this session may move to (`moveTargets`). */
+  otherWeeks?: MoveWeekTargets[]
+  onMove: (toDay: string, toWeek?: MoveWeekTargets) => void
 }
 
 /**
@@ -80,6 +83,7 @@ function SessionCard({
   handle,
   onOpen,
   onToggleComplete,
+  otherWeeks = [],
   onMove,
 }: SessionCardProps) {
   const colors = MODALITY_COLORS[session.modality]
@@ -176,7 +180,7 @@ function SessionCard({
               <MoreHorizontal className="size-3.5" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-44">
+          <DropdownMenuContent align="end" className="max-h-[min(28rem,var(--radix-dropdown-menu-content-available-height))] w-44 overflow-y-auto">
             <DropdownMenuItem onSelect={onOpen}>Open</DropdownMenuItem>
             <DropdownMenuItem onSelect={onToggleComplete}>
               {isComplete ? 'Mark not done' : 'Mark complete'}
@@ -185,6 +189,18 @@ function SessionCard({
             <DropdownMenuLabel>Move to</DropdownMenuLabel>
             {DAYS.filter((d) => d !== day).map((d) => (
               <DropdownMenuItem key={d} onSelect={() => onMove(d)}>{d}</DropdownMenuItem>
+            ))}
+            {otherWeeks.map((week) => (
+              <div key={week.weekIndex} role="group" aria-label={week.label}>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>{week.label}</DropdownMenuLabel>
+                {week.days.map((d) => (
+                  <DropdownMenuItem key={d.day} onSelect={() => onMove(d.day, week)} className="justify-between">
+                    {d.day}
+                    <span className="text-xs text-muted-foreground">{format(parseISO(d.date), 'd MMM')}</span>
+                  </DropdownMenuItem>
+                ))}
+              </div>
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
@@ -373,6 +389,8 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
   const getPerformanceLog = useBioStore(s => s.getPerformanceLog)
   const workoutMatches = useBioStore(s => s.workoutMatches)
   const moveSession = useProgramStore(s => s.moveSession)
+  const currentProgram = useProgramStore(s => s.currentProgram)
+  const today = useMemo(() => format(new Date(), 'yyyy-MM-dd'), [])
 
   function hasLinkedWorkout(weekNum: number, day: string, si: number, matches: WorkoutMatch[]): boolean {
     return hasSessionMatch(
@@ -502,9 +520,18 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
                     isComplete={sessionIsComplete}
                     hasWorkout={sessionHasWorkout}
                     onOpen={() => onDaySelect?.(isSelected ? null : day)}
-                    onMove={(toDay) => {
-                      move(day, si, toDay)
-                      announce(`${session.archetype?.name ?? 'Session'} moved to ${toDay}.`)
+                    otherWeeks={moveTargets(currentProgram, programStartDate, { weekIndex, day }, today,
+                      sessionIsComplete || sessionHasWorkout)}
+                    onMove={(toDay, toWeek) => {
+                      const name = session.archetype?.name ?? 'Session'
+                      if (toWeek) {
+                        // The selection stays: the session left this week's grid.
+                        moveSession(weekIndex, day, toDay, si, toWeek.weekIndex)
+                        announce(`${name} moved to ${toDay}, ${toWeek.label.toLowerCase()}.`)
+                      } else {
+                        move(day, si, toDay)
+                        announce(`${name} moved to ${toDay}.`)
+                      }
                     }}
                     onToggleComplete={() => {
                       const current = sessionLogs[dayKey] ?? []

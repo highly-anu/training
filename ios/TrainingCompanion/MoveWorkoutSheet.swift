@@ -1,42 +1,33 @@
 import SwiftUI
 
-private let orderedDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-
+/// Move's picker (design-system §6.43): the other days of the session's week,
+/// then a neighbouring week's days with their dates where `MoveTargets`
+/// offers them.
 struct MoveWorkoutSheet: View {
     let weekIndex: Int
     let fromDay: String
     let sessionIndex: Int
-    let weekSchedule: [String: [ProgramSession]]
+    let groups: [MoveTargets.Group]
 
     @EnvironmentObject var appState: AppState
     @Environment(\.dismiss) private var dismiss
 
-    @State private var selectedDay: String = ""
+    @State private var selected: MoveTargets.Day?
 
-    private var availableDays: [String] {
-        orderedDays.filter { $0 != fromDay }
+    static func caption(_ day: MoveTargets.Day, showsDate: Bool) -> String {
+        let count = day.sessions == 0 ? "Rest day" : "\(day.sessions) session\(day.sessions == 1 ? "" : "s")"
+        guard showsDate, let date = day.date else { return count }
+        return "\(date.formatted(.dateTime.day().month(.abbreviated))) · \(count)"
     }
 
     var body: some View {
         NavigationStack {
-            List(availableDays, id: \.self) { day in
-                let sessionCount = weekSchedule[day]?.count ?? 0
-                Button {
-                    selectedDay = day
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(day)
-                                .foregroundStyle(.primary)
-                            Text(sessionCount == 0 ? "Rest day" : "\(sessionCount) session\(sessionCount == 1 ? "" : "s")")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if selectedDay == day {
-                            Image(systemName: "checkmark")
-                                .foregroundStyle(AppColor.accent)
-                        }
+            List {
+                ForEach(groups) { group in
+                    if groups.count > 1 {
+                        Section(group.title) { rows(group) }
+                    } else {
+                        rows(group)
                     }
                 }
             }
@@ -48,16 +39,43 @@ struct MoveWorkoutSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Move") {
-                        appState.moveSession(weekIndex: weekIndex, fromDay: fromDay,
-                                             toDay: selectedDay, sessionIndex: sessionIndex)
+                        if let selected {
+                            appState.moveSession(weekIndex: weekIndex, fromDay: fromDay, toDay: selected.day,
+                                                 sessionIndex: sessionIndex, toWeekIndex: selected.weekIndex)
+                        }
                         dismiss()
                     }
-                    .disabled(selectedDay.isEmpty)
+                    .disabled(selected == nil)
                 }
             }
         }
         .onAppear {
-            selectedDay = availableDays.first ?? ""
+            selected = groups.first?.days.first
+        }
+    }
+
+    @ViewBuilder
+    private func rows(_ group: MoveTargets.Group) -> some View {
+        ForEach(group.days) { day in
+            Button {
+                selected = day
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(day.day)
+                            .foregroundStyle(.primary)
+                        Text(Self.caption(day, showsDate: groups.count > 1))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if selected == day {
+                        Image(systemName: "checkmark")
+                            .foregroundStyle(AppColor.accent)
+                    }
+                }
+            }
+            .accessibilityAddTraits(selected == day ? .isSelected : [])
         }
     }
 }

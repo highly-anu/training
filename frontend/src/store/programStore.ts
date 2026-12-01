@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { AthleteConstraints, ExerciseAssignment, GeneratedProgram, Session } from '@/api/types'
 import { fetchUserProgram, saveUserProgram, lastProgramSaveError } from '@/api/userdata'
-import { withExerciseReplaced, withSessionAdded, withSessionRemoved, withSessionReplaced } from '@/lib/programEdits'
+import { withExerciseReplaced, withSessionAdded, withSessionMoved, withSessionRemoved, withSessionReplaced } from '@/lib/programEdits'
 
 interface ProgramStore {
   currentProgram: GeneratedProgram | null
@@ -46,8 +46,9 @@ interface ProgramStore {
   setProgramStartDate: (date: string | null) => void
   setEventDate: (date: string | null) => void
   setSourceGoals: (ids: string[], weights: Record<string, number>) => void
-  /** Move a session from one day to another within the same week. Pure client-side override. */
-  moveSession: (weekIndex: number, fromDay: string, toDay: string, sessionIndex: number) => void
+  /** Move a session to another day, of its own week or (toWeekIndex) of
+   *  another, then saved. Which days are offered is lib/programEdits.moveTargets. */
+  moveSession: (weekIndex: number, fromDay: string, toDay: string, sessionIndex: number, toWeekIndex?: number) => void
   /** Replace a single session at the given position with a new one. */
   replaceSession: (weekIndex: number, day: string, sessionIndex: number, newSession: Session) => void
   /** A session the athlete adds on the fly (today or later), then saved. */
@@ -179,22 +180,11 @@ export const useProgramStore = create<ProgramStore>()((set, get) => ({
   setEventDate: (eventDate) => set({ eventDate }),
   setSourceGoals: (sourceGoalIds, sourceGoalWeights) => set({ sourceGoalIds, sourceGoalWeights }),
 
-  moveSession: (weekIndex, fromDay, toDay, sessionIndex) => {
-    set((state) => {
-      if (!state.currentProgram) return {}
-      const weeks = state.currentProgram.weeks.map((week, i) => {
-        if (i !== weekIndex) return week
-        const fromSessions = [...(week.schedule[fromDay] ?? [])]
-        const [session] = fromSessions.splice(sessionIndex, 1)
-        if (!session) return week
-        const toSessions = [...(week.schedule[toDay] ?? []), session]
-        return {
-          ...week,
-          schedule: { ...week.schedule, [fromDay]: fromSessions, [toDay]: toSessions },
-        }
-      })
-      return { currentProgram: { ...state.currentProgram, weeks } }
-    })
+  moveSession: (weekIndex, fromDay, toDay, sessionIndex, toWeekIndex = weekIndex) => {
+    set((state) => (state.currentProgram ? {
+      currentProgram: withSessionMoved(state.currentProgram,
+        { weekIndex, day: fromDay, index: sessionIndex }, { weekIndex: toWeekIndex, day: toDay }),
+    } : {}))
     const s = get()
     if (s.currentProgram) {
       void persistProgram(set, {
