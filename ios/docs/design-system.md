@@ -2109,6 +2109,16 @@ by name. Today or a later day also offers **Add Session**. `SessionDetailView` c
 of these — it keeps the exercise swap (one slot). Until 1.38 the long press was the only
 way in and no screen showed an Add button; a tip (§6.52) now points at the "…" once.
 
+**Moving** is `MoveWorkoutSheet` over `MoveTargets.groups`: the other six days of the
+session's week (a short choice, `.appSheet(.compact)`, each row its day and "Rest day" or
+its session count), and — for a session that is not done or linked, today or later — the
+week after and the week before as sections under "Same week" ("Next week", "Week before"),
+only their days from today on, each row with its date ("8 Dec · Rest day"); the sheet is
+then `.flexible`. A session that may not leave its week gets the one list and no word
+about the others. It moves as written, after that day's others
+(`ProgramEdits.movingSession`; `SessionMoveTests`). The web's rule is
+`lib/programEdits.moveTargets`: change both.
+
 **Adding** is `ReplaceWorkoutSheet` with `mode: .add`. Its tabs, as when replacing, are
 **Browse** (every archetype, picked by hand) and **Search** (first when adding): a Kind picker
 (Mobility, Movement / Skill, Aerobic Base, Durability, Rehab) under the day's name, its footer
@@ -2257,7 +2267,7 @@ in after Start, Voice (`WatchCueSettings`; the Apple Watch keeps its own).
 | Arrives as | When | How |
 |---|---|---|
 | Full-height sheet | A flow or a screen in its own right: the builder, a preview, a session, a workout, Preview ▸ Adjust (a form taller than half a screen) | `.sheet` alone |
-| `.appSheet(.compact)` | A short choice with nothing to type: Move, the player's Finish | half height, grabber |
+| `.appSheet(.compact)` | A short choice with nothing to type: Move inside a week (with a neighbouring week it is `.flexible`), the player's Finish | half height, grabber |
 | `.appSheet(.flexible)` | Reference, a short list or a small form: a standard's result, the check-in, a day's sessions, a philosophy, an exercise from the chart | half height, pulls up, grabber |
 | Push (`.appPush(item:)`) | A further step **inside** a sheet that owns a `NavigationStack`: an exercise's reference, a swap | Back button; never a sheet on a sheet |
 | Zoom (`.appZoom(from:in:)`) | A detail that belongs to the row or card that opened it | grows from its source |

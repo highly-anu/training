@@ -250,6 +250,18 @@ through it the scorecard, completion and every primitive), the watch's week coun
 keeps the block (`record_version` → `continued`); a past day would switch it, so neither
 client offers one (`test_added_sessions.py`).
 
+**A session moves to a neighbouring week as written** (since 2026-12-01). Move offers the
+other days of the session's week, as it always has and with no conditions, and the days of
+the week after and the week before — only to a session that is not done or linked, from
+today or later to today or later (web `lib/programEdits.moveTargets`, the "…" menu's *Move
+to* in `WeekOverview`; iOS `MoveTargets`, `MoveWorkoutSheet`: change both). It goes after
+that day's others (`withSessionMoved` / `ProgramEdits.movingSession`, weeks by index) with
+its own loads, phase and deload fields — nothing is re-prescribed, and the week's own
+`lanes` counts and `volume_summary` are not recomputed. The rule is what keeps the block:
+both days today or later means `carry_over_until` continues it and every other day keeps
+its logs (`test_program_history.py`); a done session has a log that would not follow. A
+move inside the week still has neither limit. The web's drag stays within a week.
+
 **A generated program is a draft until it is started** (Program ▸ Preview, since 2026-10-20).
 The builder's last step generates (`useGenerateDraft`, never a store write) and opens
 `/program/preview` (`pages/ProgramPreview.tsx`, draft in the in-memory `previewStore`):
@@ -1664,6 +1676,8 @@ button k times; a set is logged as prescribed), `TC_PLAYER_PAUSE=<seconds>` (Pau
 `SIMCTL_CHILD_TC_LOG=<key>` with the session's route, and `TC_LOG_SAVE=<seconds>` ticks every
 exercise and saves after that long (stop the API in between to see an unsent log). Launching another app (`simctl launch … com.apple.Preferences`)
 puts the Live Activity in the Dynamic Island.
+`SIMCTL_CHILD_TC_MOVE=<week index>-<Day>` with the calendar's route opens that day's Move sheet
+(debug builds; its first session's).
 A simulator that has never answered the Health sheet shows it on every launch, over
 whatever route was asked for; `SIMCTL_CHILD_TC_SKIP_HEALTH=1` skips the request in
 debug builds (`HealthKitManager.skipsAuthorizationRequest`). `SIMCTL_CHILD_TC_TIPS=hide`

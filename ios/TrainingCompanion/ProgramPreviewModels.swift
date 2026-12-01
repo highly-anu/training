@@ -250,6 +250,32 @@ enum ProgramEdits {
         }
     }
 
+    /// A session moved to another day — of its own week or of another — as
+    /// written, after that day's others, so indices already there keep their
+    /// place. Weeks are addressed by index: a week number may repeat.
+    static func movingSession(in program: GeneratedProgram, fromWeek: Int, fromDay: String, index: Int,
+                              toWeek: Int, toDay: String) -> GeneratedProgram {
+        guard let session = program.weeks[safe: fromWeek]?.schedule[fromDay]?[safe: index],
+              program.weeks.indices.contains(toWeek),
+              !(fromWeek == toWeek && fromDay == toDay) else { return program }
+        let without = withSessions(in: program, weekIndex: fromWeek, day: fromDay) { sessions in
+            var out = sessions
+            out.remove(at: index)
+            return out
+        }
+        return withSessions(in: without, weekIndex: toWeek, day: toDay) { $0 + [session] }
+    }
+
+    static let weekDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+    /// A program day's date by the server's rule: start + week index × 7 + the
+    /// weekday's place from Monday (`workout_matcher.session_calendar_date`).
+    static func date(start: Date, weekIndex: Int, dayName: String, calendar: Calendar = .current) -> Date? {
+        guard let dayIdx = weekDays.firstIndex(of: dayName),
+              let date = calendar.date(byAdding: .day, value: weekIndex * 7 + dayIdx, to: start) else { return nil }
+        return calendar.startOfDay(for: date)
+    }
+
     private static func withSessions(in program: GeneratedProgram, weekIndex: Int, day: String,
                                      _ change: ([ProgramSession]) -> [ProgramSession]) -> GeneratedProgram {
         var weeks = program.weeks
@@ -273,6 +299,53 @@ enum ProgramEdits {
                                 with: ProgramSession(modality: session.modality, archetype: session.archetype,
                                                      isDeload: session.isDeload, exercises: exercises,
                                                      extra: session.extra))
+    }
+}
+
+// MARK: - Where a session may move
+
+/// The days Move offers (design-system §6.43). Its own week's other days
+/// always; a neighbouring week's only to a session that is not done or linked,
+/// from today or later to today or later — the block then carries on
+/// (`program_history.carry_over_until`) and no log is left behind. The web's
+/// copy is `lib/programEdits.moveTargets`: change both.
+enum MoveTargets {
+    struct Day: Identifiable, Equatable {
+        let weekIndex: Int
+        let day: String
+        /// Nil for a program with no start date.
+        let date: Date?
+        let sessions: Int
+        var id: String { "\(weekIndex)-\(day)" }
+    }
+
+    struct Group: Identifiable, Equatable {
+        let title: String
+        let days: [Day]
+        var id: String { title }
+    }
+
+    static func groups(program: GeneratedProgram, start: Date?, fromWeek: Int, fromDay: String,
+                       today: Date, doneOrLinked: Bool, calendar: Calendar = .current) -> [Group] {
+        guard program.weeks.indices.contains(fromWeek) else { return [] }
+        func days(_ weekIndex: Int) -> [Day] {
+            ProgramEdits.weekDays.map { day in
+                Day(weekIndex: weekIndex, day: day,
+                    date: start.flatMap { ProgramEdits.date(start: $0, weekIndex: weekIndex, dayName: day, calendar: calendar) },
+                    sessions: program.weeks[weekIndex].schedule[day]?.count ?? 0)
+            }
+        }
+        var out = [Group(title: "Same week", days: days(fromWeek).filter { $0.day != fromDay })]
+        let now = calendar.startOfDay(for: today)
+        guard !doneOrLinked, let start,
+              let own = ProgramEdits.date(start: start, weekIndex: fromWeek, dayName: fromDay, calendar: calendar),
+              own >= now else { return out }
+        for (weekIndex, title) in [(fromWeek + 1, "Next week"), (fromWeek - 1, "Week before")]
+        where program.weeks.indices.contains(weekIndex) {
+            let open = days(weekIndex).filter { ($0.date ?? .distantPast) >= now }
+            if !open.isEmpty { out.append(Group(title: title, days: open)) }
+        }
+        return out
     }
 }
 

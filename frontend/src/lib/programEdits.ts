@@ -1,4 +1,6 @@
+import { format } from 'date-fns'
 import type { ExerciseAssignment, GeneratedProgram, Session } from '@/api/types'
+import { programDayDate } from '@/lib/programDates'
 
 /**
  * Index-addressed edits to a program's weeks, shared by the active program
@@ -50,6 +52,67 @@ export function withSessionRemoved(
     return { ...week, schedule: { ...week.schedule, [day]: sessions } }
   })
   return { ...program, weeks }
+}
+
+const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
+export interface SessionAddress { weekIndex: number; day: string; index: number }
+
+/** A session moved to another day — of its own week or of another — as
+ *  written, after that day's others, so indices already there keep their
+ *  place. Weeks are addressed by index: a week number may repeat. */
+export function withSessionMoved(
+  program: GeneratedProgram, from: SessionAddress, to: { weekIndex: number; day: string },
+): GeneratedProgram {
+  const session = program.weeks[from.weekIndex]?.schedule[from.day]?.[from.index]
+  if (!session || !program.weeks[to.weekIndex]) return program
+  if (from.weekIndex === to.weekIndex && from.day === to.day) return program
+  const weeks = program.weeks.map((week, i) => {
+    if (i !== from.weekIndex && i !== to.weekIndex) return week
+    const schedule = { ...week.schedule }
+    if (i === from.weekIndex) {
+      schedule[from.day] = (schedule[from.day] ?? []).filter((_, k) => k !== from.index)
+    }
+    if (i === to.weekIndex) schedule[to.day] = [...(schedule[to.day] ?? []), session]
+    return { ...week, schedule }
+  })
+  return { ...program, weeks }
+}
+
+export interface MoveWeekTargets {
+  weekIndex: number
+  label: 'Next week' | 'Week before'
+  days: { day: string; date: string; sessions: number }[]
+}
+
+/**
+ * The days of the neighbouring weeks a session may move to. Only a session
+ * that is not done or linked moves out of its week, from today or later to
+ * today or later: the block then carries on (program_history's
+ * carry_over_until) and no log is left behind. Days of its own week are not
+ * listed here — a move inside the week has no conditions.
+ * `today` is the athlete's day, yyyy-MM-dd. The iOS copy is MoveTargets.
+ */
+export function moveTargets(
+  program: GeneratedProgram | null, startDate: string | null,
+  from: { weekIndex: number; day: string }, today: string, doneOrLinked: boolean,
+): MoveWeekTargets[] {
+  if (!program || !startDate || doneOrLinked) return []
+  const dateOf = (weekIndex: number, day: string) =>
+    format(programDayDate(startDate, weekIndex, WEEK_DAYS.indexOf(day))!, 'yyyy-MM-dd')
+  if (!WEEK_DAYS.includes(from.day) || dateOf(from.weekIndex, from.day) < today) return []
+  const groups: MoveWeekTargets[] = []
+  for (const [weekIndex, label] of [
+    [from.weekIndex + 1, 'Next week'], [from.weekIndex - 1, 'Week before'],
+  ] as const) {
+    const week = program.weeks[weekIndex]
+    if (!week) continue
+    const days = WEEK_DAYS
+      .map((day) => ({ day, date: dateOf(weekIndex, day), sessions: week.schedule[day]?.length ?? 0 }))
+      .filter((d) => d.date >= today)
+    if (days.length) groups.push({ weekIndex, label, days })
+  }
+  return groups
 }
 
 export function withExerciseReplaced(

@@ -82,9 +82,11 @@ struct SessionActionSet {
                 ReplaceWorkoutSheet(api: api, weekIndex: weekIndex, dayName: dayName, mode: .add)
             }
         case .move(let i):
-            if let week {
-                MoveWorkoutSheet(weekIndex: weekIndex, fromDay: dayName, sessionIndex: i, weekSchedule: week.schedule)
-                    .appSheet(.compact)
+            let groups = appState.moveTargets(weekIndex: weekIndex, dayName: dayName, sessionIndex: i)
+            if !groups.isEmpty {
+                // One week's days are a short choice; with a neighbouring week the list may be pulled up.
+                MoveWorkoutSheet(weekIndex: weekIndex, fromDay: dayName, sessionIndex: i, groups: groups)
+                    .appSheet(groups.count > 1 ? .flexible : .compact)
             }
         case .replace(let i):
             if let api = appState.api, let session = sessions[safe: i] {
@@ -159,6 +161,14 @@ struct SessionActionsMenu: View {
             .sheet(item: $sheet) { kind in
                 set.sheetView(kind).environmentObject(appState)
             }
+            #if DEBUG
+            // `SIMCTL_CHILD_TC_MOVE=<week index>-<Day>` opens that day's Move sheet (its first session's).
+            .onAppear {
+                if ProcessInfo.processInfo.environment["TC_MOVE"] == "\(weekIndex)-\(dayName)" {
+                    sheet = .move(sessionIndex ?? 0)
+                }
+            }
+            #endif
         }
     }
 }

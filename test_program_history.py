@@ -444,6 +444,20 @@ def test_continuity() -> None:
     check('nothing changed at all: everything carries',
           ph.carry_over_until(today, None) == date.max)
 
+    # A session moved to next week (the clients' rule: from today or later, to
+    # today or later). The block carries on from the day it left; the same move
+    # from a day behind the athlete would switch the program.
+    moved = [r for r in old if r['date'] != '2026-10-17'] + [row('Tuesday', '2026-10-20', 'aerobic_base', 'long')]
+    left = ph.divergence_date(old, moved, d('2026-10-12'))
+    check('a session moved to next week diverges on the day it left', left == d('2026-10-17'))
+    check('moved from today or later: the block carries on',
+          ph.carry_over_until(today, left) == d('2026-10-17'))
+    check('every other day keeps its sessions',
+          [r['date'] for r in ph.same_sessions(old, moved)] == ['2026-10-12', '2026-10-14', '2026-10-19'])
+    from_past = [r for r in old if r['date'] != '2026-10-14'] + [row('Tuesday', '2026-10-20', 'max_strength', 'squat')]
+    check('moved from a day behind the athlete: a switch',
+          ph.carry_over_until(today, ph.divergence_date(old, from_past, d('2026-10-12'))) is None)
+
 
 if __name__ == '__main__':
     test_hash_invariance()

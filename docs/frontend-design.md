@@ -1750,6 +1750,9 @@ tip can say why.
 **A drag has a keyboard and a menu.** The week grid's handle takes Space to pick up, the
 arrow keys to move a day (`lib/dndKeyboard.ts`), Space to drop and Escape to cancel, each
 step announced; the same move is *Move to* in the card's menu, which is what touch uses.
+The menu alone reaches another week: under the week's own days, "Next week" and "Week
+before" list their days with dates, for a session that is not done or linked and from today
+on (`lib/programEdits.moveTargets`); the drag stays inside its grid.
 Log ▸ Linking's twin is select-then-pick: choose a workout, then the session; the banner
 is a `role="status"` and the link is announced.
 
