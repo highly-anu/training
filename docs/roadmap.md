@@ -63,6 +63,7 @@ deferred is under *Later*.
 | 24 | Manual builder: an athlete composes sessions, then a track, from existing exercises — in the Dev Lab first. A slot's own weight and steps (24.1), the server's session library (24.2) and the web's session builder (24.3), the program builder (24.4) and earned progression (24.5) are in; what is left is listed under Still to do | P1 | L | engine, API, web |
 | 25 | Sharing: a method, a program or a session as a link that opens on the web and in the app — all five steps are in (2026-11-25); what is left is listed under Open | P1 | L | API, web, iOS |
 | 26 | Session screens: every warm-up, cool-down and clock a step on the phone and both watches — the server and the packages are in (2026-11-30); one iOS and one Connect IQ release are left | P1 | M | API, content, iOS, watch |
+| 27 | The server refuses a program save that rewrites a day behind the athlete, or carries the block's links across it — both clients refuse since iOS 1.53.1 / #360, the server still accepts one | P1 | S | API |
 
 ---
 
@@ -2579,6 +2580,35 @@ program has.
    The gate needs the two lists checked in to refuse one.
 6. **`data/watch_day_fixture.json` carries no staged step**: add a warm-up to its
    synthetic day with the release that reads `stage`, so `WatchDayTests` decode one.
+
+### 27. A save never rewrites a day behind the athlete — P1 · S
+
+**Why.** `PUT /api/user/program` accepts any weeks. A save that changes a day before
+today (its modality, archetype or session name) makes `program_history.record_version`
+switch the version on today instead of continuing the block, and every match, suggestion
+and log of the block stays on the old version's uids, which `session_scope` and both
+clients hide. On 2026-11-30 an in-app move of a missed session inside its week did that
+to the owner's account: "we lost almost all linking information" — nothing was deleted,
+and `scripts/restore_elapsed_days.py` put it back. Both clients refuse such a move since
+iOS 1.53.1 and #360, but the rule lives only there: an installed older build, a client
+with a wrong clock or date, a hand edit and any future writer can still do it.
+
+**What.**
+1. `PUT /user/program` compares the stored weeks with the incoming ones for every date
+   before the athlete's today (the profile's timezone; `program_history.divergence_date`
+   is the comparison, by modality, archetype and name) and answers **409
+   `past_day_changed`** with the dates, saving nothing. `keepDaysBehind` (a rebuild of the
+   same block) and a program with a new start date are not this case.
+2. The same check in `POST /programs/adjust` and the constraints PATCH is a no-op today
+   (neither changes a session's identity); a test pins that.
+3. Both clients word the 409 ("That day is behind you — add the session to today
+   instead") and read the program again.
+4. The one legitimate rewrite — taking a session off a past day because it was done on
+   another — is its own operation, not a save: a route that removes or moves a past
+   session and carries the block's links to the new version in the same transaction
+   (`_carry_over` over `same_sessions`), so the block continues.
+5. `test_added_sessions.py` / `test_program_history_sql.py`: a past-day save is refused
+   and the timeline is unchanged; a today-or-later save still continues the block.
 
 ## Later
 
