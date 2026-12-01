@@ -2109,13 +2109,14 @@ by name. Today or a later day also offers **Add Session**. `SessionDetailView` c
 of these — it keeps the exercise swap (one slot). Until 1.38 the long press was the only
 way in and no screen showed an Add button; a tip (§6.52) now points at the "…" once.
 
-**Moving** is `MoveWorkoutSheet` over `MoveTargets.groups`: the other six days of the
-session's week (a short choice, `.appSheet(.compact)`, each row its day and "Rest day" or
-its session count), and — for a session that is not done or linked, today or later — the
-week after and the week before as sections under "Same week" ("Next week", "Week before"),
-only their days from today on, each row with its date ("8 Dec · Rest day"); the sheet is
-then `.flexible`. A session that may not leave its week gets the one list and no word
-about the others. It moves as written, after that day's others
+**Moving** is `MoveWorkoutSheet` over `MoveTargets.groups`, offered only for a session that
+is not done or linked and is today or later — any other gets no Move item (a move that
+rewrites a day behind the athlete switches the program's version and takes the block's
+links off it; until 1.53.1 a move inside the week had no such limit). The sheet lists the
+days from today on: "Same week", then "Next week" and "Week before" as sections where they
+have such days, each row its day, date and "Rest day" or its session count
+("8 Dec · Rest day"). One section is a short choice (`.appSheet(.compact)`); with another
+week the sheet is `.flexible`. The session moves as written, after that day's others
 (`ProgramEdits.movingSession`; `SessionMoveTests`). The web's rule is
 `lib/programEdits.moveTargets`: change both.
 

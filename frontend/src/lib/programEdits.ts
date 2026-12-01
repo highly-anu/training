@@ -86,33 +86,40 @@ export interface MoveWeekTargets {
 }
 
 /**
- * The days of the neighbouring weeks a session may move to. Only a session
- * that is not done or linked moves out of its week, from today or later to
- * today or later: the block then carries on (program_history's
- * carry_over_until) and no log is left behind. Days of its own week are not
- * listed here — a move inside the week has no conditions.
+ * Where a session may move: the other days of its own week (`own`) and the
+ * days of the week after and before (`others`). Only a session that is not
+ * done or linked moves, from today or later to today or later. A move that
+ * rewrites a day behind the athlete makes the history switch the program's
+ * version, and every link and log of the block stays on the old one
+ * (program_history's carry_over_until) — on 2026-11-30 one such move inside a
+ * week took 31 links off an athlete's program. A program without a start date
+ * has no dates to check: its week's other days are all offered, no other week.
  * `today` is the athlete's day, yyyy-MM-dd. The iOS copy is MoveTargets.
  */
 export function moveTargets(
   program: GeneratedProgram | null, startDate: string | null,
   from: { weekIndex: number; day: string }, today: string, doneOrLinked: boolean,
-): MoveWeekTargets[] {
-  if (!program || !startDate || doneOrLinked) return []
+): { own: string[]; others: MoveWeekTargets[] } {
+  const none = { own: [], others: [] }
+  if (!program?.weeks[from.weekIndex] || !WEEK_DAYS.includes(from.day)) return none
+  if (!startDate) return { own: WEEK_DAYS.filter((d) => d !== from.day), others: [] }
   const dateOf = (weekIndex: number, day: string) =>
     format(programDayDate(startDate, weekIndex, WEEK_DAYS.indexOf(day))!, 'yyyy-MM-dd')
-  if (!WEEK_DAYS.includes(from.day) || dateOf(from.weekIndex, from.day) < today) return []
-  const groups: MoveWeekTargets[] = []
+  if (doneOrLinked || dateOf(from.weekIndex, from.day) < today) return none
+  const open = (weekIndex: number) => WEEK_DAYS
+    .map((day) => ({
+      day, date: dateOf(weekIndex, day), sessions: program.weeks[weekIndex].schedule[day]?.length ?? 0,
+    }))
+    .filter((d) => d.date >= today)
+  const others: MoveWeekTargets[] = []
   for (const [weekIndex, label] of [
     [from.weekIndex + 1, 'Next week'], [from.weekIndex - 1, 'Week before'],
   ] as const) {
-    const week = program.weeks[weekIndex]
-    if (!week) continue
-    const days = WEEK_DAYS
-      .map((day) => ({ day, date: dateOf(weekIndex, day), sessions: week.schedule[day]?.length ?? 0 }))
-      .filter((d) => d.date >= today)
-    if (days.length) groups.push({ weekIndex, label, days })
+    if (!program.weeks[weekIndex]) continue
+    const days = open(weekIndex)
+    if (days.length) others.push({ weekIndex, label, days })
   }
-  return groups
+  return { own: open(from.weekIndex).map((d) => d.day).filter((d) => d !== from.day), others }
 }
 
 export function withExerciseReplaced(

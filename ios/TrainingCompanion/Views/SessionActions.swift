@@ -59,7 +59,10 @@ struct SessionActionSet {
 
     @ViewBuilder
     private func items(_ i: Int, _ sheet: Binding<SheetKind?>) -> some View {
-        Button { sheet.wrappedValue = .move(i) } label: { Label("Move to Another Day", systemImage: "arrow.left.arrow.right") }
+        // Not for a session that is done, linked or behind the athlete (`MoveTargets`).
+        if !appState.moveTargets(weekIndex: weekIndex, dayName: dayName, sessionIndex: i).isEmpty {
+            Button { sheet.wrappedValue = .move(i) } label: { Label("Move to Another Day", systemImage: "arrow.left.arrow.right") }
+        }
         if appState.api != nil {
             Button { sheet.wrappedValue = .replace(i) } label: { Label("Replace", systemImage: "arrow.2.circlepath") }
         }

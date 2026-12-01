@@ -24,7 +24,7 @@ struct MoveWorkoutSheet: View {
         NavigationStack {
             List {
                 ForEach(groups) { group in
-                    if groups.count > 1 {
+                    if groups.count > 1 || group.title != "Same week" {
                         Section(group.title) { rows(group) }
                     } else {
                         rows(group)
@@ -64,7 +64,7 @@ struct MoveWorkoutSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(day.day)
                             .foregroundStyle(.primary)
-                        Text(Self.caption(day, showsDate: groups.count > 1))
+                        Text(Self.caption(day, showsDate: true))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

@@ -45,10 +45,20 @@ describe('Move to', () => {
     expect(weeks[1].schedule.Tuesday.map((s) => s.archetype?.name)).toEqual(['Squat day'])
   })
 
-  it('keeps a done session in its week', () => {
+  it('offers its own week from today on, never a day behind the athlete', () => {
+    openMenu()
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+    const before = days.slice(0, days.indexOf(today))
+    const items = screen.getAllByRole('menuitem').map((el) => el.textContent)
+    // The first group is the week's own days; next week's rows carry a date.
+    for (const day of before) expect(items).not.toContain(day)
+  })
+
+  it('does not move a done session at all', () => {
     useProfileStore.setState({ sessionLogs: { [`1-${today}`]: [true] } })
     openMenu()
-    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(6)
+    expect(screen.queryByText('Move to')).toBeNull()
     expect(screen.queryByText('Next week')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Move Squat day to another day/ })).toBeNull()
   })
 })

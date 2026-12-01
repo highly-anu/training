@@ -85,7 +85,7 @@ final class SessionMoveTests: XCTestCase {
     func testNextWeeksDaysAreOfferedToASessionTodayOrLater() {
         let g = groups(0, "Wednesday")
         XCTAssertEqual(g.map(\.title), ["Same week", "Next week"])
-        XCTAssertEqual(g[0].days.map(\.day), ["Monday", "Tuesday", "Thursday", "Friday", "Saturday", "Sunday"])
+        XCTAssertEqual(g[0].days.map(\.day), ["Thursday", "Friday", "Saturday", "Sunday"], "its own week from today on")
         XCTAssertEqual(g[1].days.count, 7)
         XCTAssertEqual(g[1].days[1], MoveTargets.Day(weekIndex: 1, day: "Tuesday", date: day("2026-12-08"), sessions: 1))
     }
@@ -96,17 +96,24 @@ final class SessionMoveTests: XCTestCase {
         XCTAssertEqual(g[2].days.map(\.day), ["Wednesday", "Thursday", "Friday", "Saturday", "Sunday"])
     }
 
-    func testADoneOrPastSessionStaysInItsWeek() {
-        XCTAssertEqual(groups(0, "Monday").map(\.title), ["Same week"], "Monday is behind the athlete")
-        XCTAssertEqual(groups(0, "Wednesday", done: true).map(\.title), ["Same week"])
-        XCTAssertEqual(groups(0, "Wednesday", start: .some(nil)).map(\.title), ["Same week"], "no start date, no dates")
+    /// A move that rewrites a past day switches the program's version and the
+    /// block's links stay behind (2026-11-30): not inside the week either.
+    func testADoneOrPastSessionDoesNotMove() {
+        XCTAssertEqual(groups(0, "Monday"), [], "Monday is behind the athlete")
+        XCTAssertEqual(groups(0, "Wednesday", done: true), [])
+    }
+
+    func testWithoutAStartDateTheWeeksOtherDaysAreOffered() {
+        let g = groups(0, "Wednesday", done: true, start: .some(nil))
+        XCTAssertEqual(g.map(\.title), ["Same week"])
+        XCTAssertEqual(g[0].days.count, 6)
     }
 
     func testNoWeekBehindTheAthleteAndNonePastTheProgram() {
         XCTAssertEqual(groups(2, "Friday", today: day("2026-12-14")).map(\.title), ["Same week"])
     }
 
-    func testARowSaysItsDateOnlyBesideAnotherWeek() {
+    func testARowSaysItsDateWhereItHasOne() {
         let d = MoveTargets.Day(weekIndex: 1, day: "Tuesday", date: day("2026-12-08"), sessions: 2)
         XCTAssertEqual(MoveWorkoutSheet.caption(d, showsDate: false), "2 sessions")
         XCTAssertTrue(MoveWorkoutSheet.caption(d, showsDate: true).hasSuffix(" · 2 sessions"))
