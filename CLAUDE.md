@@ -250,17 +250,22 @@ through it the scorecard, completion and every primitive), the watch's week coun
 keeps the block (`record_version` → `continued`); a past day would switch it, so neither
 client offers one (`test_added_sessions.py`).
 
-**A session moves to a neighbouring week as written** (since 2026-12-01). Move offers the
-other days of the session's week, as it always has and with no conditions, and the days of
-the week after and the week before — only to a session that is not done or linked, from
-today or later to today or later (web `lib/programEdits.moveTargets`, the "…" menu's *Move
-to* in `WeekOverview`; iOS `MoveTargets`, `MoveWorkoutSheet`: change both). It goes after
-that day's others (`withSessionMoved` / `ProgramEdits.movingSession`, weeks by index) with
-its own loads, phase and deload fields — nothing is re-prescribed, and the week's own
-`lanes` counts and `volume_summary` are not recomputed. The rule is what keeps the block:
-both days today or later means `carry_over_until` continues it and every other day keeps
-its logs (`test_program_history.py`); a done session has a log that would not follow. A
-move inside the week still has neither limit. The web's drag stays within a week.
+**A session moves only ahead of the athlete, as written** (since 2026-12-01). Move offers
+the other days of the session's week and the days of the week after and the week before —
+only to a session that is not done or linked, from today or later to today or later (web
+`lib/programEdits.moveTargets`, the "…" menu's *Move to* and the drag in `WeekOverview`;
+iOS `MoveTargets`, `MoveWorkoutSheet`: change both); a session that may not move is offered
+no Move at all. It goes after that day's others (`withSessionMoved` /
+`ProgramEdits.movingSession`, weeks by index) with its own loads, phase and deload fields —
+nothing is re-prescribed, and the week's own `lanes` counts and `volume_summary` are not
+recomputed. The rule is what keeps the block: both days today or later means
+`carry_over_until` continues it and every other day keeps its logs
+(`test_program_history.py`). Until 1.53.1 a move inside the week had no limit, and on
+2026-11-30 one (a missed Saturday session moved to Sunday, both behind the athlete) switched
+the version and left the block's 31 links and its logs on the old ones;
+`scripts/restore_elapsed_days.py --user <id>` put them back. The server still accepts such
+a save (older builds send it): the limit is the clients'. A program with no start date has
+no dates to check and offers its week's other days. The web's drag stays within a week.
 
 **A generated program is a draft until it is started** (Program ▸ Preview, since 2026-10-20).
 The builder's last step generates (`useGenerateDraft`, never a store write) and opens

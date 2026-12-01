@@ -64,6 +64,8 @@ interface SessionCardProps {
   onToggleComplete: () => void
   /** The neighbouring weeks' days this session may move to (`moveTargets`). */
   otherWeeks?: MoveWeekTargets[]
+  /** The other days of its own week it may move to; every one when not given. */
+  ownDays?: string[]
   onMove: (toDay: string, toWeek?: MoveWeekTargets) => void
 }
 
@@ -84,6 +86,7 @@ function SessionCard({
   onOpen,
   onToggleComplete,
   otherWeeks = [],
+  ownDays = DAYS.filter((d) => d !== day),
   onMove,
 }: SessionCardProps) {
   const colors = MODALITY_COLORS[session.modality]
@@ -185,15 +188,19 @@ function SessionCard({
             <DropdownMenuItem onSelect={onToggleComplete}>
               {isComplete ? 'Mark not done' : 'Mark complete'}
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>Move to</DropdownMenuLabel>
-            {DAYS.filter((d) => d !== day).map((d) => (
-              <DropdownMenuItem key={d} onSelect={() => onMove(d)}>{d}</DropdownMenuItem>
-            ))}
+            {ownDays.length > 0 && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Move to</DropdownMenuLabel>
+                {ownDays.map((d) => (
+                  <DropdownMenuItem key={d} onSelect={() => onMove(d)}>{d}</DropdownMenuItem>
+                ))}
+              </>
+            )}
             {otherWeeks.map((week) => (
               <div key={week.weekIndex} role="group" aria-label={week.label}>
                 <DropdownMenuSeparator />
-                <DropdownMenuLabel>{week.label}</DropdownMenuLabel>
+                <DropdownMenuLabel>{ownDays.length > 0 ? week.label : `Move to ${week.label.toLowerCase()}`}</DropdownMenuLabel>
                 {week.days.map((d) => (
                   <DropdownMenuItem key={d.day} onSelect={() => onMove(d.day, week)} className="justify-between">
                     {d.day}
@@ -231,8 +238,11 @@ interface DraggableSessionProps extends Omit<SessionCardProps, 'handle'> {
 }
 
 function DraggableSession({ dragId, ...card }: DraggableSessionProps) {
+  // A session that may not move (done, linked or behind the athlete) is not picked up.
+  const fixed = card.ownDays?.length === 0
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } = useDraggable({
     id: dragId,
+    disabled: fixed,
   })
 
   return (
@@ -247,7 +257,7 @@ function DraggableSession({ dragId, ...card }: DraggableSessionProps) {
     >
       <SessionCard
         {...card}
-        handle={
+        handle={fixed ? undefined :
           // The pointer's shortcut for the menu's Move to. Not on touch: its
           // target would cover the card's corner, and the menu moves the session.
           <button
@@ -390,7 +400,6 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
   const workoutMatches = useBioStore(s => s.workoutMatches)
   const moveSession = useProgramStore(s => s.moveSession)
   const currentProgram = useProgramStore(s => s.currentProgram)
-  const today = useMemo(() => format(new Date(), 'yyyy-MM-dd'), [])
 
   function hasLinkedWorkout(weekNum: number, day: string, si: number, matches: WorkoutMatch[]): boolean {
     return hasSessionMatch(
@@ -429,8 +438,17 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
     setActiveDragId(String(e.active.id))
   }
 
+  const targetsFor = (day: string, si: number) => {
+    const dayLogs = sessionLogs[`${weekData?.week_number}-${day}`]
+    // Today is read at the time of asking: a tab left open overnight must not offer yesterday.
+    return moveTargets(currentProgram, programStartDate, { weekIndex, day }, format(new Date(), 'yyyy-MM-dd'),
+      dayLogs?.[si] === true || hasLinkedWorkout(weekData?.week_number ?? 1, day, si, workoutMatches))
+  }
+
   function move(fromDay: string, sessionIndex: number, toDay: string) {
     if (fromDay === toDay || isNaN(sessionIndex)) return
+    // A drop on a day behind the athlete is not a move (`moveTargets`).
+    if (!targetsFor(fromDay, sessionIndex).own.includes(toDay)) return
     moveSession(weekIndex, fromDay, toDay, sessionIndex)
     // The selection follows a session moved off the selected day.
     if (selectedDay === fromDay) onDaySelect?.(toDay)
@@ -472,7 +490,9 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
           onDragOver: ({ active, over }) => (over ? `${dragged(active.id).name} is over ${over.id}.` : undefined),
           onDragEnd: ({ active, over }) => {
             const { fromDay, name } = dragged(active.id)
-            return over && over.id !== fromDay ? `${name} moved to ${over.id}.` : `${name} stays on ${fromDay}.`
+            const index = parseInt(String(active.id).split('|')[1], 10)
+            return over && targetsFor(fromDay, index).own.includes(String(over.id))
+              ? `${name} moved to ${over.id}.` : `${name} stays on ${fromDay}.`
           },
           onDragCancel: ({ active }) => {
             const { fromDay, name } = dragged(active.id)
@@ -511,6 +531,7 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
               {sessions.map((session, si) => {
                 const sessionIsComplete = dayLogs?.[si] === true
                 const sessionHasWorkout = hasLinkedWorkout(weekData?.week_number ?? 1, day, si, workoutMatches)
+                const targets = targetsFor(day, si)
                 return (
                   <DraggableSession
                     key={si}
@@ -520,8 +541,8 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
                     isComplete={sessionIsComplete}
                     hasWorkout={sessionHasWorkout}
                     onOpen={() => onDaySelect?.(isSelected ? null : day)}
-                    otherWeeks={moveTargets(currentProgram, programStartDate, { weekIndex, day }, today,
-                      sessionIsComplete || sessionHasWorkout)}
+                    otherWeeks={targets.others}
+                    ownDays={targets.own}
                     onMove={(toDay, toWeek) => {
                       const name = session.archetype?.name ?? 'Session'
                       if (toWeek) {
