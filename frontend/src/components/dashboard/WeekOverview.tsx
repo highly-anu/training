@@ -483,8 +483,11 @@ export function WeekDndScope({ children, onMoved }: WeekDndScopeProps) {
       ...targets.others.flatMap((week) => week.days.map((d) => `${week.weekIndex}|${d.day}`)),
     ])
   }
+  // The session's own day stays a drop target, so a short drag ends where it began
+  // (a drop there is refused below) instead of on the nearest column that takes one.
+  const ownDay = (id: string) => id.slice(0, id.lastIndexOf('|'))
   const allowed = useMemo(
-    () => (activeDragId ? allowedFor(activeDragId) : null),
+    () => (activeDragId ? new Set([...allowedFor(activeDragId), ownDay(activeDragId)]) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [activeDragId, program],
   )
@@ -559,8 +562,9 @@ export function WeekOverview(props: WeekOverviewProps) {
   return (
     <WeekDndScope onMoved={(from, to) => {
       // The selection follows a session moved off the selected day.
-      if (from.weekIndex === weekIndex && selectedDay === from.day) {
-        onDaySelect?.(to.weekIndex === weekIndex ? to.day : null)
+      // A session moved to another week leaves it where it is, as the menu's move does.
+      if (from.weekIndex === weekIndex && to.weekIndex === weekIndex && selectedDay === from.day) {
+        onDaySelect?.(to.day)
       }
     }}>
       <WeekGrid {...props} />

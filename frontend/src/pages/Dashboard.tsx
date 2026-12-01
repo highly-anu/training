@@ -65,8 +65,9 @@ function WeekTab({
     // One drag for both weeks: a session is dropped on next week, or pulled back into this one.
     <WeekDndScope onMoved={(from, to) => {
       // The selection follows a session moved off the selected day.
-      if (from.weekIndex === weekIndex && selectedDay === from.day) {
-        setSelectedDay(to.weekIndex === weekIndex ? to.day : null)
+      // A session moved to another week leaves it where it is, as the menu's move does.
+      if (from.weekIndex === weekIndex && to.weekIndex === weekIndex && selectedDay === from.day) {
+        setSelectedDay(to.day)
       }
     }}>
     <div className="max-w-5xl mx-auto px-6 py-6 space-y-6">
