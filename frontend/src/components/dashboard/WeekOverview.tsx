@@ -1,8 +1,8 @@
 import { announce } from '@/lib/announce'
 import { DoneMark } from '@/components/shared/DoneMark'
-import { useEffect, useRef, useState, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, useMemo, type ReactNode } from 'react'
 import { format, differenceInCalendarDays, parseISO } from 'date-fns'
-import { GripVertical, Check, CheckCircle2, Circle, BatteryCharging, Activity, MoreHorizontal } from 'lucide-react'
+import { GripVertical, Check, CheckCircle2, Circle, BatteryCharging, Activity, MoreHorizontal, Plus } from 'lucide-react'
 import {
   DndContext,
   DragOverlay,
@@ -31,6 +31,9 @@ import { hasSessionMatch, sessionKeyVariants } from '@/lib/sessionMatching'
 import type { Session, WeekData, WorkoutMatch } from '@/api/types'
 import { COMPLETION } from '@/lib/completionColors'
 import { moveTargets, type MoveWeekTargets } from '@/lib/programEdits'
+import { programDayDate } from '@/lib/programDates'
+import { Tip } from '@/components/shared/Tip'
+import { ReplaceSessionSheet } from '@/components/session/ReplaceSessionSheet'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const DAY_ABB = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
@@ -62,7 +65,7 @@ interface SessionCardProps {
   handle?: ReactNode
   onOpen: () => void
   onToggleComplete: () => void
-  /** The neighbouring weeks' days this session may move to (`moveTargets`). */
+  /** The neighbouring weeks this session may move to (`moveTargets`): one menu item each. */
   otherWeeks?: MoveWeekTargets[]
   /** The other days of its own week it may move to; every one when not given. */
   ownDays?: string[]
@@ -188,27 +191,23 @@ function SessionCard({
             <DropdownMenuItem onSelect={onToggleComplete}>
               {isComplete ? 'Mark not done' : 'Mark complete'}
             </DropdownMenuItem>
-            {ownDays.length > 0 && (
+            {(ownDays.length > 0 || otherWeeks.length > 0) && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel>Move to</DropdownMenuLabel>
                 {ownDays.map((d) => (
                   <DropdownMenuItem key={d} onSelect={() => onMove(d)}>{d}</DropdownMenuItem>
                 ))}
-              </>
-            )}
-            {otherWeeks.map((week) => (
-              <div key={week.weekIndex} role="group" aria-label={week.label}>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>{ownDays.length > 0 ? week.label : `Move to ${week.label.toLowerCase()}`}</DropdownMenuLabel>
-                {week.days.map((d) => (
-                  <DropdownMenuItem key={d.day} onSelect={() => onMove(d.day, week)} className="justify-between">
-                    {d.day}
-                    <span className="text-xs text-muted-foreground">{format(parseISO(d.date), 'd MMM')}</span>
+                {ownDays.length > 0 && otherWeeks.length > 0 && <DropdownMenuSeparator />}
+                {/* One item a neighbouring week: the session lands on its first open day
+                    (next week's Monday) and is moved on from there, in that week. */}
+                {otherWeeks.map((week) => (
+                  <DropdownMenuItem key={week.weekIndex} onSelect={() => onMove(week.days[0].day, week)}>
+                    {week.label}
                   </DropdownMenuItem>
                 ))}
-              </div>
-            ))}
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -239,7 +238,7 @@ interface DraggableSessionProps extends Omit<SessionCardProps, 'handle'> {
 
 function DraggableSession({ dragId, ...card }: DraggableSessionProps) {
   // A session that may not move (done, linked or behind the athlete) is not picked up.
-  const fixed = card.ownDays?.length === 0
+  const fixed = card.ownDays?.length === 0 && !card.otherWeeks?.length
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } = useDraggable({
     id: dragId,
     disabled: fixed,
@@ -279,7 +278,10 @@ function DraggableSession({ dragId, ...card }: DraggableSessionProps) {
 // ─── Droppable day column ─────────────────────────────────────────────────────
 
 interface DroppableDayProps {
+  weekIndex: number
   day: string
+  /** Opens Add a session for this day; none for a day behind the athlete. */
+  onAdd?: () => void
   dayAbb: string
   isToday: boolean
   isSelected: boolean
@@ -290,7 +292,9 @@ interface DroppableDayProps {
 }
 
 function DroppableDay({
+  weekIndex,
   day,
+  onAdd,
   dayAbb,
   isToday,
   isSelected,
@@ -299,7 +303,10 @@ function DroppableDay({
   children,
   onHeaderClick,
 }: DroppableDayProps) {
-  const { setNodeRef, isOver } = useDroppable({ id: day })
+  // While a session is in the air only the days it may land on take a drop.
+  const allowed = useContext(DropScope)
+  const dropId = `${weekIndex}|${day}`
+  const { setNodeRef, isOver } = useDroppable({ id: dropId, disabled: allowed != null && !allowed.has(dropId) })
 
   return (
     <div
@@ -315,12 +322,13 @@ function DroppableDay({
               : 'border-border bg-card/40'
       )}
     >
-      {/* Day header */}
+      {/* Day header: the day, and at its right the "+" that adds a session */}
+      <div className="flex items-center gap-0.5">
       <button
         type="button"
         onClick={onHeaderClick}
         className={cn(
-          'flex items-center justify-between rounded-md px-1.5 py-1 text-[10px] font-bold tracking-widest uppercase transition-colors',
+          'flex min-w-0 flex-1 items-center justify-between rounded-md px-1.5 py-1 text-[10px] font-bold tracking-widest uppercase transition-colors',
           isComplete
             ? cn(COMPLETION.text, 'hover:bg-done/10')
             : isToday
@@ -336,11 +344,37 @@ function DroppableDay({
         )}
         <DoneMark done={isComplete && !isToday} doneIcon={<Check className={cn('size-2.5', COMPLETION.text)} />} />
       </button>
+      {onAdd && (
+        <Tip label="Add a session">
+          <button
+            type="button"
+            onClick={onAdd}
+            aria-label={`Add a session to ${day}`}
+            className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <Plus className="size-3" />
+          </button>
+        </Tip>
+      )}
+      </div>
 
       {/* Sessions or rest */}
       <div className="flex flex-col gap-1 flex-1">
         {hasSessions ? (
           children
+        ) : onAdd ? (
+          // A pointer's shortcut for the header's "+": the battery turns into a plus.
+          <button
+            type="button"
+            onClick={onAdd}
+            aria-label={`Rest day. Add a session to ${day}`}
+            className="group flex flex-1 flex-col items-center justify-center gap-1.5 rounded-lg select-none text-muted-foreground/40 transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:text-foreground"
+          >
+            <BatteryCharging className="size-[30px] group-hover:hidden group-focus-visible:hidden" />
+            <Plus className="hidden size-[30px] group-hover:block group-focus-visible:block" />
+            <span className="text-[10px] group-hover:hidden group-focus-visible:hidden">rest</span>
+            <span className="hidden text-[10px] group-hover:block group-focus-visible:block">add session</span>
+          </button>
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-1.5 select-none">
             <BatteryCharging className="size-[30px] text-muted-foreground/40" />
@@ -380,6 +414,138 @@ function DragGhost({ session }: { session: Session }) {
   )
 }
 
+// ─── One drag across the weeks on screen ─────────────────────────────────────
+
+/** The drop ids (`<week index>|<Day>`) the session in the air may land on; null when none is. */
+const DropScope = createContext<Set<string> | null>(null)
+/** Whether a `WeekDndScope` already surrounds this grid. */
+const InScope = createContext(false)
+
+interface Address { weekIndex: number; day: string }
+
+/** Where a session may move, read from the stores (`moveTargets`). */
+function useMoveRule() {
+  const program = useProgramStore(s => s.currentProgram)
+  const startDate = useProgramStore(s => s.programStartDate)
+  const versionId = useProgramStore(s => s.programVersionId)
+  const sessionLogs = useProfileStore(s => s.sessionLogs)
+  const matches = useBioStore(s => s.workoutMatches)
+  return (weekIndex: number, day: string, si: number) => {
+    const weekNumber = program?.weeks[weekIndex]?.week_number ?? 1
+    const done = sessionLogs[`${weekNumber}-${day}`]?.[si] === true
+      || hasSessionMatch(matches, sessionKeyVariants(`${weekNumber}-${day}`, si), versionId)
+    // Today is read at the time of asking: a tab left open overnight must not offer yesterday.
+    return moveTargets(program, startDate, { weekIndex, day }, format(new Date(), 'yyyy-MM-dd'), done)
+  }
+}
+
+const parseDrag = (id: string | number) => {
+  const [week, day, index] = String(id).split('|')
+  return { weekIndex: parseInt(week, 10), day, index: parseInt(index, 10) }
+}
+const parseDrop = (id: string | number): Address => {
+  const [week, day] = String(id).split('|')
+  return { weekIndex: parseInt(week, 10), day }
+}
+/** "Tuesday", or "Tuesday, next week" when the day is in another week than the session's. */
+const dayWords = (from: Address, to: Address) =>
+  to.weekIndex === from.weekIndex ? to.day
+    : `${to.day}, ${to.weekIndex > from.weekIndex ? 'next week' : 'the week before'}`
+
+interface WeekDndScopeProps {
+  children: ReactNode
+  /** After a drop moved a session. */
+  onMoved?: (from: Address, to: Address) => void
+}
+
+/**
+ * The drag shared by every week grid inside it, so a session can be dropped on
+ * a day of the week after or before (Today shows two weeks). A grid alone
+ * makes its own.
+ */
+export function WeekDndScope({ children, onMoved }: WeekDndScopeProps) {
+  const program = useProgramStore(s => s.currentProgram)
+  const moveSession = useProgramStore(s => s.moveSession)
+  const targetsFor = useMoveRule()
+  const [activeDragId, setActiveDragId] = useState<string | null>(null)
+
+  const sessionOf = (id: string | number) => {
+    const { weekIndex, day, index } = parseDrag(id)
+    return program?.weeks[weekIndex]?.schedule[day]?.[index] ?? null
+  }
+  /** The days a dragged session may land on, as drop ids. */
+  const allowedFor = (id: string | number) => {
+    const { weekIndex, day, index } = parseDrag(id)
+    if (isNaN(index)) return new Set<string>()
+    const targets = targetsFor(weekIndex, day, index)
+    return new Set([
+      ...targets.own.map((d) => `${weekIndex}|${d}`),
+      ...targets.others.flatMap((week) => week.days.map((d) => `${week.weekIndex}|${d.day}`)),
+    ])
+  }
+  // The session's own day stays a drop target, so a short drag ends where it began
+  // (a drop there is refused below) instead of on the nearest column that takes one.
+  const ownDay = (id: string) => id.slice(0, id.lastIndexOf('|'))
+  const allowed = useMemo(
+    () => (activeDragId ? new Set([...allowedFor(activeDragId), ownDay(activeDragId)]) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeDragId, program],
+  )
+
+  function handleDragEnd(e: DragEndEvent) {
+    setActiveDragId(null)
+    const { active, over } = e
+    // A drop on a day behind the athlete is not a move (`moveTargets`).
+    if (!over || !allowedFor(active.id).has(String(over.id))) return
+    const from = parseDrag(active.id)
+    const to = parseDrop(over.id)
+    moveSession(from.weekIndex, from.day, to.day, from.index, to.weekIndex)
+    onMoved?.(from, to)
+  }
+
+  // A drag starts after 4 px, so a click on the handle is not one; the
+  // keyboard steps from day to day (`lib/dndKeyboard`).
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: dropTargetCoordinates }),
+  )
+  const nameOf = (id: string | number) => sessionOf(id)?.archetype?.name ?? 'Session'
+  const activeSession = activeDragId ? sessionOf(activeDragId) : null
+
+  return (
+    <DndContext
+      sensors={sensors}
+      onDragStart={(e: DragStartEvent) => setActiveDragId(String(e.active.id))}
+      onDragEnd={handleDragEnd}
+      onDragCancel={() => setActiveDragId(null)}
+      accessibility={{
+        screenReaderInstructions: {
+          draggable: 'To move this session to another day, press Space or Enter, choose the day with the arrow keys, and press Space to drop it. Escape puts it back.',
+        },
+        announcements: {
+          onDragStart: ({ active }) => `Picked up ${nameOf(active.id)}.`,
+          onDragOver: ({ active, over }) =>
+            (over ? `${nameOf(active.id)} is over ${dayWords(parseDrag(active.id), parseDrop(over.id))}.` : undefined),
+          onDragEnd: ({ active, over }) => {
+            const from = parseDrag(active.id)
+            return over && allowedFor(active.id).has(String(over.id))
+              ? `${nameOf(active.id)} moved to ${dayWords(from, parseDrop(over.id))}.`
+              : `${nameOf(active.id)} stays on ${from.day}.`
+          },
+          onDragCancel: ({ active }) => `Move cancelled. ${nameOf(active.id)} stays on ${parseDrag(active.id).day}.`,
+        },
+      }}
+    >
+      <InScope.Provider value={true}>
+        <DropScope.Provider value={allowed}>{children}</DropScope.Provider>
+      </InScope.Provider>
+      <DragOverlay dropAnimation={null}>
+        {activeSession && <DragGhost session={activeSession} />}
+      </DragOverlay>
+    </DndContext>
+  )
+}
+
 // ─── Public component ─────────────────────────────────────────────────────────
 
 interface WeekOverviewProps {
@@ -389,7 +555,24 @@ interface WeekOverviewProps {
   onDaySelect?: (day: string | null) => void
 }
 
-export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: WeekOverviewProps) {
+export function WeekOverview(props: WeekOverviewProps) {
+  const inScope = useContext(InScope)
+  const { weekIndex, selectedDay, onDaySelect } = props
+  if (inScope) return <WeekGrid {...props} />
+  return (
+    <WeekDndScope onMoved={(from, to) => {
+      // The selection follows a session moved off the selected day.
+      // A session moved to another week leaves it where it is, as the menu's move does.
+      if (from.weekIndex === weekIndex && to.weekIndex === weekIndex && selectedDay === from.day) {
+        onDaySelect?.(to.day)
+      }
+    }}>
+      <WeekGrid {...props} />
+    </WeekDndScope>
+  )
+}
+
+function WeekGrid({ weekData, weekIndex, selectedDay, onDaySelect }: WeekOverviewProps) {
   const programStartDate = useProgramStore(s => s.programStartDate)
   const programVersionId = useProgramStore(s => s.programVersionId)
   const sessionLogs = useProfileStore(s => s.sessionLogs)
@@ -400,6 +583,7 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
   const workoutMatches = useBioStore(s => s.workoutMatches)
   const moveSession = useProgramStore(s => s.moveSession)
   const currentProgram = useProgramStore(s => s.currentProgram)
+  const targetsFor = useMoveRule()
 
   function hasLinkedWorkout(weekNum: number, day: string, si: number, matches: WorkoutMatch[]): boolean {
     return hasSessionMatch(
@@ -415,7 +599,13 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
     return Math.floor(daysSinceStart / 7) === weekIndex
   }, [programStartDate, weekIndex])
 
-  const [activeDragId, setActiveDragId] = useState<string | null>(null)
+  // A session is added to today or a later day only: a past day would switch
+  // the program's version (src/program_history.carry_over_until).
+  const [addDay, setAddDay] = useState<string | null>(null)
+  const canAdd = (dayIndex: number) => {
+    const date = programDayDate(programStartDate, weekIndex, dayIndex)
+    return !!date && !!currentProgram && format(date, 'yyyy-MM-dd') >= format(new Date(), 'yyyy-MM-dd')
+  }
 
   // On a phone the week is wider than the screen: open it with today in view.
   const strip = useRef<HTMLDivElement>(null)
@@ -427,80 +617,8 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
     el.scrollLeft = Math.max(0, column * todayColumn - (el.clientWidth - column) / 2)
   }, [todayColumn, weekIndex])
 
-  const activeSession = useMemo(() => {
-    if (!activeDragId) return null
-    const [fromDay, idxStr] = activeDragId.split('|')
-    const idx = parseInt(idxStr, 10)
-    return weekData?.schedule[fromDay]?.[idx] ?? null
-  }, [activeDragId, weekData])
-
-  function handleDragStart(e: DragStartEvent) {
-    setActiveDragId(String(e.active.id))
-  }
-
-  const targetsFor = (day: string, si: number) => {
-    const dayLogs = sessionLogs[`${weekData?.week_number}-${day}`]
-    // Today is read at the time of asking: a tab left open overnight must not offer yesterday.
-    return moveTargets(currentProgram, programStartDate, { weekIndex, day }, format(new Date(), 'yyyy-MM-dd'),
-      dayLogs?.[si] === true || hasLinkedWorkout(weekData?.week_number ?? 1, day, si, workoutMatches))
-  }
-
-  function move(fromDay: string, sessionIndex: number, toDay: string) {
-    if (fromDay === toDay || isNaN(sessionIndex)) return
-    // A drop on a day behind the athlete is not a move (`moveTargets`).
-    if (!targetsFor(fromDay, sessionIndex).own.includes(toDay)) return
-    moveSession(weekIndex, fromDay, toDay, sessionIndex)
-    // The selection follows a session moved off the selected day.
-    if (selectedDay === fromDay) onDaySelect?.(toDay)
-  }
-
-  function handleDragEnd(e: DragEndEvent) {
-    setActiveDragId(null)
-    const { active, over } = e
-    if (!over) return
-    const [fromDay, idxStr] = String(active.id).split('|')
-    move(fromDay, parseInt(idxStr, 10), String(over.id))
-  }
-
-  // A drag starts after 4 px, so a click on the handle is not one; the
-  // keyboard steps from day to day (`lib/dndKeyboard`).
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: dropTargetCoordinates }),
-  )
-
-  const dragged = (id: string | number) => {
-    const [fromDay, idxStr] = String(id).split('|')
-    const session = weekData?.schedule[fromDay]?.[parseInt(idxStr, 10)]
-    return { fromDay, name: session?.archetype?.name ?? 'Session' }
-  }
-
   return (
-    <DndContext
-      sensors={sensors}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-      onDragCancel={() => setActiveDragId(null)}
-      accessibility={{
-        screenReaderInstructions: {
-          draggable: 'To move this session to another day, press Space or Enter, choose the day with the arrow keys, and press Space to drop it. Escape puts it back.',
-        },
-        announcements: {
-          onDragStart: ({ active }) => `Picked up ${dragged(active.id).name}.`,
-          onDragOver: ({ active, over }) => (over ? `${dragged(active.id).name} is over ${over.id}.` : undefined),
-          onDragEnd: ({ active, over }) => {
-            const { fromDay, name } = dragged(active.id)
-            const index = parseInt(String(active.id).split('|')[1], 10)
-            return over && targetsFor(fromDay, index).own.includes(String(over.id))
-              ? `${name} moved to ${over.id}.` : `${name} stays on ${fromDay}.`
-          },
-          onDragCancel: ({ active }) => {
-            const { fromDay, name } = dragged(active.id)
-            return `Move cancelled. ${name} stays on ${fromDay}.`
-          },
-        },
-      }}
-    >
+    <>
       {/* Seven columns do not fit a phone: there the week scrolls sideways, opened on today. */}
       {/* The padding keeps the selected day's ring inside the strip's clip. */}
       <div ref={strip} className="-m-1 overflow-x-auto p-1 sm:m-0 sm:overflow-visible sm:p-0">
@@ -518,12 +636,14 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
           return (
             <DroppableDay
               key={day}
+              weekIndex={weekIndex}
               day={day}
               dayAbb={DAY_ABB[i]}
               isToday={isToday}
               isSelected={isSelected}
               isComplete={isDayComplete}
               hasSessions={sessions.length > 0}
+              onAdd={weekData && canAdd(i) ? () => setAddDay(day) : undefined}
               onHeaderClick={() => {
                 if (sessions.length > 0) onDaySelect?.(isSelected ? null : day)
               }}
@@ -531,11 +651,11 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
               {sessions.map((session, si) => {
                 const sessionIsComplete = dayLogs?.[si] === true
                 const sessionHasWorkout = hasLinkedWorkout(weekData?.week_number ?? 1, day, si, workoutMatches)
-                const targets = targetsFor(day, si)
+                const targets = targetsFor(weekIndex, day, si)
                 return (
                   <DraggableSession
                     key={si}
-                    dragId={`${day}|${si}`}
+                    dragId={`${weekIndex}|${day}|${si}`}
                     session={session}
                     day={day}
                     isComplete={sessionIsComplete}
@@ -545,12 +665,18 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
                     ownDays={targets.own}
                     onMove={(toDay, toWeek) => {
                       const name = session.archetype?.name ?? 'Session'
+                      // Asked again at the time of the move, as a drop is.
+                      const now = targetsFor(weekIndex, day, si)
                       if (toWeek) {
+                        if (!now.others.some((w) => w.weekIndex === toWeek.weekIndex && w.days.some((d) => d.day === toDay))) return
                         // The selection stays: the session left this week's grid.
                         moveSession(weekIndex, day, toDay, si, toWeek.weekIndex)
                         announce(`${name} moved to ${toDay}, ${toWeek.label.toLowerCase()}.`)
                       } else {
-                        move(day, si, toDay)
+                        if (!now.own.includes(toDay)) return
+                        moveSession(weekIndex, day, toDay, si)
+                        // The selection follows a session moved off the selected day.
+                        if (selectedDay === day) onDaySelect?.(toDay)
                         announce(`${name} moved to ${toDay}.`)
                       }
                     }}
@@ -582,9 +708,10 @@ export function WeekOverview({ weekData, weekIndex, selectedDay, onDaySelect }: 
       </div>
       </div>
 
-      <DragOverlay dropAnimation={null}>
-        {activeSession && <DragGhost session={activeSession} />}
-      </DragOverlay>
-    </DndContext>
+      {addDay && weekData && currentProgram && (
+        <ReplaceSessionSheet open mode="add" onOpenChange={(o) => !o && setAddDay(null)}
+          weekIndex={weekIndex} weekData={weekData} day={addDay} program={currentProgram} />
+      )}
+    </>
   )
 }

@@ -13,7 +13,7 @@ import { useCurrentProgram } from '@/api/programs'
 import { TodaySession } from '@/components/dashboard/TodaySession'
 import { TestDayCard } from '@/components/dashboard/TestDayCard'
 import { ResultsToConfirmCard } from '@/components/dashboard/ResultsToConfirmCard'
-import { WeekOverview } from '@/components/dashboard/WeekOverview'
+import { WeekOverview, WeekDndScope } from '@/components/dashboard/WeekOverview'
 import { DayWorkoutPanel } from '@/components/dashboard/DayWorkoutPanel'
 import { ProgramSettingsSheet } from '@/components/dashboard/ProgramSettingsSheet'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -62,6 +62,14 @@ function WeekTab({
   const currentWeek = program.weeks[weekIndex]
 
   return (
+    // One drag for both weeks: a session is dropped on next week, or pulled back into this one.
+    <WeekDndScope onMoved={(from, to) => {
+      // The selection follows a session moved off the selected day.
+      // A session moved to another week leaves it where it is, as the menu's move does.
+      if (from.weekIndex === weekIndex && to.weekIndex === weekIndex && selectedDay === from.day) {
+        setSelectedDay(to.day)
+      }
+    }}>
     <div className="max-w-5xl mx-auto px-6 py-6 space-y-6">
 
       {/* Date + goal name */}
@@ -194,6 +202,7 @@ function WeekTab({
       )}
 
     </div>
+    </WeekDndScope>
   )
 }
 

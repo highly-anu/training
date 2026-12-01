@@ -1752,9 +1752,17 @@ arrow keys to move a day (`lib/dndKeyboard.ts`), Space to drop and Escape to can
 step announced; the same move is *Move to* in the card's menu, which is what touch uses.
 Only a session that is not done or linked and is today or later moves, and only to today
 or later (`lib/programEdits.moveTargets`): any other has no handle and no *Move to*, and a
-drop on a day behind the athlete leaves it where it was. The menu alone reaches another
-week — "Next week" and "Week before" under the week's own days, with dates; the drag stays
-inside its grid.
+drop on a day behind the athlete leaves it where it was. Another week is one menu item —
+"Next week" (its Monday) or "Week before" (its first day still ahead) under the week's own
+days — and the session is moved on from there. Today's two grids share one drag
+(`WeekDndScope`; a grid alone makes its own), so a session is dropped on a day of next week
+or pulled back into this one; while it is in the air only the days it may land on take a
+drop, for the pointer and the arrow keys alike.
+
+**A session is added from the day's header.** Every day from today on, in both of Today's
+grids, has a "+" at the right of its header (`Tip` "Add a session") that opens
+`ReplaceSessionSheet` in add mode. A rest day ahead is a button too: on hover or focus its
+battery becomes a plus — a pointer's shortcut for the header's "+", which is always there.
 Log ▸ Linking's twin is select-then-pick: choose a workout, then the session; the banner
 is a `role="status"` and the link is announced.
 

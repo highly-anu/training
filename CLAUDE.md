@@ -265,7 +265,11 @@ recomputed. The rule is what keeps the block: both days today or later means
 the version and left the block's 31 links and its logs on the old ones;
 `scripts/restore_elapsed_days.py --user <id>` put them back. The server still accepts such
 a save (older builds send it): the limit is the clients'. A program with no start date has
-no dates to check and offers its week's other days. The web's drag stays within a week.
+no dates to check and offers its week's other days. On the web a neighbouring week is one
+menu item ("Next week" lands on its Monday, "Week before" on its first day still ahead) and
+Today's two week grids share one drag (`WeekDndScope` in `WeekOverview.tsx`), so a session
+is dropped on next week or pulled back into this one; each day from today on has a "+" in
+its header, and a rest day ahead is itself a button, for Add Session (frontend-design §11.10).
 
 **A generated program is a draft until it is started** (Program ▸ Preview, since 2026-10-20).
 The builder's last step generates (`useGenerateDraft`, never a store write) and opens
