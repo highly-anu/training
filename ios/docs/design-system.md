@@ -2418,8 +2418,9 @@ from nowhere on completion, and a note could not be written beforehand.
   athlete's: Profile, where the offer card follows them (§6.17); the sheet says so and
   repeats no toggle. Overview ends with **Start a new program** (`.appButton(.secondary)`, in
   the content, not an action bar — replacing the program is not what Overview is for), which
-  opens the builder on the current program's tracks, weights and length
-  (`BuilderStart(program:)`); the preview's confirmation is still what replaces (§6.39).
+  opens the builder on its first step with the current program's tracks, weights and length
+  picked (`BuilderStart(program:)`; only a shared recipe skips to the schedule,
+  `skipsMethodStep`); the preview's confirmation is still what replaces (§6.39).
   Until then the sheet did both, and its Preview from this week ignored the form. Debug
   builds open the sheet on launch with `SIMCTL_CHILD_TC_PROGRAM_SETTINGS=1`.
 

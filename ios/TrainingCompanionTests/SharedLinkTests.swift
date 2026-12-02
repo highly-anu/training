@@ -102,6 +102,8 @@ final class SharedLinkTests: XCTestCase {
         let one = ServerProgram(currentProgram: nil, programStartDate: nil, eventDate: nil,
                                 sourceGoalIds: ["a"])
         XCTAssertEqual(BuilderStart(program: one)?.lanes.map(\.philosophyId), ["a"])
+        // A new program opens on the methods, the current one picked.
+        XCTAssertEqual(BuilderStart(program: one)?.skipsMethodStep, false)
         let none = ServerProgram(currentProgram: nil, programStartDate: nil, eventDate: nil,
                                  sourceGoalIds: [])
         XCTAssertNil(BuilderStart(program: none))

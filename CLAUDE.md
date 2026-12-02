@@ -340,10 +340,10 @@ build it, so nothing is adopted unchecked. Debug builds open the preview on laun
 2026-12-02). Phone: the Program tab's gear opens `ProgramSettingsSheet` — what the program is,
 its session length and Preview from this week (which sends the sheet's value:
 `AppState.regenerateRequest(adjusting:)`); Program ▸ Overview ends with "Start a new program",
-the builder opened on the current program (`BuilderStart(program:)`). Web: the settings sheet
+the builder opened on its first step with the current program's methods picked (`BuilderStart(program:)`; debug builds press it on launch with `SIMCTL_CHILD_TC_NEW_PROGRAM=1`). Web: the settings sheet
 (`components/program/ProgramSettingsSheet.tsx`: event date, temporary changes, Manage injuries, From tomorrow onwards) is in
 Program's header, not Today's, and `ProgramOverview` ends with the same button
-(`builderStore.loadFromProgram`). What is the athlete's — days, equipment, injuries, level — is
+(`builderStore.loadFromProgram`, step 1 too). What is the athlete's — days, equipment, injuries, level — is
 changed in Profile, where the regenerate offer follows it. Debug builds open the phone's sheet
 with `SIMCTL_CHILD_TC_PROGRAM_SETTINGS=1` (`=temporary` pushes the temporary-change form; design-system §6.55, §6.67).
 

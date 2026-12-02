@@ -176,12 +176,17 @@ struct BuilderStart: Hashable, Identifiable {
     let lanes: [BuilderLane]
     let numWeeks: Int?
     let contractOptions: [String: String]
+    /// Whether the builder opens past its first step. A shared recipe names
+    /// its methods, so it opens on the schedule; a new program from the
+    /// current one opens on the methods, where the athlete may pick another.
+    let skipsMethodStep: Bool
 
     init?(recipe: ShareRecipe?) {
         guard let recipe, !recipe.builderLanes.isEmpty else { return nil }
         lanes = recipe.builderLanes
         numWeeks = recipe.numWeeks
         contractOptions = recipe.contractOptions ?? [:]
+        skipsMethodStep = true
     }
 
     /// The program the athlete is on, as the builder opens on it for a new
@@ -211,6 +216,7 @@ struct BuilderStart: Hashable, Identifiable {
             for (key, value) in stored { if let s = value.stringValue { options[key] = s } }
         }
         contractOptions = options
+        skipsMethodStep = false
     }
 }
 

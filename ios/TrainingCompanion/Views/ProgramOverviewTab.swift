@@ -69,6 +69,15 @@ struct ProgramOverviewTab: View {
         }
         .task { await appState.loadPhilosophiesIfNeeded() }
         .task { applyPendingPhase() }
+        #if DEBUG
+        // `SIMCTL_CHILD_TC_NEW_PROGRAM=1` presses Start a new program on launch
+        // (the Simulator window is not scriptable).
+        .task(id: appState.serverProgram != nil) {
+            guard ProcessInfo.processInfo.environment["TC_NEW_PROGRAM"] != nil, building == nil,
+                  let program = appState.serverProgram else { return }
+            building = BuilderLaunch(start: BuilderStart(program: program))
+        }
+        #endif
         .onChange(of: router.pendingProgramPhase) { applyPendingPhase() }
         .onChange(of: appState.allWeeks.count) { applyPendingPhase() }
     }

@@ -211,7 +211,9 @@ export const useBuilderStore = create<BuilderStore>()(
       loadFromRecipe: (state) => set({ ...freshState(), ...state, step: 2 }),
       loadFromProgram: ({ goalIds, goalWeights, constraints, numWeeks, eventDate }) =>
         set({
-          step: goalIds.length > 1 ? 2 : 3,
+          // The first step, with the program's methods picked: a new program
+          // may be another method, and skipping ahead hid that choice.
+          step: 1,
           direction: 'forward',
           selectedGoalIds: goalIds,
           goalWeights,
