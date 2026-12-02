@@ -40,6 +40,14 @@ def training_days(template: list, days_per_week: int, drop_order: list,
     """The template's training days the athlete keeps, as (weekday 1-7, spec),
     and what was left out. A day goes when its first category is the next in
     `drop_order`, the week's last such day first; past the list, the last day."""
+    kept, dropped = split_days(template, days_per_week, drop_order)
+    return kept, [' + '.join(categories.get(c, {}).get('name', c) for c in spec['categories'])
+                  for _, spec in dropped]
+
+
+def split_days(template: list, days_per_week: int, drop_order: list) -> tuple[list, list]:
+    """`training_days` with the dropped days as [(weekday, spec)], in the order
+    they went (what a compressed week folds back in, src/schedule_fit.fold)."""
     kept = [(i + 1, spec) for i, spec in enumerate(day_spec(d) for d in template) if spec]
     dropped = []
     while len(kept) > max(1, days_per_week):
@@ -51,8 +59,7 @@ def training_days(template: list, days_per_week: int, drop_order: list,
                 break
         if index is None:
             index = len(kept) - 1
-        _, spec = kept.pop(index)
-        dropped.append(' + '.join(categories.get(c, {}).get('name', c) for c in spec['categories']))
+        dropped.append(kept.pop(index))
     return kept, dropped
 
 
@@ -230,6 +237,18 @@ def plan_week(entry: dict, framework: dict, constraints: dict, archetypes: dict,
     days = 7 if fixed else constraints.get('days_per_week', 6)
     kept, dropped = training_days(entry['week_template'], days, entry.get('drop_order') or [], categories)
     notes = []
+    from . import schedule_fit
+    if dropped and not fixed and schedule_fit.mode(constraints) == 'compress':
+        # Asked to compress: a day the week would drop shares a day it keeps,
+        # as one more piece of that day's session (a piece the day's minutes
+        # do not hold is left out below, as any piece is).
+        kept_specs, dropped_specs = split_days(entry['week_template'], days, entry.get('drop_order') or [])
+        kept, merged, left = schedule_fit.fold(kept_specs, dropped_specs,
+                                               (framework.get('schedule_fit') or {}).get('compress'), categories)
+        dropped = [' + '.join(categories.get(c, {}).get('name', c) for c in spec['categories']) for _, spec in left]
+        for taken, host in merged:
+            notes.append(f"With {days} training days, {taken} and {host} share a day "
+                         f"(the source trains them on separate days).")
     if dropped:
         notes.append(f"With {days} training days the week leaves out: {', '.join(dropped)} "
                      f"(the source trains {len(kept) + len(dropped)} days).")

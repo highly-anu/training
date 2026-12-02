@@ -7,6 +7,13 @@ struct BuilderStep3ConstraintsView: View {
     @EnvironmentObject var appState: AppState
 
     private let trainingLevels = ClientVocab.trainingLevels
+    /// What each choice does to the selected track (one track only: a
+    /// composition's tracks each have their own).
+    @State private var effects: ProfileEffects? = nil
+
+    private var effectsKey: String {
+        "\(builder.selectedPhilosophyId ?? "")|\(builder.selectedTrackId ?? "")|\(builder.constraints.trainingLevel)|\(builder.isComposed)"
+    }
 
     /// The chosen track's own phases — the only places a program can start.
     private var trackPhases: [PhilosophyPhase] {
@@ -25,7 +32,14 @@ struct BuilderStep3ConstraintsView: View {
                 .pickerStyle(.menu)
             }
 
-            EquipmentToggleSection(selection: $builder.constraints.equipment)
+            // What the level means for this track, in the server's words.
+            if let said = effects?.level(builder.constraints.trainingLevel), said.status != "written" {
+                Section {
+                    Label(said.text, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote).foregroundStyle(AppColor.warning)
+                }
+            }
+            EquipmentToggleSection(selection: $builder.constraints.equipment, effects: effects)
             if builder.constraints.equipment.isEmpty {
                 // Said before generating: an empty list is read as "nothing
                 // but the floor", and most methods then refuse or thin out.
@@ -35,7 +49,7 @@ struct BuilderStep3ConstraintsView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            InjuryToggleSection(selection: $builder.constraints.injuryFlags)
+            InjuryToggleSection(selection: $builder.constraints.injuryFlags, effects: effects)
 
             if builder.isComposed {
                 // Each track starts at a phase of its own.
@@ -62,6 +76,15 @@ struct BuilderStep3ConstraintsView: View {
                          : "Where you are in this track. Most programs start at the first phase.")
                 }
             }
+        }
+        .task(id: effectsKey) {
+            guard !builder.isComposed else { effects = nil; return }
+            // The track the request will run: the picked one, else the one
+            // written for the level.
+            let track = builder.track(in: appState.philosophies.first { $0.id == builder.selectedPhilosophyId })
+            effects = await appState.profileEffects(philosophyId: builder.selectedPhilosophyId,
+                                                    trackId: track?.id ?? builder.selectedTrackId,
+                                                    level: builder.constraints.trainingLevel)
         }
     }
 }

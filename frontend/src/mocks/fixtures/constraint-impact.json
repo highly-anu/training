@@ -942,7 +942,18 @@
        "patch": {
         "days_per_week": 4
        }
-      }
+      },
+      "alternatives": [
+       {
+        "text": "Compress it into your 1 day.",
+        "note": "Sessions share a day where they can, and what cannot fit is left out; the preview says which.",
+        "patch": {
+         "schedule_fit": {
+          "mode": "compress"
+         }
+        }
+       }
+      ]
      }
     ],
     "warnings": [
@@ -1031,7 +1042,18 @@
       "patch": {
        "days_per_week": 4
       }
-     }
+     },
+     "alternatives": [
+      {
+       "text": "Compress it into your 1 day.",
+       "note": "Sessions share a day where they can, and what cannot fit is left out; the preview says which.",
+       "patch": {
+        "schedule_fit": {
+         "mode": "compress"
+        }
+       }
+      }
+     ]
     }
    ]
   },

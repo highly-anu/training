@@ -139,6 +139,9 @@ struct ProgramPreviewView: View {
         }
         .sheet(isPresented: $adjusting) {
             PreviewAdjustSheet(constraints: request.constraints, edits: edits,
+                               // One track's effects; a composition's tracks each have their own.
+                               philosophyId: request.sourceIds.count == 1 ? request.sourceIds.first : nil,
+                               trackId: request.constraints.trackId ?? draft.weeks.first?.trackId,
                                onEditSchedule: onEditSchedule.map { action in { adjusting = false; action() } }) { c in
                 adjusting = false
                 Task { await repreview(c) }
@@ -690,11 +693,18 @@ private struct PreviewAdjustSheet: View {
     let edits: Int
     let onEditSchedule: (() -> Void)?
     let onApply: (GenerateConstraints) -> Void
+    let philosophyId: String?
+    let trackId: String?
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var appState: AppState
+    /// What each choice does to the draft's track (§6.65).
+    @State private var effects: ProfileEffects? = nil
 
-    init(constraints: GenerateConstraints, edits: Int, onEditSchedule: (() -> Void)?,
-         onApply: @escaping (GenerateConstraints) -> Void) {
+    init(constraints: GenerateConstraints, edits: Int, philosophyId: String? = nil, trackId: String? = nil,
+         onEditSchedule: (() -> Void)?, onApply: @escaping (GenerateConstraints) -> Void) {
         _constraints = State(initialValue: constraints)
+        self.philosophyId = philosophyId
+        self.trackId = trackId
         self.edits = edits
         self.onEditSchedule = onEditSchedule
         self.onApply = onApply
@@ -715,8 +725,8 @@ private struct PreviewAdjustSheet: View {
                 } footer: {
                     Text("Change what the program is built for and preview it again. Your profile stays as it is.")
                 }
-                EquipmentToggleSection(selection: $constraints.equipment)
-                InjuryToggleSection(selection: $constraints.injuryFlags)
+                EquipmentToggleSection(selection: $constraints.equipment, effects: effects)
+                InjuryToggleSection(selection: $constraints.injuryFlags, effects: effects)
                 if let onEditSchedule {
                     Section {
                         Button("Change the schedule", action: onEditSchedule)
@@ -731,6 +741,10 @@ private struct PreviewAdjustSheet: View {
                             .font(.footnote).foregroundStyle(AppColor.warning)
                     }
                 }
+            }
+            .task(id: constraints.trainingLevel) {
+                effects = await appState.profileEffects(philosophyId: philosophyId, trackId: trackId,
+                                                        level: constraints.trainingLevel)
             }
             .navigationTitle("Adjust")
             .navigationBarTitleDisplayMode(.inline)
@@ -753,7 +767,8 @@ private struct PreviewAdjustSheet: View {
 /// separated) override the profile's level, days and equipment (a scaled
 /// level, a method that needs more days or kit than the profile has);
 /// `TC_PREVIEW_INJURIES` (comma separated flag ids), `TC_PREVIEW_MINUTES` and
-/// `TC_PREVIEW_TRACK` reach a refusal of every cause the same way. An empty
+/// `TC_PREVIEW_TRACK` reach a refusal of every cause the same way, and
+/// `TC_PREVIEW_FIT=compress` a draft compressed into `TC_PREVIEW_DAYS`. An empty
 /// `TC_PREVIEW_EQUIPMENT=` is no equipment.
 enum ProgramPreviewDebugLaunch {
     @MainActor
@@ -770,6 +785,7 @@ enum ProgramPreviewDebugLaunch {
             ?? ProgramConstraintsDiff.daysPerWeek(p.weeklySchedule) ?? 3
         c.sessionTimeMinutes = Int(environment["TC_PREVIEW_MINUTES"] ?? "") ?? 75
         c.trackId = environment["TC_PREVIEW_TRACK"]
+        c.scheduleFit = environment["TC_PREVIEW_FIT"]      // "compress"
         let request = GenerateProgramRequest(philosophyId: id, constraints: c,
                                              numWeeks: Int(environment["TC_PREVIEW_WEEKS"] ?? "") ?? 8,
                                              startDate: nil, eventDate: nil)

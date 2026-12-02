@@ -76,6 +76,45 @@ final class RefusalTests: XCTestCase {
         XCTAssertEqual(c.equipment, ["kettlebell"], "the input is left alone")
     }
 
+    func testTooFewDaysOffersCompressingAsAnotherWayOut() throws {
+        let days = try XCTUnwrap(try fixture()["days"]?.reasons.first)
+        let other = try XCTUnwrap(days.alternatives.first)
+        XCTAssertEqual(other.patch.scheduleFit, ["mode": "compress"])
+        XCTAssertTrue(other.text.contains("Compress"))
+
+        var c = GenerateConstraints()
+        c.daysPerWeek = 3
+        let out = other.patch.applied(to: c)
+        XCTAssertEqual(out.scheduleFit, "compress")
+        XCTAssertEqual(out.daysPerWeek, 3, "the athlete's days stay theirs")
+        let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(out)) as? [String: Any]
+        XCTAssertEqual(sent?["schedule_fit"] as? [String: String], ["mode": "compress"])
+        let plain = try JSONSerialization.jsonObject(with: JSONEncoder().encode(c)) as? [String: Any]
+        XCTAssertNil(plain?["schedule_fit"], "as written sends nothing")
+    }
+
+    func testAStretchedProgramsRebuildCountsItsOwnWeeks() throws {
+        let program: [String: JSONValue] = ["days_per_week": .int(3),
+            "schedule_fit": .object(["mode": .string("stretch"), "counted": .string("calendar"), "days": .int(3)])]
+        let c = ProgramConstraintsDiff.merged(program: program, profile: .default, weekInPhase: 5, phase: "base")
+        let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(c)) as? [String: Any]
+        let fit = sent?["schedule_fit"] as? [String: Any]
+        // Whole: the mode, that its weeks are its own, and the days they were counted on.
+        XCTAssertEqual(fit?["mode"] as? String, "stretch")
+        XCTAssertEqual(fit?["counted"] as? String, "calendar")
+        XCTAssertEqual(fit?["days"] as? Int, 3)
+        // A first request (the refusal's "Stretch it" pressed) says only the mode.
+        let first = try decode(RefusalPatch.self, #"{"schedule_fit": {"mode": "stretch"}}"#).applied(to: GenerateConstraints())
+        let asked = try JSONSerialization.jsonObject(with: JSONEncoder().encode(first)) as? [String: Any]
+        XCTAssertEqual(asked?["schedule_fit"] as? [String: String], ["mode": "stretch"])
+    }
+
+    func testARebuildKeepsTheProgramsFit() {
+        let program: [String: JSONValue] = ["days_per_week": .int(3), "schedule_fit": .object(["mode": .string("compress")])]
+        let c = ProgramConstraintsDiff.merged(program: program, profile: .default, weekInPhase: 2, phase: "base")
+        XCTAssertEqual(c.scheduleFit, "compress")
+    }
+
     func testAnotherTrackStartsAtItsOwnFirstPhase() throws {
         var c = GenerateConstraints()
         c.trackId = "double_bell_practice"

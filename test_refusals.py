@@ -189,6 +189,19 @@ def test_routes():
         check('an implement or a flag nothing defines is said, not read as nothing',
               {'UNKNOWN_EQUIPMENT', 'UNKNOWN_INJURY_FLAG'} <= codes, sorted(codes))
 
+        # More days than the method is written for is not a refusal.
+        many = client.post('/api/programs/generate', json={
+            'philosophy_id': 'starting_strength', 'track_id': 'linear_progression', 'num_weeks': 2,
+            'persist': False, 'constraints': {'training_level': 'novice', 'days_per_week': 6}}).get_json()
+        trained = [sum(1 for sessions in w['schedule'].values() if sessions) for w in many['weeks']]
+        check('more days than written builds, on the written days',
+              trained == [3, 3] and many['constraints']['days_per_week'] == 6, (trained, many.get('detail')))
+        check('and says the other days rest: a note, the first compromise, schedule_fit',
+              any(i['code'] == 'EXTRA_DAYS_REST' and i['cause'] == 'days' for i in many['validation']['info'])
+              and 'at most 4 training days' in many['compromises'][0]
+              and many['schedule_fit'] == {'mode': 'as_written', 'written_days': 4, 'days': 6,
+                                           'text': many['compromises'][0]}, many.get('schedule_fit'))
+
         # What would let it build is the refusal's own fix, with its patch.
         impact = client.post('/api/programs/impact', json=CASES['equipment']).get_json()
         check('impact: the fix that unblocks it carries its patch',
