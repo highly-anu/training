@@ -3424,6 +3424,13 @@ def _generate_session_inner(body):
             kind = phase if phase in kinds else kinds[0]
             if _fits_as_written(a, constraints, kind, lambda x, k=kind: _probe_add(x, k)):
                 fits.append((a, kind))
+        if body.get('list_candidates'):
+            # Every session that fits, for a caller that lets the athlete pick
+            # (a temporary change's stand-ins) instead of one at random.
+            return jsonify({'candidates': [
+                {'archetype_id': a.get('id'), 'name': a.get('name'), 'modality': a.get('modality'),
+                 'minutes': a.get('duration_estimate_minutes'), 'package': a.get('_package')}
+                for a, _ in fits]})
         if fits:
             minutes = constraints.get('session_time_minutes') or 75
             pool = [f for f in fits if (f[0].get('duration_estimate_minutes') or 0) <= minutes] \
@@ -4595,6 +4602,11 @@ def get_user_program_endpoint():
                     **current, 'weeks': _session_blocks.with_blocks(_session_icon.with_icons(current['weeks'])),
                     'phase_summary': _phase_summary(current['weeks'], current.get('goal')),
                     **_lane_phase_summary(current['weeks'], current.get('goal'))}
+                if current.get('temporary_changes'):
+                    # Live ones only, each in the server's words (an ended
+                    # period needs no write: its days after are the plan's own).
+                    program['currentProgram']['temporary_changes'] = _temporary_served(
+                        current, _user_today(user_id))
         return jsonify(program)
     except Exception as e:
         app.logger.warning('get_user_program error: %s', e)
@@ -4732,11 +4744,20 @@ def save_user_program_endpoint():
 
             body['currentProgram'] = current
 
+        _keep_temporary_changes(user_id, body)
+
         kept_days = 0
         if keep_days_behind:
             stored = get_user_program(user_id)
             body, kept_days = _keep_days_behind_counted(
                 user_id, _normalize_program_keys(stored) if stored else None, body)
+
+        # A save never rewrites a day behind the athlete (roadmap 27): it would
+        # switch the version and leave the block's links on the old one.
+        changed_behind = _past_days_changed(user_id, body)
+        if changed_behind:
+            return jsonify({'saved': False, 'detail': 'past_day_changed', 'dates': changed_behind,
+                            'message': 'That day is behind you. Add the session to today instead.'}), 409
 
         save_user_program(user_id, body)
         revision = get_program_revision(user_id)
@@ -5049,6 +5070,593 @@ def adjust_program():
     return jsonify({'saved': True, 'revision': revision,
                     'programVersionId': history.get('versionId'),
                     'applied': applied, 'program': program})
+
+
+# ---------------------------------------------------------------------------
+# Temporary changes (src/temporary_change.py)
+# ---------------------------------------------------------------------------
+# A constraint that holds for a period inside one program: the period's days
+# are written again under the program's constraints with the change over them,
+# from the athlete's today on, so the block carries on. The entry lives beside
+# the program's constraints (`currentProgram.temporary_changes`), never in them.
+
+def _past_days_changed(user_id: str, incoming: dict) -> list[str]:
+    """The dates before the athlete's today on which a save plans other
+    sessions than the stored program does (modality, archetype, name —
+    `program_history.session_signature`, what `divergence_date` reads). Only
+    for the same program: the same start date and the same methods; a new
+    program is not this case, and a rebuild of the same block has had its
+    elapsed days put back already (`keepDaysBehind`). Never raises: a guard
+    that cannot read the stored program lets the save through, as before."""
+    from src import program_history as ph
+    from src.db import get_user_program
+    from src.workout_matcher import DAY_NAMES
+    try:
+        stored = get_user_program(user_id)
+        stored = _normalize_program_keys(stored) if isinstance(stored, dict) else None
+        start = ph.start_date_of(incoming)
+        if not stored or not start or ph.start_date_of(stored) != start:
+            return []
+        ids = lambda e: sorted(i for i in e.get('sourceGoalIds') or [] if i != '_blended')  # noqa: E731
+        if incoming.get('sourceGoalIds') is not None and ids(incoming) != ids(stored):
+            return []
+        old = ph.unwrap(stored).get('weeks') or []
+        new = ph.unwrap(incoming).get('weeks') or []
+        first = _date.fromisoformat(start)
+        out = []
+        for n in range(max(0, (_user_today(user_id) - first).days)):
+            wi, offset = divmod(n, 7)
+            if wi >= len(old) or wi >= len(new):
+                break
+            day = DAY_NAMES[offset]
+            was = (old[wi].get('schedule') or {}).get(day) or []
+            now = (new[wi].get('schedule') or {}).get(day) or []
+            if ph.session_signature(was) != ph.session_signature(now):
+                out.append((first + _timedelta(days=n)).isoformat())
+        return out
+    except Exception as err:  # noqa: BLE001
+        app.logger.warning('past-day check skipped: %s', err)
+        return []
+
+
+def _keep_temporary_changes(user_id: str, body: dict) -> None:
+    """A save from a client that does not carry `temporary_changes` (a build
+    that predates them, the web's tail splice) keeps each stored entry whose
+    sessions it still holds; a new program, with none of them, keeps none."""
+    from src.db import get_user_program
+    current = body.get('currentProgram')
+    if not isinstance(current, dict) or 'temporary_changes' in current:
+        return
+    try:
+        existing = get_user_program(user_id) or {}
+        existing = _normalize_program_keys(existing) if existing else {}
+        entries = (existing.get('currentProgram') or {}).get('temporary_changes') or []
+        if not entries:
+            return
+        marks = {s.get('temporary') for w in current.get('weeks') or []
+                 for sessions in (w.get('schedule') or {}).values() for s in sessions or []}
+        kept = [c for c in entries if c.get('id') in marks]
+        if kept:
+            current['temporary_changes'] = kept
+    except Exception as err:  # noqa: BLE001 — never fail the save over it
+        app.logger.warning('temporary changes not kept: %s', err)
+
+
+def _temporary_labels() -> dict:
+    labels = {}
+    try:
+        for item in _equipment.items():
+            labels[item['id']] = item.get('label') or item['id']
+    except Exception:  # noqa: BLE001 — words fall back to ids
+        pass
+    try:
+        for fid, flag in (loader.load_injury_flags() or {}).items():
+            labels[fid] = flag.get('name') or fid.replace('_', ' ')
+    except Exception:  # noqa: BLE001
+        pass
+    return labels
+
+
+def _temporary_served(program: dict, today: _date) -> list:
+    """The live entries as a client shows them, each with the server's words."""
+    from src import temporary_change as tc
+    labels = _temporary_labels()
+    base = program.get('constraints') or {}
+    at = today.isoformat()
+    return [{**c, 'text': tc.describe(c, base, labels), 'active': c['from'] <= at}
+            for c in tc.live(program.get('temporary_changes'), today)]
+
+
+def _temporary_neighbours(weeks: list, week_index: int, day: str) -> list:
+    """The heavily loaded regions (src/recovery_regions.py) of the sessions on
+    the day before and the day after, across the week's edge."""
+    from src import recovery_regions
+    from src.workout_matcher import DAY_NAMES
+    modalities = loader.load_all_data()['modalities']
+    at = week_index * 7 + DAY_NAMES.index(day)
+    out = []
+    for n in (at - 1, at + 1):
+        wi, offset = divmod(n, 7)
+        if n < 0 or wi >= len(weeks):
+            continue
+        for other in (weeks[wi].get('schedule') or {}).get(DAY_NAMES[offset]) or []:
+            try:
+                out.append(recovery_regions.heavy(recovery_regions.session_load(other, modalities)))
+            except Exception:  # noqa: BLE001 — a session with nothing to read loads nothing
+                continue
+    return out
+
+
+def _temporary_candidates(session: dict, week: dict, constraints: dict, neighbours: list | None = None,
+                          limit: int = 6) -> list:
+    """Sessions that fit the period as written and could stand in for one the
+    method cannot run: the same modality first, then its family's others;
+    within a kind, the ones that load least what the days around it load
+    heavily (`neighbours`), then the closest to its length."""
+    from src import recovery_regions
+    from src.analytics import families as _families
+    modality = session.get('modality')
+    if not modality:
+        return []
+    try:
+        family = _families.family_of(modality)
+        related = [m for m in _families.families().get(family, []) if m != modality]
+    except Exception:  # noqa: BLE001 — a modality with no family stands alone
+        related = []
+    target = (session.get('archetype') or {}).get('duration_estimate_minutes') \
+        or constraints.get('session_time_minutes') or 60
+    current = (session.get('archetype') or {}).get('id')
+    data = loader.load_all_data()
+    by_id = {a.get('id'): a for a in data['archetypes']}
+
+    def clash(candidate) -> int:
+        arch = by_id.get(candidate.get('archetype_id'))
+        if not arch or not neighbours:
+            return 0
+        try:
+            regions = recovery_regions.heavy(recovery_regions.archetype_load(arch, data['exercises'], data['modalities']))
+        except Exception:  # noqa: BLE001
+            return 0
+        return sum(len(regions & near) for near in neighbours)
+    out, seen = [], set()
+    for rank, kind in enumerate([modality] + related):
+        resp = _generate_session_inner({
+            'add': True, 'list_candidates': True, 'modality': kind,
+            'phase': week.get('phase') or 'base', 'week_in_phase': week.get('week_in_phase') or 1,
+            'constraints': dict(constraints),
+            'custom_injury_flags': constraints.get('custom_injury_flags') or []})
+        found, status = _generated_json(resp)
+        if status != 200:
+            continue
+        scored = [(clash(c), c) for c in found.get('candidates') or []]
+        for hits, c in sorted(scored, key=lambda p: (p[0], abs((p[1].get('minutes') or target) - target),
+                                                     p[1].get('name') or '')):
+            if c['archetype_id'] in seen or c['archetype_id'] == current:
+                continue
+            seen.add(c['archetype_id'])
+            kind = 'Same kind of session' if rank == 0 else 'Closest kind that fits'
+            out.append({**c, 'why': kind + (' · loads what the days around it load' if hits else '')})
+        if len(out) >= limit:
+            break
+    return out[:limit]
+
+
+def _temporary_stand_in(archetype_id: str, session: dict, week: dict, constraints: dict) -> dict | None:
+    """One stand-in, filled for the period's constraints."""
+    resp = _generate_session_inner({
+        'add': True, 'archetype_id': archetype_id, 'modality': session.get('modality') or 'mobility',
+        'phase': week.get('phase') or 'base', 'week_in_phase': week.get('week_in_phase') or 1,
+        'is_deload': bool(week.get('is_deload')), 'constraints': dict(constraints),
+        'custom_injury_flags': constraints.get('custom_injury_flags') or []})
+    out, status = _generated_json(resp)
+    return out if status == 200 else None
+
+
+def _temporary_plan(user_id: str, envelope: dict, body: dict, existing_id: str | None = None,
+                    rebuild: bool = False) -> tuple[dict, int]:
+    """What a temporary change does to the stored program: `{change, weeks,
+    document}` under `plan` for the apply, `document` alone for the preview.
+    `rebuild` (the apply): a contract's days after the period are written
+    again from where the period leaves each module."""
+    import copy as _copy
+    from src import sharing, temporary_change as tc
+
+    current = envelope.get('currentProgram') or {}
+    weeks = current.get('weeks') or []
+    start_date = envelope.get('programStartDate')
+    if not weeks or not start_date:
+        return {'detail': 'There is no program with a start date to change.'}, 404
+    today = _user_today(user_id)
+    try:
+        change = tc.normalise(body, today, tc.program_end(start_date, weeks))
+    except tc.Invalid as exc:
+        return {'detail': str(exc)}, 422
+    created = _datetime.now(_timezone.utc).isoformat(timespec='seconds')
+    change = {**change, 'id': existing_id or tc.change_id(user_id, change, created), 'created_at': created}
+    clash = tc.overlapping(current.get('temporary_changes'), change, today)
+    if clash:
+        return {'detail': 'Another temporary change covers part of this period. End it first.',
+                'overlaps': clash.get('id')}, 409
+
+    first = tc.week_index_of(start_date, change['from'], len(weeks))
+    base_body = tc.tail_body(envelope, first, sharing.program_recipe(envelope))
+    if base_body is None:
+        return {'detail': 'This program names no method to build the period from.'}, 422
+    base_constraints = current.get('constraints') or {}
+    if base_constraints.get('custom_injury_flags'):
+        base_body['custom_injury_flags'] = base_constraints['custom_injury_flags']
+    after_body = _copy.deepcopy(base_body)
+    after_body['constraints'] = tc.effective(base_body['constraints'], change['changes'])
+    period_constraints = tc.effective(base_constraints, change['changes'])
+
+    before, st_before = _generated_json(_generate_program_inner(base_body))
+    after, st_after = _generated_json(_generate_program_inner(after_body))
+    if st_after != 200:
+        return after, st_after
+    before_weeks = before.get('weeks') if st_before == 200 else None
+    after_weeks = after.get('weeks') or None
+    reasons = (after.get('refusal') or {}).get('reasons') or []
+    refusal = (reasons[0].get('message') if reasons else 'The method cannot run with these settings.') \
+        if not after_weeks else None
+
+    days = tc.changed_days(before_weeks or None, after_weeks, first, start_date, change) if after_weeks else set()
+    labels = _temporary_labels()
+    catalog, _ = loader.load_all_exercises()
+    unfit = tc.unfit_sessions(
+        weeks, after_weeks, first, start_date, change, refusal,
+        reason_for=lambda s: tc.session_reason(s, period_constraints, base_constraints, catalog, labels))
+    spliced = tc.splice(weeks, after_weeks or [], first, days, change['id'])
+
+    choices = {k: v for k, v in (body.get('stand_ins') or {}).items() if isinstance(v, str)}
+    stand_ins, problems = {}, []
+    for item in unfit:
+        session = ((weeks[item['weekIndex']].get('schedule') or {}).get(item['day']) or [])[item['index']]
+        item['alternatives'] = _temporary_candidates(
+            session, weeks[item['weekIndex']], period_constraints,
+            _temporary_neighbours(spliced, item['weekIndex'], item['day']))
+        choice = choices.get(item['key'])
+        item['choice'] = choice
+        if choice in (None, tc.REST):
+            continue
+        if choice == tc.KEEP:
+            if not item['canKeep']:
+                problems.append(f"{item['name']} on {item['date']} cannot run in this period; pick a stand-in or rest.")
+            continue
+        if choice not in {a['archetype_id'] for a in item['alternatives']}:
+            problems.append(f"{item['name']} on {item['date']}: that stand-in does not fit the period.")
+            continue
+        filled = _temporary_stand_in(choice, session, weeks[item['weekIndex']], period_constraints)
+        if filled is None:
+            problems.append(f"{item['name']} on {item['date']}: that stand-in could not be built.")
+            continue
+        for key in ('phase', 'phase_id', 'framework', 'lane_key'):
+            if key in session and key not in filled:
+                filled[key] = session[key]
+        stand_ins[item['key']] = filled
+    if problems:
+        return {'detail': problems[0], 'problems': problems}, 422
+    final = tc.apply_choices(spliced, unfit, choices, stand_ins, change['id'])
+    change['stand_ins'] = {k: v for k, v in choices.items() if k in {u['key'] for u in unfit}}
+
+    changed = tc.changed_sessions(weeks, final, start_date, change)
+    drift = bool(current.get('training_contract') or current.get('composition')) and tc.contract_drift(weeks, final)
+    # A contract whose period ran other steps: the days after it are written
+    # again from where the period leaves each module. One track, a period with
+    # an end, and every unfit session answered; else a rebuild is advised.
+    can_rebuild = (drift and bool(current.get('training_contract')) and not current.get('composition')
+                   and change['until'] is not None and not tc.missing_choices(unfit, choices))
+    after_mode = 'rebuilt' if can_rebuild else 'rebuild_advised' if drift else 'kept'
+    if can_rebuild and rebuild:
+        others = [c for c in tc.live(current.get('temporary_changes'), today) if c.get('id') != change['id']]
+        start_state = (after if after_weeks else before or {}).get('module_state')
+        rebuilt = _temporary_rebuild_after(envelope, final, change, start_state, today, others) \
+            if start_state is not None else None
+        if rebuilt is None:
+            after_mode = 'rebuild_advised'
+        else:
+            final = rebuilt
+    text = tc.describe(change, base_constraints, labels)
+    document = {
+        'change': {**change, 'text': text},
+        'window': {'from': change['from'], 'until': change['until'], 'words': tc.period_words(change)},
+        'affected': bool(changed) or bool(unfit),
+        'sessions': {'total': tc.planned_count(weeks, start_date, change), 'changed': len(changed),
+                     'unfit': len(unfit)},
+        'changes': changed,
+        'unfit': unfit,
+        'needsChoices': tc.missing_choices(unfit, choices),
+        'refused': refusal is not None,
+        **({'reasons': reasons} if refusal is not None else {}),
+        'after': after_mode,
+        'afterText': {'rebuilt': 'The days after the period are written again, so your method picks up where '
+                                 'the period leaves it.',
+                      'rebuild_advised': 'When the period ends, preview the rest from that week: the method '
+                                         'picks up from what you confirmed.',
+                      'kept': 'The days after the period stay as planned.'}[after_mode],
+        'text': text,
+    }
+    return {'document': document, 'plan': {'change': change, 'weeks': final}}, 200
+
+
+def _temporary_rebuild_after(envelope: dict, weeks: list, change: dict, start_state: dict,
+                             today: _date, others: list) -> list | None:
+    """`weeks` with every day after the period generated again under the
+    program's own constraints, each contract module starting at the step the
+    period leaves it on: the period's sessions read as done clean
+    (`confirmed_state` over `confirmation_outcomes`, the athlete's one-tap
+    answer), so a stand-in or a rest day moves nothing on. None when it cannot
+    be built — the caller then advises a rebuild instead."""
+    import copy as _copy
+    from src import schedule_fit, sharing, temporary_change as tc, training_contract
+    current = envelope['currentProgram']
+    start_date = envelope['programStartDate']
+    until = change['until']
+    after_day = _date.fromisoformat(until) + _timedelta(days=1)
+    end = tc.program_end(start_date, weeks)
+    if end is None or after_day > end:
+        return weeks
+    try:
+        package, track = current['training_contract']['id'].split('@')[0].split('/', 1)
+        contract = schedule_fit.contract_as_run(current, training_contract.load_contract(package, track))
+        if not contract:
+            return None
+        walked = tc.through_period(weeks, start_date, today.isoformat(), until)
+        logs = {}
+        for week in walked:
+            for day, sessions in week['schedule'].items():
+                for si, session in enumerate(sessions):
+                    records = session.get('modules') or []
+                    if not records or session.get('test'):
+                        continue
+                    rpe = min((r.get('max_rpe') or 7) for r in records)
+                    logs[f"{week['week_number']}-{day}-{si}"] = {
+                        'completedAt': 'forecast',
+                        'exercises': training_contract.confirmation_outcomes(session, True, rpe)}
+        state = training_contract.confirmed_state(
+            {'training_contract': current['training_contract'], 'module_state': start_state, 'weeks': walked},
+            logs, contract)
+    except Exception as err:  # noqa: BLE001 — a contract renamed or broken since
+        app.logger.warning('temporary change: no forecast after the period: %s', err)
+        return None
+
+    first = tc.week_index_of(start_date, after_day, len(weeks))
+    program = {**envelope, 'currentProgram': {**current, 'weeks': weeks}}
+    body = tc.tail_body(program, first, sharing.program_recipe(program))
+    if body is None:
+        return None
+    if (current.get('constraints') or {}).get('custom_injury_flags'):
+        body['custom_injury_flags'] = current['constraints']['custom_injury_flags']
+
+    def build(from_state):
+        b = _copy.deepcopy(body)
+        b['constraints']['module_progression_state'] = from_state
+        out, status = _generated_json(_generate_program_inner(b))
+        return out.get('weeks') if status == 200 else None
+    tail = build(state)
+    if not tail:
+        return None
+    # The first week may begin inside the period: the sessions the rebuild
+    # places on those days are not taken, so they must not count either.
+    early = tc.module_counts(tail[0], start_date, first, until)
+    if any(early.values()):
+        back = _copy.deepcopy(state)
+        short: dict = {}
+        for mid, n in early.items():
+            at = (state.get(mid) or {}).get('completed', 0)
+            back.setdefault(mid, {'completed': 0})['completed'] = max(0, at - n)
+            if n > at:
+                short[mid] = n - at
+        tail = build(back) or tail
+        # A module with fewer confirmed steps than the rebuild places inside
+        # the period cannot start that far back: its sessions after the period
+        # are numbered from the step it is on, so the next clean one counts
+        # (their loads read that many steps ahead until the rest is rebuilt).
+        for week in tail if short else []:
+            for sessions in (week.get('schedule') or {}).values():
+                for session in sessions or []:
+                    for record in session.get('modules') or []:
+                        if record.get('id') in short and isinstance(record.get('forecast_step'), int):
+                            record['forecast_step'] = max(0, record['forecast_step'] - short[record['id']])
+    return tc.splice(weeks, tail, first, tc.days_after(start_date, weeks, until, others), None)
+
+
+def _temporary_restore(envelope: dict, entry: dict, today: _date) -> list | None:
+    """The stored weeks with the entry's days from today on generated again
+    under the program's own constraints (its stand-ins and rest days give way
+    to the method's sessions). None when they cannot be built."""
+    from src import sharing, temporary_change as tc
+    current = envelope['currentProgram']
+    weeks = current.get('weeks') or []
+    start_date = envelope.get('programStartDate')
+    rest = {**entry, 'from': max(entry['from'], today.isoformat())}
+    first = tc.week_index_of(start_date, rest['from'], len(weeks))
+    base_body = tc.tail_body(envelope, first, sharing.program_recipe(envelope))
+    if base_body is None:
+        return weeks
+    if (current.get('constraints') or {}).get('custom_injury_flags'):
+        base_body['custom_injury_flags'] = current['constraints']['custom_injury_flags']
+    back, status = _generated_json(_generate_program_inner(base_body))
+    if status != 200 or not back.get('weeks'):
+        return None
+    marked = {(wi, name) for wi, name, _ in tc.period_days(start_date, weeks, rest, first)
+              if any(s.get('temporary') == entry['id'] for s in (weeks[wi].get('schedule') or {}).get(name) or [])
+              or not (weeks[wi].get('schedule') or {}).get(name)}
+    return tc.splice(weeks, back['weeks'], first, marked, None)
+
+
+def _temporary_envelope(user_id: str):
+    from src.db import get_user_program
+    envelope = get_user_program(user_id)
+    if not isinstance(envelope, dict):
+        return None
+    envelope = _normalize_program_keys(envelope)
+    return envelope if (envelope.get('currentProgram') or {}).get('weeks') else None
+
+
+def _temporary_save(user_id: str, envelope: dict, weeks: list, changes: list, base_rev) -> tuple[dict, int]:
+    from src.db import get_program_revision, save_user_program
+    if base_rev is not None:
+        current_rev = get_program_revision(user_id)
+        if current_rev is not None and str(base_rev) != str(current_rev):
+            return {'saved': False, 'detail': 'stale_revision', 'currentRevision': current_rev}, 409
+    current = envelope['currentProgram']
+    current['weeks'] = weeks
+    current['temporary_changes'] = changes
+    try:
+        current['volume_summary'] = [_week_volume(w) for w in weeks]
+    except Exception:  # noqa: BLE001 — the summary is rebuilt on read
+        pass
+    save_user_program(user_id, envelope)
+    revision = get_program_revision(user_id)
+    history = _record_program_history(user_id, envelope, 'temporary', revision)
+    program = {**envelope, 'revision': revision, 'programVersionId': history.get('versionId'),
+               'currentProgram': {**current, 'weeks': _session_blocks.with_blocks(_session_icon.with_icons(weeks)),
+                                  'temporary_changes': _temporary_served(current, _user_today(user_id)),
+                                  'phase_summary': _phase_summary(weeks, current.get('goal')),
+                                  **_lane_phase_summary(weeks, current.get('goal'))}}
+    return {'saved': True, 'revision': revision, 'programVersionId': history.get('versionId'),
+            'history': history.get('reason'), 'program': program}, 200
+
+
+@app.post('/api/programs/temporary-changes/preview')
+@require_auth
+def temporary_change_preview():
+    """What a temporary change would do, stored nowhere: `{from?, until? |
+    days? | weeks?, changes: {equipment?, injury_flags?, days_per_week?,
+    session_time_minutes?}, stand_ins?: {key: archetype id | rest | keep}}` →
+    the period, each session it changes, and each the method cannot run in it
+    (`unfit`) with the sessions that could stand in (`alternatives`)."""
+    body = request.get_json(silent=True) or {}
+    user_id = g.user_id
+
+    def run(b):
+        envelope = _temporary_envelope(user_id)
+        if envelope is None:
+            return {'detail': 'no program'}, 404
+        out, status = _temporary_plan(user_id, envelope, b)
+        return (out['document'] if status == 200 else out), status
+    out, status = _heavy_run('temporary-change', body, run)
+    return jsonify(out), status
+
+
+@app.post('/api/programs/temporary-changes')
+@require_auth
+def temporary_change_apply():
+    """Apply a temporary change (the preview's body + `baseRevision`): the
+    period's days are written, the entry recorded, the block carries on. 422
+    `choices_needed` while a session the method cannot run has no answer."""
+    body = request.get_json(silent=True) or {}
+    user_id = g.user_id
+
+    def run(b):
+        envelope = _temporary_envelope(user_id)
+        if envelope is None:
+            return {'detail': 'no program'}, 404
+        out, status = _temporary_plan(user_id, envelope, b, rebuild=True)
+        if status != 200:
+            return out, status
+        document, plan = out['document'], out['plan']
+        if document['needsChoices']:
+            return {'saved': False, 'detail': 'choices_needed', 'needsChoices': document['needsChoices'],
+                    'document': document}, 422
+        if not document['affected']:
+            return {'saved': False, 'detail': 'Nothing in this period changes with these settings.',
+                    'document': document}, 422
+        from src import temporary_change as tc
+        kept = tc.live((envelope['currentProgram'].get('temporary_changes')), _user_today(user_id))
+        saved, st = _temporary_save(user_id, envelope, plan['weeks'], kept + [plan['change']], b.get('baseRevision'))
+        return ({**saved, 'document': document} if st == 200 else saved), st
+    try:
+        out, status = _heavy_run('temporary-change-apply', body, run)
+    except Exception as e:  # noqa: BLE001 — a failed write is said, never a 500 with a half answer
+        app.logger.warning('temporary change apply failed: %s', e)
+        return jsonify({'saved': False, 'detail': str(e)}), 503
+    return jsonify(out), status
+
+
+@app.delete('/api/programs/temporary-changes/<change_id>')
+@require_auth
+def temporary_change_end(change_id):
+    """End a temporary change now: its days from today on are written again
+    under the program's own constraints (a stand-in or a rest day gives way to
+    the method's session), and the entry goes. The days behind stay."""
+    user_id = g.user_id
+    base_rev = request.args.get('baseRevision')
+
+    def run(_):
+        from src import temporary_change as tc
+        envelope = _temporary_envelope(user_id)
+        if envelope is None:
+            return {'detail': 'no program'}, 404
+        current = envelope['currentProgram']
+        today = _user_today(user_id)
+        entries = tc.live(current.get('temporary_changes'), today)
+        entry = next((c for c in entries if c.get('id') == change_id), None)
+        if entry is None:
+            return {'detail': 'No such temporary change.'}, 404
+        restored = _temporary_restore(envelope, entry, today)
+        if restored is None:
+            return {'saved': False, 'detail': 'The program could not be rebuilt for these days. Try again.'}, 503
+        return _temporary_save(user_id, envelope, restored, [c for c in entries if c.get('id') != change_id], base_rev)
+    try:
+        out, status = _heavy_run('temporary-change-end', {'id': change_id}, run)
+    except Exception as e:  # noqa: BLE001
+        app.logger.warning('temporary change end failed: %s', e)
+        return jsonify({'saved': False, 'detail': str(e)}), 503
+    return jsonify(out), status
+
+
+@app.patch('/api/programs/temporary-changes/<change_id>')
+@require_auth
+def temporary_change_move_end(change_id):
+    """Extend or shorten a live change: `{until: date | null, stand_ins?,
+    baseRevision?}`. Its days from today on are written again for the new
+    period in one save — the method's own days where it now ends sooner, the
+    period's where it runs longer, with the answers it already has. 422
+    `choices_needed` (with the document) when the longer period reaches a
+    session the method cannot run that has no answer yet."""
+    body = request.get_json(silent=True) or {}
+    user_id = g.user_id
+    if 'until' not in body:
+        return jsonify({'detail': 'until is required (null: until you end it).'}), 422
+
+    def run(b):
+        from src import temporary_change as tc
+        envelope = _temporary_envelope(user_id)
+        if envelope is None:
+            return {'detail': 'no program'}, 404
+        current = envelope['currentProgram']
+        today = _user_today(user_id)
+        entries = tc.live(current.get('temporary_changes'), today)
+        entry = next((c for c in entries if c.get('id') == change_id), None)
+        if entry is None:
+            return {'detail': 'No such temporary change.'}, 404
+        restored = _temporary_restore(envelope, entry, today)
+        if restored is None:
+            return {'saved': False, 'detail': 'The program could not be rebuilt for these days. Try again.'}, 503
+        others = [c for c in entries if c.get('id') != change_id]
+        # The entry's own days behind the athlete stay as it wrote them: the
+        # period is planned again from today on a program without it.
+        without = {**envelope, 'currentProgram': {**current, 'weeks': restored, 'temporary_changes': others}}
+        request_body = {'from': max(entry['from'], today.isoformat()), 'until': b.get('until'),
+                        'changes': entry['changes'],
+                        'stand_ins': {**(entry.get('stand_ins') or {}), **(b.get('stand_ins') or {})}}
+        out, status = _temporary_plan(user_id, without, request_body, existing_id=change_id, rebuild=True)
+        if status != 200:
+            return out, status
+        document, plan = out['document'], out['plan']
+        if document['needsChoices']:
+            return {'saved': False, 'detail': 'choices_needed', 'needsChoices': document['needsChoices'],
+                    'document': document}, 422
+        moved = {**plan['change'], 'from': entry['from'], 'created_at': entry.get('created_at')}
+        saved, st = _temporary_save(user_id, envelope, plan['weeks'], others + [moved], b.get('baseRevision'))
+        return ({**saved, 'document': document} if st == 200 else saved), st
+    try:
+        out, status = _heavy_run('temporary-change-move', {'id': change_id, **body}, run)
+    except Exception as e:  # noqa: BLE001
+        app.logger.warning('temporary change move failed: %s', e)
+        return jsonify({'saved': False, 'detail': str(e)}), 503
+    return jsonify(out), status
 
 
 # ---------------------------------------------------------------------------
@@ -5634,6 +6242,11 @@ def encode_watch_session(s: dict, session_key: str, *, completed: bool = False,
     display = _own_modality_display(modality)
     if display:
         out['modalityDisplay'] = display
+    # A temporary change's stand-in names the planned session it stands in
+    # for (src/temporary_change.py); only such a session carries the key.
+    stand_in = (s.get('stands_in_for') or {}).get('name')
+    if stand_in:
+        out['standInFor'] = stand_in
     if spec_level >= 1:
         package_id = _watch_spec.session_package(s)
         table, keys = _watch_spec.session_screens(

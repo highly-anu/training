@@ -152,7 +152,7 @@ struct SessionListView: View {
                     .font(.body)
                     .lineLimit(1)
                     .foregroundStyle(done ? .secondary : .primary)
-                Text("\(session.estimatedMinutes) min")
+                Text(WatchListText.minutesLine(session.estimatedMinutes, standIn: session.standInFor != nil))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

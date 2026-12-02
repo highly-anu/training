@@ -124,6 +124,13 @@ export async function saveUserProgram(program: ServerProgram): Promise<boolean> 
         console.warn('[program] save rejected — an edit cannot move the program\'s start date.')
         return false
       }
+      // past_day_changed: a save may not rewrite a day behind the athlete (it
+      // would switch the program's version and hide the block's links).
+      if (message.includes('past_day_changed')) {
+        lastProgramSaveError = 'past_day_changed'
+        console.warn('[program] save rejected — it changed a day already behind the athlete.')
+        return false
+      }
       lastProgramSaveError = message
       if (attempt === 0) {
         await new Promise((r) => setTimeout(r, 800))

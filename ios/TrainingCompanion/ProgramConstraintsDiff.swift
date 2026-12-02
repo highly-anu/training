@@ -173,9 +173,16 @@ enum Regeneration {
         extra.removeValue(forKey: "volume_summary")
         var weeks = Array(current.weeks.prefix(keep)) + generated.weeks
         if let programStartDate, let keepBefore {
+            let periods = TemporaryChange.list(in: current)
             for i in keep..<min(weeks.count, current.weeks.count) {
-                let kept = dayOrder.enumerated().filter { offset, _ in
-                    (dayDate(programStartDate, days: i * 7 + offset) ?? keepBefore) < keepBefore
+                // Behind the athlete, or written by a live temporary change:
+                // a rebuild of the rest never wipes a period still in force
+                // (the web's `spliceRegenerated` is the same rule).
+                let kept = dayOrder.enumerated().filter { offset, day in
+                    let date = dayDate(programStartDate, days: i * 7 + offset) ?? keepBefore
+                    return date < keepBefore
+                        || periods.contains { $0.from <= date && ($0.until.map { date <= $0 } ?? true) }
+                        || (current.weeks[i].schedule[day] ?? []).contains { $0.extra["temporary"]?.stringValue != nil }
                 }.map(\.element)
                 guard !kept.isEmpty else { continue }
                 let new = weeks[i], old = current.weeks[i]

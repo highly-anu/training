@@ -101,8 +101,8 @@ with a new **Overview** (methodology, phases, priority mix) beside it.
 
 | Group | Item | Route | Sub-tabs (header pills) | Header actions |
 |---|---|---|---|---|
-| Train | **Today** | `/` | — | Program settings sheet |
-| Train | **Program** | `/program` | Overview · Calendar · History | New program · Settings (rebuild, regenerate from week, event date, injuries) |
+| Train | **Today** | `/` | — | — |
+| Train | **Program** | `/program` | Overview · Calendar · History | Share · Settings (event date, temporary changes, injuries, rebuild from tomorrow); **Start a new program** closes Overview |
 | Train | **Analytics** | `/analytics` | Progress · Blocks · Load · Recovery | — (period selector is a control strip) |
 | Train | **Log** | `/log` | Activity (All · Workouts · Sessions) · Linking (count badge) | Import (sheet) |
 | Library | **Explore** | `/explore` | Philosophies · Frameworks · Modalities · Archetypes · Exercises · Movements · Equipment · Standards | — |
@@ -111,7 +111,7 @@ with a new **Overview** (methodology, phases, priority mix) beside it.
 | Dev (build flag, or the `dev` role) | Dev Lab | `/dev` | Pipeline Trace · Impact · Object Browser · Ontology · Model Interactions · Builder readiness · Builds | — |
 
 Flows and details, not nav items: `/program/new` (the builder, launched from the Home
-and Program empty states, the Program header, the settings sheet's Rebuild/New, and
+and Program empty states, the bottom of Program ▸ Overview ("Start a new program"), and
 Explore CTAs; its header gains a back link to `/program`), `/program/:week/:day`,
 `/program/history/:versionId`, `/log/:workoutId`, `/login`, and a catch-all 404.
 Inside the builder's flow: `/program/new/method` (describe a method of your own, or with
@@ -190,7 +190,7 @@ Standards), sex (a new profile key; unblocks the female standards' tables), body
 | Tab | Root | Sections (`AppSubTabs`) | Notes |
 |---|---|---|---|
 | **Today** | `TodayView` | — | Renamed from "Dashboard". Empty state gets a "Generate a program" button (design system §6.3); adds a Suggestions card and a Progress card that routes to Analytics ▸ Progress. |
-| **Program** | `ProgramView` | Overview · Calendar · History | Builder picks a methodology from `/api/philosophies`; Settings sheet has its title and Cancel; Overview holds "About this methodology", the phases and the priority mix. |
+| **Program** | `ProgramView` | Overview · Calendar · History | Builder picks a methodology from `/api/philosophies`; The gear's settings sheet is the current program's only (session length, Preview from this week); Overview holds the header card (its book opens the methodology), the phases, the priority mix and, last, **Start a new program**. |
 | **Analytics** | `AnalyticsView` | Progress · Blocks · Load · Recovery | Progress = the program document and the review in one (`AnalyticsProgressTab`; Program until 2026-10-23); Blocks = every program (design system §6.20); Load = the old Overview. |
 | **Log** | `LogView` | Linking · Activity | Added 2026-10-01 once the phone could log: the recorded-workout list (with the `.fit` importer) moved here from Analytics, the suggestions inbox with accept/review/dismiss, and what was logged against planned sessions across the program — earlier programs' logs included, named by the server from `planned_sessions`. |
 | **Profile** | `ProfileView` | Athlete · Equipment · Schedule · Standards | Athlete = level, DOB, bodyweight, editable HR zones (a zone-coloured bar, §3.5), injuries. Toolbar gear pushes **Settings**: Connections (integration toggles), Devices & Sync (pair Garmin, Sync Now, last sync, sync details, debug log), Account (sign out), Appearance. |
@@ -228,13 +228,13 @@ Cross-tab moves go through `AppRouter` methods (design system §6.9): `showAnaly
 | Progress recommendation | The stored program, from this week on | "Apply from week N" (`POST /api/programs/adjust`) | ✓ Analytics ▸ Progress / ✓ Analytics ▸ Progress |
 | Session exercise | A ranked alternative for the same slot | "Swap" (`POST /api/exercises/substitute`) | ✓ swap icon on every exercise row / ✓ context menu or swipe on a session row |
 | Analytics ▸ Progress methodology | Explore philosophy | link | ✓ / n.a. |
-| Profile change with an active program | Regenerate from this week | inline offer | ✓ `RegenerateFromWeekBanner` on Profile / ✓ `RegenerateOfferCard` on Profile and in the settings sheet |
+| Profile change with an active program | Regenerate from this week | inline offer | ✓ `RegenerateFromWeekBanner` on Profile / ✓ `RegenerateOfferCard` on Profile |
 | Session with a rounds / minutes / km currency | Outcome logger | inputs beside the prescription | ✓ / ✓ (`SessionLogForm`: the whole session, one Save — design-system §6.16) |
 
 ## 5. Decisions and why
 
 - **Builder is a flow under Program, not a nav item.** Every existing entry point is an
-  action (three empty states, Rebuild/New in the settings sheet). `builderStore`
+  action (the empty states, "Start a new program" at the bottom of Program ▸ Overview). `builderStore`
   persists `step`, so a permanent sidebar item re-opens a half-finished wizard with no
   program context — and it is the one screen that can overwrite the athlete's program.
 - **Log is its own area; Analytics is read-only.** Log is a decision queue (confirm,

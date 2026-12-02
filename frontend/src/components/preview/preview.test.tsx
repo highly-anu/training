@@ -21,7 +21,7 @@ import { applyRegeneratedTail, commitProgram, impactParams, isInfeasible } from 
 import { heldBackSummary } from '@/lib/heldBack'
 import { changedSessionKeys, spliceRegenerated } from '@/lib/programSource'
 import { format } from 'date-fns'
-import { ProgramSettingsSheet } from '@/components/dashboard/ProgramSettingsSheet'
+import { ProgramSettingsSheet } from '@/components/program/ProgramSettingsSheet'
 import { RegenerateFromWeekBanner } from '@/components/program/RegenerateFromWeekBanner'
 import type { GeneratedProgram, Session, WeekData } from '@/api/types'
 
@@ -260,7 +260,6 @@ describe('"From tomorrow onwards" (2026-10-27)', () => {
     renderSheet(current)
     await act(async () => { screen.getByLabelText('Program settings').click() })
     expect(screen.queryByDisplayValue(mondayTwoWeeksAgo())).toBeNull()   // no start-date field to edit
-    await act(async () => { screen.getByText('Rebuild Program').click() })
     await act(async () => { screen.getByText('From tomorrow onwards').click() })
     await waitFor(() => expect(usePreviewStore.getState().draft).not.toBeNull())
     const body = post.mock.calls[0][1]
@@ -280,7 +279,6 @@ describe('"From tomorrow onwards" (2026-10-27)', () => {
     useProgramStore.setState({ currentProgram: current, programStartDate: null, sourceGoalIds: ['starting_strength'] })
     renderSheet(current)
     await act(async () => { screen.getByLabelText('Program settings').click() })
-    await act(async () => { screen.getByText('Rebuild Program').click() })
     const button = screen.getByText('From tomorrow onwards').closest('button')!
     expect(button.disabled).toBe(true)
     expect(post).not.toHaveBeenCalled()

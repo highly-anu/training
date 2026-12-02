@@ -2215,8 +2215,8 @@ phone keeps the same split with Settings pushed from Profile's gear.
 | Dev | Dev Lab `/dev` | Developer tooling; dev builds, and in production users whose Supabase `app_metadata.roles` has `dev` (`src/lib/featureFlags.ts`) |
 
 The builder is **not** a nav item. It is a flow at `/program/new`, launched from
-Program's header, the Home and Program empty states, the settings sheet's
-Rebuild / New, and Explore's "Build with this". Old paths (`/builder`, `/import`,
+the Home and Program empty states, "Start a new program" at the bottom of
+Program ▸ Overview, and Explore's "Build with this". Old paths (`/builder`, `/import`,
 `/bio`, `/exercises`, `/philosophies`, `/program/history`) redirect through
 `components/layout/LegacyRedirect.tsx`, which preserves the query and router
 state; anything else lands on `pages/NotFound.tsx`.
@@ -3092,8 +3092,8 @@ Status as of 2026-10-01, after the information-architecture restructure
 
 | Page | Icon | Title | Inline subtitle | Sub-tabs | Actions | Status |
 |---|---|---|---|---|---|---|
-| **Home** | `House` | "Home" | None | None | Program settings sheet | ✅ — see §17.9 |
-| **Program** | `CalendarDays` | Program name | None | Overview · Calendar · History (`?tab=`) | New program · Injuries · week selector (Calendar) | ⚠️ two-row — the `PhaseBar` control strip, see below |
+| **Home** | `House` | "Home" | None | None | None | ✅ — see §17.9 |
+| **Program** | `CalendarDays` | Program name | None | Overview · Calendar · History (`?tab=`) | Share · Program settings (the gear: event date, temporary changes, Manage injuries, rebuild from tomorrow) · week selector (Calendar); "Start a new program" is content, at the bottom of Overview (§17.7) | ⚠️ two-row — the `PhaseBar` control strip, see below |
 | **Log** | `ClipboardList` | "Log" | None | Activity · Linking (count) | Import (opens a sheet) | ✅ |
 | **Analytics** | `BarChart3` | "Analytics" | None | Progress · Blocks · Load · Recovery (`?tab=`; `program` and `development` alias Progress and Blocks) | None (the period selector is content-level) | ✅ |
 | **Explore** | `Compass` | "Explore" | None | Section pills **+** topic selector: Philosophies · Frameworks · Modalities · Archetypes · Exercises · Movements · Equipment · Standards | None | ✅ two-tier variant — see below |
@@ -3162,8 +3162,8 @@ takes `exercise` | `measure` and `metric` too, the chart's selection — the
 ### 17.9 Home: Standard Header, No Sub-tabs
 
 Home (`pages/Dashboard.tsx`, route `/`) uses the standard tab header — a `House`
-icon, an h1 reading "Home", and the program settings sheet at the far right —
-and **no sub-tabs**. It had Week · Analytics · Progress until 2026-10-01; the
+icon, an h1 reading "Home" (the program settings sheet moved to Program's header on
+2026-12-02) — and **no sub-tabs**. It had Week · Analytics · Progress until 2026-10-01; the
 Analytics tab described the program's *shape* and moved to Program ▸ Overview
 (priority mix beside the phases and volume), and the Progress tab was the whole
 progression review and moved to Analytics ▸ Progress. Home keeps compact cards

@@ -183,6 +183,35 @@ struct BuilderStart: Hashable, Identifiable {
         numWeeks = recipe.numWeeks
         contractOptions = recipe.contractOptions ?? [:]
     }
+
+    /// The program the athlete is on, as the builder opens on it for a new
+    /// one (Program ▸ Overview's "Start a new program"): its tracks and
+    /// weights, its length and the options it was built with. Nil when it
+    /// names no methodology.
+    init?(program: ServerProgram) {
+        let ids = program.sourceGoalIds.filter { $0 != "_blended" }
+        let current = program.currentProgram
+        let composed = current?.compositionLanes ?? []
+        if composed.count > 1 {
+            let total = max(composed.reduce(0) { $0 + $1.weight }, 0.0001)
+            lanes = composed.map { BuilderLane(philosophyId: $0.philosophyId, trackId: $0.trackId,
+                                               weight: ($0.weight / total * 100).rounded()) }
+        } else if ids.count > 1 {
+            let total = max(ids.reduce(0) { $0 + (program.sourceGoalWeights[$1] ?? 1) }, 0.0001)
+            lanes = ids.map { BuilderLane(philosophyId: $0,
+                                          weight: ((program.sourceGoalWeights[$0] ?? 1) / total * 100).rounded()) }
+        } else if let id = ids.first {
+            lanes = [BuilderLane(philosophyId: id, trackId: current?.weeks.first?.trackId)]
+        } else {
+            return nil
+        }
+        numWeeks = current?.weeks.count
+        var options: [String: String] = [:]
+        if case .object(let saved)? = current?.extra["constraints"], case .object(let stored)? = saved["contract_options"] {
+            for (key, value) in stored { if let s = value.stringValue { options[key] = s } }
+        }
+        contractOptions = options
+    }
 }
 
 struct SharedSessionDoc: Decodable {

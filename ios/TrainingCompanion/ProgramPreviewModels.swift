@@ -53,6 +53,12 @@ extension ProgramSession {
     var substitutionCause: String? { extra["substitution_cause"]?.stringValue }
     /// The equipment its archetype asks for that the athlete lacks; it runs scaled.
     var equipmentScaled: [String] { extra["equipment_scaled"]?.strings ?? [] }
+    /// The planned session this one stands in for during a temporary change
+    /// (the athlete's pick, src/temporary_change.py).
+    var standsInFor: String? {
+        guard case .object(let o)? = extra["stands_in_for"] else { return nil }
+        return o["name"]?.stringValue
+    }
     /// A session no archetype could fill says why.
     var unfilledReason: String? { archetype == nil ? extra["error"]?.stringValue : nil }
 }

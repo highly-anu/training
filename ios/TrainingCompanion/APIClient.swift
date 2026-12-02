@@ -657,6 +657,55 @@ final class APIClient {
         return try JSONDecoder().decode(ConstraintChangeResult.self, from: data)
     }
 
+    // MARK: Temporary changes (src/temporary_change.py)
+
+    /// What a temporary change would do to the program; stores nothing.
+    func previewTemporaryChange(_ request: TemporaryChangeRequest) async throws -> TemporaryChangePreview {
+        let (data, status) = try await postForStatus("/programs/temporary-changes/preview",
+                                                     body: try JSONSerialization.data(withJSONObject: request.body()))
+        if status == 429 { throw Busy() }
+        guard (200..<300).contains(status) else {
+            throw APIError.serverErrorDetail(status, Self.detail(from: data) ?? "The period could not be previewed")
+        }
+        return try JSONDecoder().decode(TemporaryChangePreview.self, from: data)
+    }
+
+    /// Applies it: the period's days are written and the block carries on.
+    func applyTemporaryChange(_ request: TemporaryChangeRequest, baseRevision: String?) async throws {
+        let body = try JSONSerialization.data(withJSONObject: request.body(baseRevision: baseRevision))
+        let (data, status) = try await postForStatus("/programs/temporary-changes", body: body)
+        if status == 429 { throw Busy() }
+        guard (200..<300).contains(status) else {
+            let detail = Self.detail(from: data)
+            let words: String
+            switch detail {
+            case "choices_needed": words = "Pick a stand-in or a rest day for each session that cannot run."
+            case "stale_revision": words = "Your program changed elsewhere. Pull to refresh and try again."
+            default: words = detail ?? "The change could not be applied"
+            }
+            throw APIError.serverErrorDetail(status, words)
+        }
+    }
+
+    /// Ends one now: its days from today on go back to the method's own.
+    func endTemporaryChange(_ id: String) async throws {
+        try await sendExpectingSuccess("DELETE", "/programs/temporary-changes/\(Self.segment(id))", body: nil,
+                                       fallback: "The change could not be ended")
+    }
+
+    /// Extends or shortens one: `until` nil is "until I end it".
+    func moveTemporaryChange(_ id: String, until: String?, baseRevision: String?) async throws {
+        var body: [String: Any] = ["until": until ?? NSNull()]
+        if let baseRevision { body["baseRevision"] = baseRevision }
+        do {
+            try await sendExpectingSuccess("PATCH", "/programs/temporary-changes/\(Self.segment(id))",
+                                           body: try JSONSerialization.data(withJSONObject: body),
+                                           fallback: "The end date could not be changed")
+        } catch APIError.serverErrorDetail(let status, let detail) where detail == "choices_needed" {
+            throw APIError.serverErrorDetail(status, "The longer period reaches sessions your method cannot run. End this change and add a new one to pick what you do instead.")
+        }
+    }
+
     struct AdoptedConstraints: Decodable {
         let revision: String?
         let constraints: [String: JSONValue]
@@ -923,7 +972,11 @@ final class APIClient {
     }
 
     /// Thrown when the server rejects a program write as based on a stale read.
-    struct StaleProgramRevision: Error {}
+    struct StaleProgramRevision: Error {
+        /// The server refused the save because it rewrote a day behind the
+        /// athlete (409 `past_day_changed`), not because of a newer copy.
+        var pastDay = false
+    }
 
     /// What the PUT answers beside `saved`: the stored copy's new revision and
     /// version, which the next save is checked against, and the server's
@@ -948,8 +1001,9 @@ final class APIClient {
         // web generated something newer. Surface it so the caller re-pulls
         // instead of overwriting work it has never seen.
         if let http = response as? HTTPURLResponse, http.statusCode == 409 {
-            AppLogger.logFromBackground("program: save rejected (stale revision) — re-pulling")
-            throw StaleProgramRevision()
+            let pastDay = Self.detail(from: data) == "past_day_changed"
+            AppLogger.logFromBackground("program: save rejected (\(pastDay ? "a past day changed" : "stale revision")) — re-pulling")
+            throw StaleProgramRevision(pastDay: pastDay)
         }
         try validateStatus(response)
         return try? JSONDecoder().decode(SavedProgram.self, from: data)

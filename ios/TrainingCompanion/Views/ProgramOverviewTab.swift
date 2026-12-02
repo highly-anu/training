@@ -11,6 +11,14 @@ struct ProgramOverviewTab: View {
     @EnvironmentObject var appState: AppState
     @EnvironmentObject var router: AppRouter
     @State private var route: OverviewRoute?
+    /// The builder, opened from the bottom of the screen (or the empty state).
+    @State private var building: BuilderLaunch?
+
+    /// One opening of the builder: on this program's tracks, or blank.
+    struct BuilderLaunch: Identifiable {
+        let id = UUID()
+        let start: BuilderStart?
+    }
     /// The leading column of a Phases row: the phase's dot, Compare's symbol.
     @ScaledMetric(relativeTo: .subheadline) private var markWidth: CGFloat = 16
 
@@ -34,17 +42,20 @@ struct ProgramOverviewTab: View {
             case .failed(let message):
                 AppFailedState(title: "Could not load your program", message: message) { await appState.loadProgram() }
             case .empty:
-                AppEmptyState(icon: "calendar", title: "No program",
-                              message: "Generate a program on Calendar to see its phases and priorities.")
+                AppEmptyState(icon: "calendar.badge.plus", title: "No program",
+                              message: "Create a training program to see its phases and priorities.",
+                              actionLabel: "Create program", prominent: true) { building = BuilderLaunch(start: nil) }
             case .content:
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         headerCard
+                        TemporaryChangeBanner()
                         if let program = appState.serverProgram?.currentProgram, program.compositionLanes.count > 1 {
                             CompositionTracks(program: program)
                                 .appCard()
                         }
                         phasesCard
+                        newProgramButton
                         Spacer(minLength: 40)
                     }
                     .padding(.horizontal)
@@ -53,6 +64,9 @@ struct ProgramOverviewTab: View {
             }
         }
         .navigationDestination(item: $route) { destination($0) }
+        .sheet(item: $building) { launch in
+            ProgramBuilderFlow(start: launch.start).environmentObject(appState)
+        }
         .task { await appState.loadPhilosophiesIfNeeded() }
         .task { applyPendingPhase() }
         .onChange(of: router.pendingProgramPhase) { applyPendingPhase() }
@@ -167,6 +181,25 @@ struct ProgramOverviewTab: View {
               let end = Calendar.current.date(byAdding: .day, value: weekCount * 7 - 1, to: start) else { return nil }
         let fmt = Date.FormatStyle.dateTime.day().month(.abbreviated)
         return (start.formatted(fmt), end.formatted(fmt))
+    }
+
+    // MARK: - New program
+
+    /// The way to another program, where the one the athlete is on ends: the
+    /// builder, opened on this program's tracks and length. It replaces
+    /// nothing by itself — the builder previews, and the preview asks before
+    /// this program goes to History (§6.39). Not the action bar (§6.47):
+    /// replacing the program is not what Overview is for.
+    private var newProgramButton: some View {
+        Button {
+            AppHaptics.light()
+            building = BuilderLaunch(start: appState.serverProgram.flatMap { BuilderStart(program: $0) })
+        } label: {
+            Label("Start a new program", systemImage: "plus")
+                .frame(maxWidth: .infinity)
+        }
+        .appButton(.secondary)
+        .padding(.top, 8)
     }
 
     // MARK: - Phases

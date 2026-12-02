@@ -539,6 +539,10 @@ export interface Session {
   /** Added by the athlete on the fly (POST /sessions/generate `add`): an extra that
    *  counts only once done, and the only kind of session that can be removed. */
   added?: boolean
+  /** Written by a live temporary change (its id; src/temporary_change.py). */
+  temporary?: string
+  /** The planned session this one stands in for during a temporary change — the athlete's pick. */
+  stands_in_for?: { archetype_id: string | null; name: string }
   /** The modality this session was scheduled in place of (no archetype for it). */
   substituted_for?: string
   /** Why: no archetype of that modality for the athlete's level, or for this phase. */
@@ -836,7 +840,18 @@ export interface PhaseSummary {
   changes: string[]
 }
 
+/** A constraint that holds for a period inside the program (src/temporary_change.py),
+ *  as `GET /user/program` serves the live ones. */
+export interface TemporaryChange {
+  id: string
+  from: string
+  until: string | null
+  text?: string
+  active?: boolean
+}
+
 export interface GeneratedProgram {
+  temporary_changes?: TemporaryChange[]
   training_contract?: { id: string; version: number; status: string; forecast?: string }
   module_state?: Record<string, { completed: number; weight_kg?: number; weights_kg?: Record<string, number> }>
   goal: GoalProfile

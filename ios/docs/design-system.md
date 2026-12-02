@@ -24,7 +24,7 @@ The visual language, interaction patterns, and implementation decisions for the 
 | Navigation | 6.8 sub-tabs · 6.9 cross-tab routes · 6.13 tab structure · 6.48 sheets, pushes and zoom · 6.49 pager · 6.50 week strip |
 | Actions | 6.43 session actions · 6.51 row actions · 6.24 filter menu · 6.38 constraint toggles · 6.52 tips |
 | Sessions and the player | 6.1 session card · 6.2 modality badge · 6.5 load text · 6.14 exercise detail · 6.16 logging · 6.40 session icon · 6.44 player · 6.45 start and resume · 6.54 after the session · 6.61 briefing · 6.62 workout blocks · 6.63 shared links |
-| Today and Program | 6.53 Today · 6.17 regenerate offer · 6.18 methodology · 6.22 tracks and phases · 6.26 phase changes · 6.28 header card · 6.36 phase bar · 6.39 preview · 6.64 refusals · 6.65 choice effects · 6.66 fit choice · 6.55 builder · 6.60 your methods and the method builder |
+| Today and Program | 6.53 Today · 6.17 regenerate offer · 6.18 methodology · 6.22 tracks and phases · 6.26 phase changes · 6.28 header card · 6.36 phase bar · 6.39 preview · 6.64 refusals · 6.65 choice effects · 6.66 fit choice · 6.67 temporary change · 6.55 builder · 6.60 your methods and the method builder |
 | Analytics | 6.11 period filter · 6.20 Blocks · 6.21 readiness · 6.25 score · 6.35 zone plan · 6.41 progress chart |
 | Log and workouts | 6.10 route and charts · 6.12 activity icons · 6.19 Log · 6.23 workout row · 6.30 Workout complete |
 | Standards | 6.31 ladder · 6.32 detail · 6.33 test badge · 6.34 suggestion |
@@ -1955,7 +1955,8 @@ static `GET /api/analytics/vocabulary` and cached in
 and `InjuryToggleSection` (`Views/ConstraintToggles.swift`) are the `Form`
 sections of equipment (`EquipmentItem.all`) and injury flags
 (`appState.injuryFlagDefs`) bound to a `[String]`. Users: the builder's
-constraints step, the Program settings sheet and the preview's Adjust — the
+constraints step and the preview's Adjust (the Program settings sheet until 2026-12-02,
+when it stopped repeating the profile's toggles) — the
 first two had each written the same two loops.
 
 When not to use it: Profile ▸ Equipment is the profile's own screen, a grid of
@@ -1973,7 +1974,8 @@ behind a confirmation that names what happens to the program it replaces (kept
 in Program ▸ History with its logs). It is pushed from the builder's last step
 (**Preview Program**, which generates with `persist: false` — the builder used
 to persist and throw the answer away, so a refusal silently kept the old
-program) and from the Program settings sheet's full regenerate, and presented
+program; Program ▸ Overview's **Start a new program** opens that builder), pushed in
+regenerate mode by the Program settings sheet's Preview from this week, and presented
 as a sheet by the regenerate offer (§6.17) in regenerate mode.
 
 - **Plan · Held back** (`AppSubTabPicker`, §6.8). Plan lists each week's
@@ -2408,6 +2410,19 @@ from nowhere on completion, and a note could not be written beforehand.
 `BuilderScheduleStep`, `BuilderConstraintsStep`, `BuilderReviewStep`);
 `Views/ProgramSettingsSheet.swift` is the settings sheet that shared its file.
 
+- **A new program starts at the bottom of Program ▸ Overview; the gear is the program the
+  athlete is on** (since 2026-12-02). The Program tab's gear opens `ProgramSettingsSheet`: what the
+  program is (read-only), its session length — the one setting that is the program's own —
+  and **Preview from this week**, the sheet's one action, which rebuilds the rest with the
+  sheet's value and the profile. Training days, equipment, injuries and level are the
+  athlete's: Profile, where the offer card follows them (§6.17); the sheet says so and
+  repeats no toggle. Overview ends with **Start a new program** (`.appButton(.secondary)`, in
+  the content, not an action bar — replacing the program is not what Overview is for), which
+  opens the builder on the current program's tracks, weights and length
+  (`BuilderStart(program:)`); the preview's confirmation is still what replaces (§6.39).
+  Until then the sheet did both, and its Preview from this week ignored the form. Debug
+  builds open the sheet on launch with `SIMCTL_CHILD_TC_PROGRAM_SETTINGS=1`.
+
 - **Step indicator** (`BuilderStepIndicator`), the navigation bar's title: "Step 2 of
   4 · Schedule" over four capsules, amber up to the current one. Read as one element
   by VoiceOver.
@@ -2754,6 +2769,36 @@ the server's sentence, and its note in `.caption` secondary.
 - The choice is `GenerateConstraints.scheduleFit` (nil for as written). A choice the days
   or an event date no longer offer is let go (`ProfileEffects.Fit.resolved`).
 - A composition has no section: its tracks share the week by their own rules.
+
+### 6.67 Temporary Change
+
+**A constraint for a period, inside the program the athlete is on** (docs/logic/temporary_changes.md):
+travelling with one kettlebell, resting a wrist. `Views/TemporaryChangeSheet.swift`, models in
+`TemporaryChange.swift`; every sentence about the period is the server's.
+
+- **Where.** Program settings ▸ *For a while* ▸ **Add a temporary change** pushes
+  `TemporaryChangeForm` (a push inside the sheet, never a sheet on a sheet, §1.4): *How long*
+  (1, 2 or 4 weeks, until a date, until I end it — it starts today), the days and session length
+  of the period, and the equipment and injury toggles (§6.38) seeded with the program's own.
+  Only what differs is sent (`TemporaryChangeRequest.differing`); with nothing changed the
+  action bar's **Preview the period** is disabled.
+- **The preview** (`TemporaryChangePreviewView`) leads with the server's line ("Kettlebell only ·
+  until 16 Dec") and the counts, then **Cannot run as written** — one row a session with the
+  server's reason and a menu: each alternative with its minutes, *Rest this day*, and *Keep it,
+  with the gaps* where the period has a version of it — then **Changes**, a row a session
+  (day, what it becomes, what it replaces). The action bar's **Apply until …** is disabled
+  until every such session has an answer. Nothing is chosen for the athlete.
+- **In force** (`TemporaryChangeBanner`): a card on Today and at the top of Program ▸ Overview,
+  and in the settings sheet — a clock symbol, "Temporary change", the server's line, and a
+  **Change** menu: *Change the end date* (a date picker and Save open in the card — never a
+  sheet, the banner also sits inside one), *Keep it until I end it*, and **End now** behind a
+  confirmation that says what happens (from today the method's own sessions come back; the
+  days behind stay). Another change may follow for a period the live one does not cover.
+- **A stand-in says so** on its session card: "Stand-in for <the planned session>" in
+  `.caption` secondary under the name; the Apple Watch's rows and the Today widget say
+  "· stand-in" after the minutes (`WatchListText.minutesLine`).
+- Debug builds: `SIMCTL_CHILD_TC_PROGRAM_SETTINGS=temporary` opens the form,
+  `TC_TEMPORARY_PREVIEW=<equipment ids>` (empty for none) previews a week with only that.
 
 ## 7. Motion & Animation
 

@@ -8,19 +8,20 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Page } from '@/components/layout/Page'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { CalendarDays, Wand2, ShieldAlert, Plus } from 'lucide-react'
+import { CalendarDays, Wand2 } from 'lucide-react'
 import { useCurrentProgram } from '@/api/programs'
 import { useRegeneratePreview } from '@/hooks/useRegeneratePreview'
 import { WeekCalendar } from '@/components/program/WeekCalendar'
 import { WeekSelector } from '@/components/program/WeekSelector'
 import { PhaseBar } from '@/components/program/PhaseBar'
 import { ProgramOverview } from '@/components/program/ProgramOverview'
+import { ProgramSettingsSheet } from '@/components/program/ProgramSettingsSheet'
+import { TemporaryChangeBanner } from '@/components/program/TemporaryChangeBanner'
 import { ProgramHistoryList } from '@/components/program/ProgramHistoryList'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PhaseBadge } from '@/components/shared/PhaseBadge'
 import { InjuryPicker } from '@/components/builder/InjuryPicker'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { usePhaseCalendar } from '@/hooks/usePhaseCalendar'
 import { useProfileStore } from '@/store/profileStore'
@@ -201,28 +202,9 @@ export function ProgramView() {
         tabs={<SubTabs id="program-tabs" label="Program sections" tabs={PROGRAM_TAB_ITEMS} active={activeTab} onChange={setActiveTab} />}
         actions={
           <>
-            <button
-              type="button"
-              onClick={() => navigate('/program/new')}
-              className="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors"
-            >
-              <Plus className="size-3.5" aria-hidden="true" />
-              New program
-            </button>
             <ShareButton title={programTitle} request={{ kind: 'program' }} />
-            <button
-              type="button"
-              onClick={() => setInjurySheetOpen(true)}
-              className="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors"
-            >
-              <ShieldAlert className="size-3.5" />
-              Injuries
-              {activeInjuryCount > 0 && (
-                <Badge variant="secondary" className="ml-0.5 h-4 px-1 text-[10px]">
-                  {activeInjuryCount}
-                </Badge>
-              )}
-            </button>
+            <ProgramSettingsSheet program={program} injuryCount={activeInjuryCount}
+              onManageInjuries={() => setInjurySheetOpen(true)} />
             {activeTab === 'calendar' && currentWeekData && (
               <WeekSelector
                 week={currentWeekData.week_number}
@@ -244,6 +226,7 @@ export function ProgramView() {
 
       {/* Body. Not <TabPanels>: the calendar scrolls to its week as it mounts. */}
       <div ref={scroller} className="flex-1 overflow-y-auto" role="tabpanel" aria-labelledby={tabDomId('program-tabs', activeTab)}>
+        {activeTab !== 'history' && <TemporaryChangeBanner className="mx-auto max-w-5xl px-6 pt-6" />}
         {activeTab === 'calendar' ? (
           <div className="max-w-5xl mx-auto px-6 py-6 space-y-8">
             {program.weeks.map((weekData, idx) => (

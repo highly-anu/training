@@ -692,10 +692,13 @@ struct WatchSession: Codable, Identifiable, Hashable {
     /// colour, label and icons. Nil for a commons modality, which every build
     /// has compiled in (ClientVocab).
     var modalityDisplay: ModalityDisplay? = nil
+    /// The planned session this one stands in for during a temporary change
+    /// (the athlete's pick); nil for every other session.
+    var standInFor: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case sessionId, modalityId, archetypeName, estimatedMinutes, isDeload, exercises, completed
-        case packageId, screens, watch, icon, sessionUid, modalityDisplay
+        case packageId, screens, watch, icon, sessionUid, modalityDisplay, standInFor
     }
 }
 

@@ -1,0 +1,357 @@
+{
+ "changed": {
+  "affected": true,
+  "after": "kept",
+  "afterText": "The days after the period stay as planned.",
+  "change": {
+   "changes": {
+    "equipment": [
+     "kettlebell",
+     "pull_up_bar",
+     "open_space"
+    ]
+   },
+   "created_at": "2026-12-02T13:54:00+00:00",
+   "from": "2026-12-02",
+   "id": "t795ee27008",
+   "stand_ins": {},
+   "text": "Kettlebell and Pull-up Bar only \u00b7 until 15 Dec",
+   "until": "2026-12-15"
+  },
+  "changes": [
+   {
+    "after": "Nicole",
+    "before": "Run 200 m / Box Jump x 5",
+    "change": "session",
+    "date": "2026-12-02",
+    "day": "Wednesday",
+    "key": "1-Wednesday-0",
+    "weekIndex": 1
+   },
+   {
+    "after": "Helen",
+    "before": "Clean / Bike / Push-Ups, 20 min",
+    "change": "session",
+    "date": "2026-12-03",
+    "day": "Thursday",
+    "key": "1-Thursday-0",
+    "weekIndex": 1
+   },
+   {
+    "after": "Nicole",
+    "before": "Fran",
+    "change": "session",
+    "date": "2026-12-06",
+    "day": "Sunday",
+    "key": "1-Sunday-0",
+    "weekIndex": 1
+   },
+   {
+    "after": "Murph",
+    "before": "Cindy",
+    "change": "session",
+    "date": "2026-12-07",
+    "day": "Monday",
+    "key": "2-Monday-0",
+    "weekIndex": 2
+   },
+   {
+    "after": "Nicole",
+    "before": "Nancy",
+    "change": "session",
+    "date": "2026-12-10",
+    "day": "Thursday",
+    "key": "2-Thursday-0",
+    "weekIndex": 2
+   },
+   {
+    "after": "Eva",
+    "before": "Mary",
+    "change": "session",
+    "date": "2026-12-11",
+    "day": "Friday",
+    "key": "2-Friday-0",
+    "weekIndex": 2
+   },
+   {
+    "after": "Nicole",
+    "before": "Deadlift",
+    "change": "session",
+    "date": "2026-12-13",
+    "day": "Sunday",
+    "key": "2-Sunday-0",
+    "weekIndex": 2
+   },
+   {
+    "after": "Nicole",
+    "before": "Annie",
+    "change": "session",
+    "date": "2026-12-14",
+    "day": "Monday",
+    "key": "3-Monday-0",
+    "weekIndex": 3
+   },
+   {
+    "after": "Chelsea",
+    "before": "Helen",
+    "change": "session",
+    "date": "2026-12-15",
+    "day": "Tuesday",
+    "key": "3-Tuesday-0",
+    "weekIndex": 3
+   }
+  ],
+  "needsChoices": [],
+  "refused": false,
+  "sessions": {
+   "changed": 9,
+   "total": 11,
+   "unfit": 0
+  },
+  "text": "Kettlebell and Pull-up Bar only \u00b7 until 15 Dec",
+  "unfit": [],
+  "window": {
+   "from": "2026-12-02",
+   "until": "2026-12-15",
+   "words": "until 15 Dec"
+  }
+ },
+ "refused": {
+  "affected": true,
+  "after": "kept",
+  "afterText": "The days after the period stay as planned.",
+  "change": {
+   "changes": {
+    "equipment": [
+     "open_space"
+    ]
+   },
+   "created_at": "2026-12-02T13:54:01+00:00",
+   "from": "2026-12-02",
+   "id": "te5988ded52",
+   "stand_ins": {},
+   "text": "No equipment \u00b7 until 8 Dec",
+   "until": "2026-12-08"
+  },
+  "changes": [],
+  "needsChoices": [
+   "1-Wednesday-0",
+   "1-Thursday-0",
+   "1-Saturday-0",
+   "2-Monday-0"
+  ],
+  "reasons": [
+   {
+    "cause": "equipment",
+    "code": "TRAINING_CONTRACT_UNFULFILLED",
+    "fix": {
+     "patch": {
+      "equipment_add": [
+       "kettlebell"
+      ]
+     },
+     "text": "Add kettlebell to your equipment."
+    },
+    "have": {
+     "equipment": [
+      "open_space"
+     ]
+    },
+    "message": "Nerd Math Two-Hand Swing: Kettlebell Deadlift needs kettlebell, which is not in your equipment.",
+    "needs": {
+     "equipment": [
+      "kettlebell"
+     ]
+    },
+    "severity": "error",
+    "suggested_fix": "Add kettlebell to your equipment."
+   }
+  ],
+  "refused": true,
+  "sessions": {
+   "changed": 0,
+   "total": 4,
+   "unfit": 4
+  },
+  "text": "No equipment \u00b7 until 8 Dec",
+  "unfit": [
+   {
+    "alternatives": [
+     {
+      "archetype_id": "ido_w2_bi",
+      "minutes": 35,
+      "modality": "movement_skill",
+      "name": "Floreio Workout Number 2 \u2014 Beginners and Intermediates",
+      "package": "ido_portal",
+      "why": "Same kind of session"
+     },
+     {
+      "archetype_id": "cf_handstand_practice",
+      "minutes": 45,
+      "modality": "movement_skill",
+      "name": "Handstand Practice",
+      "package": "crossfit",
+      "why": "Same kind of session"
+     },
+     {
+      "archetype_id": "ido_wotd_i",
+      "minutes": 50,
+      "modality": "movement_skill",
+      "name": "Floreio Workout of the Day \u2014 Intermediate",
+      "package": "ido_portal",
+      "why": "Same kind of session"
+     },
+     {
+      "archetype_id": "ido_loco_i",
+      "minutes": 50,
+      "modality": "movement_skill",
+      "name": "Locomotion Workout \u2014 Intermediate",
+      "package": "ido_portal",
+      "why": "Same kind of session"
+     },
+     {
+      "archetype_id": "ido_another_i",
+      "minutes": 55,
+      "modality": "movement_skill",
+      "name": "Another Workout \u2014 Intermediates",
+      "package": "ido_portal",
+      "why": "Same kind of session"
+     },
+     {
+      "archetype_id": "ido_w4_i",
+      "minutes": 55,
+      "modality": "movement_skill",
+      "name": "Floreio Workout Number 4 \u2014 Intermediate",
+      "package": "ido_portal",
+      "why": "Same kind of session"
+     }
+    ],
+    "canKeep": false,
+    "choice": null,
+    "date": "2026-12-02",
+    "day": "Wednesday",
+    "index": 0,
+    "key": "1-Wednesday-0",
+    "minutes": 23,
+    "modality": "movement_skill",
+    "name": "Single-Bell Clean and Press Practice + Turkish Get-Up Practice",
+    "reason": "Needs kettlebell, which you will not have.",
+    "weekIndex": 1
+   },
+   {
+    "alternatives": [
+     {
+      "archetype_id": "hm_hspu_every_30_seconds",
+      "minutes": 50,
+      "modality": "strength_endurance",
+      "name": "Handstand Push-Up Every 30 Seconds",
+      "package": "horsemen_gpp",
+      "why": "Closest kind that fits"
+     }
+    ],
+    "canKeep": false,
+    "choice": null,
+    "date": "2026-12-03",
+    "day": "Thursday",
+    "index": 0,
+    "key": "1-Thursday-0",
+    "minutes": 25,
+    "modality": "power",
+    "name": "Nerd Math Two-Hand Swing + Deck Squat Practice",
+    "reason": "Needs kettlebell, which you will not have.",
+    "weekIndex": 1
+   },
+   {
+    "alternatives": [
+     {
+      "archetype_id": "ido_w2_bi",
+      "minutes": 35,
+      "modality": "movement_skill",
+      "name": "Floreio Workout Number 2 \u2014 Beginners and Intermediates",
+      "package": "ido_portal",
+      "why": "Same kind of session"
+     },
+     {
+      "archetype_id": "cf_handstand_practice",
+      "minutes": 45,
+      "modality": "movement_skill",
+      "name": "Handstand Practice",
+      "package": "crossfit",
+      "why": "Same kind of session"
+     },
+     {
+      "archetype_id": "ido_wotd_i",
+      "minutes": 50,
+      "modality": "movement_skill",
+      "name": "Floreio Workout of the Day \u2014 Intermediate",
+      "package": "ido_portal",
+      "why": "Same kind of session"
+     },
+     {
+      "archetype_id": "ido_loco_i",
+      "minutes": 50,
+      "modality": "movement_skill",
+      "name": "Locomotion Workout \u2014 Intermediate",
+      "package": "ido_portal",
+      "why": "Same kind of session"
+     },
+     {
+      "archetype_id": "ido_another_i",
+      "minutes": 55,
+      "modality": "movement_skill",
+      "name": "Another Workout \u2014 Intermediates",
+      "package": "ido_portal",
+      "why": "Same kind of session"
+     },
+     {
+      "archetype_id": "ido_w4_i",
+      "minutes": 55,
+      "modality": "movement_skill",
+      "name": "Floreio Workout Number 4 \u2014 Intermediate",
+      "package": "ido_portal",
+      "why": "Same kind of session"
+     }
+    ],
+    "canKeep": false,
+    "choice": null,
+    "date": "2026-12-05",
+    "day": "Saturday",
+    "index": 0,
+    "key": "1-Saturday-0",
+    "minutes": 23,
+    "modality": "movement_skill",
+    "name": "Single-Bell Clean and Press Practice + Turkish Get-Up Practice",
+    "reason": "Needs kettlebell, which you will not have.",
+    "weekIndex": 1
+   },
+   {
+    "alternatives": [
+     {
+      "archetype_id": "hm_hspu_every_30_seconds",
+      "minutes": 50,
+      "modality": "strength_endurance",
+      "name": "Handstand Push-Up Every 30 Seconds",
+      "package": "horsemen_gpp",
+      "why": "Closest kind that fits"
+     }
+    ],
+    "canKeep": false,
+    "choice": null,
+    "date": "2026-12-07",
+    "day": "Monday",
+    "index": 0,
+    "key": "2-Monday-0",
+    "minutes": 25,
+    "modality": "power",
+    "name": "Nerd Math Two-Hand Swing + Turkish Get-Up Practice",
+    "reason": "Needs kettlebell, which you will not have.",
+    "weekIndex": 2
+   }
+  ],
+  "window": {
+   "from": "2026-12-02",
+   "until": "2026-12-08",
+   "words": "until 8 Dec"
+  }
+ }
+}

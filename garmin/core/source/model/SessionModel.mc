@@ -172,6 +172,12 @@ class WorkoutSession {
     function sessionId()       { return d["sessionId"]; }
     function modalityId()      { return d["modalityId"]; }
     function archetypeName()   { return d["archetypeName"]; }
+    // The planned session this one stands in for during a temporary change
+    // (standInFor, which only such a session carries), or null.
+    function standInFor() {
+        var n = s("standInFor");
+        return (n instanceof Lang.String) ? n : null;
+    }
     // Archetype identity drives the per-archetype behaviour table and the
     // category icon. Null on programs generated before the backend sent them.
     function archetypeId()       { return s("archetypeId"); }

@@ -87,6 +87,10 @@ struct TodaySessionCard: View {
                             .font(onStart == nil ? .body : .title3).fontWeight(onStart == nil ? .medium : .semibold)
                             .foregroundStyle(done ? .secondary : .primary)
                     }
+                    // A temporary change's stand-in says what it stands in for.
+                    if let planned = session.standsInFor {
+                        Text("Stand-in for \(planned)").font(.caption).foregroundStyle(.secondary)
+                    }
                     AppAdaptiveStack(spacing: large ? 4 : 12) {
                         if let mins = session.archetype?.durationEstimateMinutes {
                             Label("\(mins) min", systemImage: "clock")

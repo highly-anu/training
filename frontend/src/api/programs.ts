@@ -204,7 +204,10 @@ export function applyRegeneratedTail(
   return {
     ...tail,
     phase_summary: undefined,  // the tail's alone; the save answers with the whole
-    weeks: spliceRegenerated(current.weeks, tail.weeks, keepCount, programStartDate, params.keepBefore),
+    weeks: spliceRegenerated(current.weeks, tail.weeks, keepCount, programStartDate, params.keepBefore,
+                             current.temporary_changes ?? []),
+    // A live temporary change is the program's, not the tail's: it stays.
+    ...(current.temporary_changes?.length ? { temporary_changes: current.temporary_changes } : {}),
     volume_summary: [
       ...(current.volume_summary ?? []).slice(0, keepCount),
       ...(tail.volume_summary ?? []),

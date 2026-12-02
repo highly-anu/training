@@ -305,7 +305,8 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
                 estimatedMinutes: s.estimatedMinutes,
                 isDeload: s.isDeload,
                 exerciseNames: Array(s.exercises.prefix(4).map { $0.name }),
-                icon: s.icon
+                icon: s.icon,
+                standIn: s.standInFor != nil ? true : nil
             )
         }
         var data = WidgetTodayData(date: date, sessions: widgetSessions, updatedAt: Date())
