@@ -38,8 +38,9 @@ final class ProfileEffectsTests: XCTestCase {
 
     func testTheWaysATrackFitsTheDaysAreTheServers() throws {
         let fit = try XCTUnwrap(try fixture().fit)
-        // Starting Strength, a contract: under its three days, compress; never stretch.
-        XCTAssertEqual(fit.options(days: 2, hasEventDate: false).map(\.mode), ["as_written", "compress"])
+        // Starting Strength under its three days: compress, or stretch (not with an event date).
+        XCTAssertEqual(fit.options(days: 2, hasEventDate: false).map(\.mode), ["as_written", "compress", "stretch"])
+        XCTAssertEqual(fit.options(days: 2, hasEventDate: true).map(\.mode), ["as_written", "compress"])
         XCTAssertEqual(fit.options(days: 2, hasEventDate: false).first?.refused, true)
         XCTAssertEqual(fit.options(days: 3, hasEventDate: false).map(\.mode), ["as_written"])
         XCTAssertEqual(fit.resolved("compress", days: 2, hasEventDate: false), "compress")

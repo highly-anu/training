@@ -554,8 +554,17 @@ group's name.
   its rest, a new program from its settings) counts the program's own weeks — both clients
   must send the stored object whole (iOS `GenerateConstraints.scheduleFitCounted`,
   `ProgramConstraintsDiff.merged`, the settings sheet). Refused with an event date; only
-  for tracks every phase of which has `week_templates` (`can_stretch`) — a contract track
-  is not stretched yet and offers compress alone. The program says `schedule_fit: {mode,
+  both engines stretch (`can_stretch`). **A contract track is stretched after it is built**
+  (`schedule_fit.relay`): `generator.generate` builds it as written on the least days it is
+  written for (`validator.written_days_floor`, the weekly schedule set aside) and lays its
+  sessions in order on the athlete's days, each phase starting a new week — so loads,
+  deloads, `periods` and volume ramps are the method's by construction and the contract
+  engine is untouched. Each session carries `written: {week, day}` and the program
+  `written_weeks`; **a reader that checks a stretched program against its contract reads
+  `schedule_fit.as_written_view(program)`** (fidelity does). `confirmed_state` walks it in
+  order unchanged. A rebuild of its rest starts the method's clock at `written_position`
+  (an estimate from the contract's sessions a week), so it may lay again up to a week of
+  sessions; cursors come from the confirmed state. The program says `schedule_fit: {mode,
   days, written_weeks, weeks, phases, costs}`. `GET …/profile-effects` carries `fit` — per
   day count 1–7 the ways the track runs (`as_written` with `refused` under its least days,
   `compress`, `stretch`), each with its sentence — which the phone's builder shows as

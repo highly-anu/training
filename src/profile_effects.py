@@ -257,10 +257,11 @@ def effects(philosophy_id: str, track_id: str | None = None, level: str | None =
     return {'philosophy_id': philosophy_id, 'track_id': track['id'], 'track_name': name, 'level': level,
             'engine': 'contract' if is_contract else 'template', 'units': total,
             'equipment': equipment, 'injuries': injuries, 'levels': levels, 'days': days, 'minutes': minutes,
-            'fit': _fit(track, framework, name)}
+            'fit': _fit(track, framework, name, contract, level)}
 
 
-def _fit(track: dict, framework: dict | None, name: str) -> dict | None:
+def _fit(track: dict, framework: dict | None, name: str, contract: dict | None = None,
+         level: str | None = None) -> dict | None:
     """How the track can be fitted to each number of days a week
     (src/schedule_fit.py): for every count from 1 to 7 the ways it can run —
     `as_written` (with `refused` when it is under the track's least days),
@@ -294,7 +295,7 @@ def _fit(track: dict, framework: dict | None, name: str) -> dict | None:
         if short or (written and n < written):
             fix = schedule_fit.compress_fix(n)
             options.append({'mode': 'compress', 'text': fix['text'], 'note': fix['note']})
-            stretch = schedule_fit.stretch_fix(seq, n)
+            stretch = schedule_fit.stretch_fix(seq, n, contract, least, level)
             if stretch:
                 options.append({'mode': 'stretch', 'text': stretch['text'], 'note': stretch['note']})
         by_days[str(n)] = options

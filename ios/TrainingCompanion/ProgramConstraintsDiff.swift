@@ -127,6 +127,7 @@ enum ProgramConstraintsDiff {
         if case .object(let fit)? = program["schedule_fit"] {
             c.scheduleFit = string(fit["mode"])
             c.scheduleFitCounted = string(fit["counted"])
+            c.scheduleFitDays = int(fit["days"])
         }
         return c
     }

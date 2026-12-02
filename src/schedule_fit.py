@@ -10,7 +10,7 @@ week than the athlete trains is run:
                  — cheapest first, each cut said in the program's compromises
 
     stretch      every written session kept, in order, on the days there are,
-                 over more weeks (templated tracks; never with an event date)
+                 over more weeks (never with an event date)
 
 (`condense` is step 6.)
 
@@ -237,8 +237,7 @@ def contract_as_run(program: dict, contract: dict | None) -> dict | None:
 # stretched phase's from then on — nothing downstream knows the difference.
 # Phases stay week-aligned: each starts on a new week.
 #
-# A contract track is not stretched yet (its deloads, periods and volume ramps
-# count calendar weeks; step 5's second half): `can_stretch` says so.
+# A contract track is stretched another way, after it is built (below).
 
 # Where a stretched week's days sit when the athlete names no days of their own.
 _SPREAD = {1: [1], 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 5, 6], 6: [1, 2, 3, 4, 5, 6],
@@ -256,9 +255,25 @@ def _training(week: list) -> list:
     return [d for d in week if d != _REST]
 
 
-def can_stretch(phase_sequence: list) -> bool:
-    """Whether every phase is a written week-by-week one (what stretch lays out)."""
-    return bool(phase_sequence) and all(p.get('week_templates') for p in phase_sequence)
+def can_stretch(phase_sequence: list, contract: dict | None = None) -> bool:
+    """Whether the track can be stretched: every phase written week by week
+    (laid out before it is built), or a training contract (re-laid after)."""
+    if not phase_sequence:
+        return False
+    if contract:
+        return True
+    if not all(p.get('week_templates') for p in phase_sequence):
+        return False
+    # A week laid out by hand runs on its own days, and its steps and lighter
+    # weeks count the weeks as laid (`fixed_days`): never re-laid.
+    from . import loader
+    for p in phase_sequence:
+        try:
+            if loader.load_framework(p.get('framework_id')).get('fixed_days'):
+                return False
+        except (FileNotFoundError, TypeError):
+            continue
+    return True
 
 
 def stretch_phase(phase: dict, days: int) -> dict:
@@ -334,11 +349,15 @@ def stretched_weeks(written: list, stretched: list, start_phase: str | None, num
     return total + max(1, -(-int(left * rate * 1000) // 1000))
 
 
-def stretch_fix(phase_sequence: list, days: int) -> dict | None:
+def stretch_fix(phase_sequence: list, days: int, contract: dict | None = None,
+                least: int | None = None, level: str | None = None) -> dict | None:
     """The alternative a days refusal offers when the track can be stretched."""
-    if not can_stretch(phase_sequence):
+    if not can_stretch(phase_sequence, contract):
         return None
-    _, cost = stretch_phases(phase_sequence, days)
+    if contract:
+        _, cost = stretch_contract_phases(phase_sequence, contract, least or 1, days, level)
+    else:
+        _, cost = stretch_phases(phase_sequence, days)
     if not cost:
         return None
     return {'text': f"Stretch it over {cost['weeks']} weeks instead of {cost['written_weeks']}.",
@@ -358,3 +377,162 @@ def counted_in_calendar_weeks(constraints: dict | None) -> bool:
     stored `schedule_fit.counted` is `calendar`) rather than the method's."""
     fit = (constraints or {}).get('schedule_fit')
     return isinstance(fit, dict) and fit.get('counted') == 'calendar'
+
+
+# ── Stretch, contract tracks ─────────────────────────────────────────────────
+#
+# A contract's deloads, periods and volume ramps count the method's weeks, and
+# its sessions are placed a whole week at a time. So a contract is stretched
+# after it is built: the program is generated exactly as written (on the least
+# days the track is written for), and its sessions are then laid, in order, on
+# the days the athlete has — `relay`. Every session is the written one, with
+# the written week's loads, deload and cycle position; only its day and its
+# calendar week differ. Each session keeps where it was written
+# (`written: {week, day}`) and the program its written weeks, so a reader that
+# checks the program against its contract reads it back as written
+# (`as_written_view`). Phases stay week-aligned: each starts on a new week.
+
+def contract_sessions(contract: dict, phase_id: str | None, days: int, level: str | None = None) -> int:
+    """How many sessions a written week of the contract holds in a phase on
+    `days` a week (its essential modules' exposures; modules share a day past
+    `days`): what the estimates of a stretched program's length are made of."""
+    total = 0
+    for m in contract.get('modules') or []:
+        if m.get('optional') or m.get('when_mastered'):
+            continue
+        if level and m.get('training_levels') and level not in m['training_levels']:
+            continue
+        if m.get('phases') and phase_id not in m['phases']:
+            continue
+        n = (m.get('exposures_by_phase') or {}).get(phase_id)
+        if n is None:
+            by_days = {int(k): v for k, v in (m.get('exposures_by_days') or {}).items()}
+            fitting = [k for k in by_days if k <= days]
+            n = by_days[max(fitting)] if fitting else m.get('exposures_per_week') or 1
+        total += n
+    return max(1, min(total, days))
+
+
+def stretch_contract_phases(phase_sequence: list, contract: dict, least: int, days: int,
+                            level: str | None = None) -> tuple[list, dict | None]:
+    """The track's phases with the weeks a stretched program takes (an
+    estimate before it is built: optional work can add a session), and the
+    cost as `stretch_phases` says it. None when the days are enough."""
+    days = max(1, int(days))
+    if days >= least:
+        return list(phase_sequence), None
+    out, changed = [], []
+    for p in phase_sequence:
+        written = int(p.get('weeks') or 1)
+        per_week = contract_sessions(contract, p.get('phase_id'), least, level)
+        weeks = max(written, -(-written * per_week // days))
+        q = {**p, 'weeks': weeks, 'written_weeks': written} if weeks != written else p
+        out.append(q)
+        if q is not p:
+            changed.append({'phase_id': p.get('phase_id'), 'name': p.get('name') or p.get('phase_id'),
+                            'written_weeks': written, 'weeks': weeks})
+    if not changed:
+        return list(phase_sequence), None
+    return out, {'written_weeks': sum(int(p.get('weeks') or 1) for p in phase_sequence),
+                 'weeks': sum(int(p.get('weeks') or 1) for p in out), 'phases': changed}
+
+
+def written_position(contract: dict, phase: dict, least: int, days: int, calendar_week: int,
+                     level: str | None = None) -> int:
+    """The written week of a phase that a stretched program's calendar week
+    falls in (a rebuild of its rest starts the method's clock there)."""
+    per_week = contract_sessions(contract, phase.get('phase_id'), least, level)
+    done = max(0, int(calendar_week) - 1) * max(1, int(days))
+    return max(1, min(int(phase.get('weeks') or 1), done // per_week + 1))
+
+
+def relay(program: dict, days: int, pool: list | None = None, first_week_number: int = 1,
+          first_week_in_phase: int = 1) -> dict:
+    """A program built as written, its sessions laid in order on `days` a week.
+
+    `pool` is the weekdays to use (the athlete's own when they name enough,
+    else an even spread). Returns a new program: calendar weeks numbered from
+    `first_week_number`, each phase starting a new week (the first phase's
+    `week_in_phase` from `first_week_in_phase`), every session with `written:
+    {week, day}`, and `written_weeks` — each written week's own fields, for
+    `as_written_view`."""
+    days = max(1, min(int(days), 7))
+    pool = sorted(pool)[:days] if pool and len(pool) >= days else list(_SPREAD[days])
+    runs: list[list] = []        # one a phase: [(written week, day, session)]
+    for week in program.get('weeks') or []:
+        if not runs or runs[-1][0][0].get('phase_id') != week.get('phase_id'):
+            runs.append([])
+        for day in sorted(week.get('schedule') or {}):
+            for session in week['schedule'][day]:
+                runs[-1].append((week, day, session))
+        if not runs[-1]:
+            runs.pop()
+    weeks, number = [], int(first_week_number)
+    for r, run in enumerate(runs):
+        in_phase = int(first_week_in_phase) if r == 0 else 1
+        noted: set = set()
+        for k in range(0, len(run), days):
+            chunk = run[k:k + days]
+            first = chunk[0][0]
+            schedule = {}
+            for weekday, (written, day, session) in zip(pool, chunk):
+                schedule[weekday] = [{**session, 'written': {'week': written['week_number'], 'day': day}}]
+            out = {'week_number': number, 'week_in_phase': in_phase, 'schedule': schedule,
+                   'is_deload': all(s.get('is_deload') for _, _, s in chunk),
+                   **{key: first[key] for key in ('phase', 'phase_id', 'phase_name', 'track_id', 'framework')
+                      if key in first}}
+            # What a written week left out is said where that week begins.
+            for written, _, _ in chunk:
+                if written['week_number'] in noted:
+                    continue
+                noted.add(written['week_number'])
+                for key in ('modules_skipped', 'tests_skipped'):
+                    if written.get(key):
+                        out[key] = list(out.get(key) or []) + list(written[key])
+            weeks.append(out)
+            number += 1
+            in_phase += 1
+    meta = [{k: v for k, v in week.items() if k != 'schedule'} for week in program.get('weeks') or []]
+    return {**program, 'weeks': weeks, 'written_weeks': meta}
+
+
+def as_written_view(program: dict) -> dict:
+    """A stretched contract program as it was written: its sessions back in
+    their written weeks and days. A program that was not re-laid is itself."""
+    meta = program.get('written_weeks')
+    if not meta:
+        return program
+    by_number = {m['week_number']: {**m, 'schedule': {}} for m in meta}
+    for week in program.get('weeks') or []:
+        for sessions in (week.get('schedule') or {}).values():
+            for session in sessions:
+                at = session.get('written') or {}
+                home = by_number.get(at.get('week'))
+                if home is not None:
+                    home['schedule'].setdefault(at.get('day'), []).append(
+                        {k: v for k, v in session.items() if k != 'written'})
+    weeks = [w for w in (by_number[m['week_number']] for m in meta) if w['schedule']]
+    return {**{k: v for k, v in program.items() if k != 'written_weeks'}, 'weeks': weeks}
+
+
+# ── A rebuild on other days ──────────────────────────────────────────────────
+
+def counted_days(constraints: dict | None) -> int | None:
+    """The days a week a stretched program's own weeks were counted on (its
+    stored `schedule_fit.days`), when the request speaks those weeks."""
+    fit = (constraints or {}).get('schedule_fit')
+    if counted_in_calendar_weeks(constraints) and isinstance(fit.get('days'), int):
+        return fit['days']
+    return None
+
+
+def rebase(week: int, num_weeks: int, was: int, now: int) -> tuple[int, int]:
+    """A position and a length in a program stretched onto `was` sessions a
+    week, as the same sessions on `now` a week: (the week that holds the first
+    session not yet reached, the weeks the rest takes). What a rebuild of a
+    stretched program's rest needs when the athlete's days have changed — its
+    weeks were counted on the old days."""
+    was, now = max(1, int(was)), max(1, int(now))
+    done = max(0, int(week) - 1) * was
+    left = max(1, int(num_weeks)) * was
+    return done // now + 1, max(1, -(-left // now))

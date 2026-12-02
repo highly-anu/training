@@ -86,6 +86,7 @@ private final class SettingsState: ObservableObject {
             if case .object(let fit)? = saved["schedule_fit"] {
                 c.scheduleFit = fit["mode"]?.stringValue
                 c.scheduleFitCounted = fit["counted"]?.stringValue
+                if case .int(let days)? = fit["days"] { c.scheduleFitDays = days }
             }
             if case .int(let n)? = saved["session_time_minutes"] { builtMinutes = n }
         }
