@@ -1,7 +1,7 @@
 import { ChartFrame } from '@/components/shared/ChartFrame'
 import { FALLBACK_HEX, SERIES, VOLUME_HEX } from '@/lib/dataColors'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ModalityDonut } from '@/components/dashboard/ModalityDonut'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
@@ -17,6 +17,10 @@ import { PhaseChangeList, PhaseMatrix } from './PhaseChanges'
 import { findPhaseSummary } from '@/lib/phaseSummary'
 import { CompositionTracks } from './CompositionTracks'
 import { useChartEntry } from '@/lib/chartMotion'
+import { Plus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useBuilderStore } from '@/store/builderStore'
+import { useProgramStore } from '@/store/programStore'
 
 // ── Category config (for backend volume summary bars — 4 fixed buckets) ───────
 
@@ -706,6 +710,44 @@ export function ProgramOverview({ program, segments }: ProgramOverviewProps) {
         </div>
       )}
 
+      <NewProgramButton program={program} />
+    </div>
+  )
+}
+
+/** The way to another program, where this one's overview ends: the builder,
+ *  opened on this program's methodology, settings and length (blank when it
+ *  names none). It replaces nothing itself — the builder previews, and the
+ *  preview asks before this program goes to History. */
+function NewProgramButton({ program }: { program: GeneratedProgram }) {
+  const navigate = useNavigate()
+  function start() {
+    const { sourceGoalIds, sourceGoalWeights, eventDate } = useProgramStore.getState()
+    const ids = sourceGoalIds.filter((id) => id !== '_blended')
+    const builder = useBuilderStore.getState()
+    if (ids.length > 0) {
+      builder.loadFromProgram({
+        goalIds: ids,
+        goalWeights: sourceGoalWeights,
+        constraints: program.constraints ?? {},
+        numWeeks: program.weeks.length,
+        eventDate,
+      })
+    } else {
+      builder.reset()
+    }
+    navigate('/program/new')
+  }
+  return (
+    <div className="border-t pt-6">
+      <Button variant="outline" className="w-full gap-2 sm:w-auto" onClick={start}>
+        <Plus className="size-3.5" aria-hidden="true" />
+        Start a new program
+      </Button>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Opens the builder on this program&apos;s settings. This one stays yours until you start the new one, and
+        is kept in History after.
+      </p>
     </div>
   )
 }

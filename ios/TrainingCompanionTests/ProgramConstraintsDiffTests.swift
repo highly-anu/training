@@ -118,6 +118,31 @@ final class ProgramConstraintsDiffTests: XCTestCase {
                        "a start past the end keeps everything and appends")
     }
 
+    func testSpliceKeepsTheDaysOfALiveTemporaryChange() throws {
+        func week(_ n: Int, _ days: [String: String], marked: Set<String> = []) -> ProgramWeek {
+            ProgramWeek(weekNumber: n, weekInPhase: n, isDeload: false, phase: "base",
+                        schedule: Dictionary(uniqueKeysWithValues: days.map { day, modality in
+                            (day, [ProgramSession(modality: modality, archetype: nil, isDeload: false, exercises: [],
+                                                  extra: marked.contains(day) ? ["temporary": .string("t1")] : [:])])
+                        }))
+        }
+        // Started Monday 2026-10-12; today is Tuesday the 13th. A period runs
+        // Wednesday to Friday: Wednesday a stand-in, Thursday rested.
+        let entry: JSONValue = .object(["id": .string("t1"), "from": .string("2026-10-14"), "until": .string("2026-10-16"),
+                                        "text": .string("Kettlebell only · until 16 Oct"), "active": .bool(false)])
+        let current = GeneratedProgram(weeks: [week(1, ["Monday": "run", "Wednesday": "standin", "Saturday": "long"],
+                                                    marked: ["Wednesday"])],
+                                       extra: ["temporary_changes": .array([entry])])
+        let generated = GeneratedProgram(weeks: [week(1, ["Tuesday": "bike", "Wednesday": "lift", "Thursday": "lift",
+                                                          "Saturday": "ruck"])], extra: [:])
+        let spliced = Regeneration.splice(current: current, from: 0, generated: generated,
+                                          programStartDate: "2026-10-12", keepBefore: "2026-10-13")
+        let days = spliced.weeks[0].schedule.mapValues { $0.map(\.modality) }
+        XCTAssertEqual(days, ["Monday": ["run"], "Tuesday": ["bike"], "Wednesday": ["standin"], "Saturday": ["ruck"]],
+                       "the period's days stay as it wrote them, its rest day included; the rest is rebuilt")
+        XCTAssertNotNil(spliced.extra["temporary_changes"], "the entry stays on the program")
+    }
+
     func testSpliceKeepsTheElapsedDaysOfTheStartWeek() throws {
         func week(_ n: Int, _ days: [String: String]) -> ProgramWeek {
             ProgramWeek(weekNumber: n, weekInPhase: n, isDeload: false, phase: "base",

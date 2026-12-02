@@ -46,6 +46,8 @@ struct WidgetSession: Codable, Identifiable {
     let exerciseNames: [String]
     /// Its workout icon (src/session_icon.py); nil → the modality icon.
     var icon: String? = nil
+    /// A temporary change's stand-in for the planned session (nil in older data).
+    var standIn: Bool? = nil
 }
 
 struct WidgetTodayData: Codable {

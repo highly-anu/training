@@ -77,6 +77,12 @@ export function SessionCard({ session, weekNumber, day, sessionIndex, className,
                 Added
               </span>
             )}
+            {session.stands_in_for && (
+              // A temporary change's stand-in says what it stands in for.
+              <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground">
+                Stand-in for {session.stands_in_for.name}
+              </span>
+            )}
             {session.provenance?.borrowed && (
               // This session came from a package the philosophy declares it
               // borrows from — say so rather than passing it off as its own.

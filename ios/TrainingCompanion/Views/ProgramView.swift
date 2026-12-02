@@ -103,6 +103,7 @@ struct ProgramView: View {
                 weekIndex = appState.currentWeekIndex ?? 0
                 #if DEBUG
                 debugPreview = await ProgramPreviewDebugLaunch.draft(appState: appState)
+                if ProgramSettingsDebugLaunch.requested, appState.serverProgram != nil { showSettings = true }
                 #endif
             }
             .sheet(item: $debugPreview) { p in

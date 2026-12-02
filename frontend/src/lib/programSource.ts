@@ -96,6 +96,11 @@ export function tailResume(
  * week's adherence. Those days keep the sessions they had; the server then
  * sees an unchanged past and carries the block on
  * (src/program_history.py, carry_over_until).
+ *
+ * The days of a live temporary change (`periods`: the program's
+ * `temporary_changes`) are kept the same way: a rebuild of the rest never
+ * wipes a period still in force — its sessions, stand-ins and rest days stay
+ * until it ends or is ended (iOS `Regeneration.splice` is the same rule).
  */
 export function spliceRegenerated(
   currentWeeks: GeneratedProgram['weeks'],
@@ -103,13 +108,17 @@ export function spliceRegenerated(
   keepCount: number,
   programStartDate?: string | null,
   keepBefore?: string | null,
+  periods: readonly { from: string; until: string | null }[] = [],
 ): GeneratedProgram['weeks'] {
   const weeks = [...currentWeeks.slice(0, keepCount), ...generatedWeeks]
   if (!programStartDate || !keepBefore) return weeks
   return weeks.map((week, i) => {
     const old = currentWeeks[i]
     if (i < keepCount || !old) return week
-    const kept = DAY_NAMES.filter((day) => sessionCalendarDate(programStartDate, i, day) < keepBefore)
+    const kept = DAY_NAMES.filter((day) => {
+      const date = sessionCalendarDate(programStartDate, i, day)
+      return date < keepBefore || periods.some((p) => p.from <= date && (p.until === null || date <= p.until))
+    })
     if (kept.length === 0) return week
     const schedule = { ...week.schedule }
     for (const day of kept) {

@@ -22,7 +22,9 @@ export function ProgramSaveBanner() {
   // the honest fix is to re-pull rather than retry this write over the top.
   // So is a moved start date, which only a newly started program may set:
   // the server kept the program as it was.
-  const isConflict = error === 'stale_revision' || error === 'start_date_changed'
+  // And a change to a day behind the athlete, which would cut the block's
+  // links loose: refused by the server, the program is as it was.
+  const isConflict = error === 'stale_revision' || error === 'start_date_changed' || error === 'past_day_changed'
 
   return (
     <div
@@ -33,6 +35,8 @@ export function ProgramSaveBanner() {
       <p className="flex-1 leading-snug">
         {error === 'start_date_changed'
           ? "Your latest edit would have moved your program's start date, so it was not saved. Reload to get your program back."
+          : error === 'past_day_changed'
+          ? 'That day is behind you, so the change was not saved. Add the session to today instead, then reload.'
           : isConflict
           ? 'This program was changed somewhere else. Your latest edit was not saved — reload to pick up the newer version.'
           : "Your last change couldn't be saved. It's still on screen but not on the server, and will be lost if you reload."}

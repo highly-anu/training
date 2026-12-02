@@ -211,6 +211,8 @@ All prefixed `/api/`:
 | POST | `/programs/impact` | The preview's Held back: `/dev/constraint-impact`'s answer for any signed-in athlete (`api._constraint_impact`, shared); ≤ 7 generations, 12 weeks; one run in the process at a time and one per athlete — a taken gate answers 429 `busy` at once, never waiting (the clients retry); small answers cached ten minutes per body and day. Clients send the draft's own first phase and length (`impactParams`, `impactRequest(for:)`), never its event date |
 | POST | `/programs/constraint-change` | Does a profile change change the program? The regenerate body (`constraints` = the profile's) + `baseline_constraints` (the program's): both generated, diffed by `constraint_impact.diff_programs` (exercises *and* each slot's numbers, so a level change that moves only loads is affected) → `{affected, sessions, first_week_number, changes, program?}` (`program`, the new tail, only when affected); same gate as impact, never cached on the server |
 | PATCH | `/user/program/constraints` | Adopt an unaffected change: merges `equipment`, `training_level`, `injury_flags`, `days_per_week` (+ `custom_injury_flags`) into the stored program's constraints under `baseRevision` (409 `stale_revision`); mints no version |
+| POST | `/programs/temporary-changes/preview`, `/programs/temporary-changes` | A constraint for a period (`src/temporary_change.py`): `{from?, until? \| days? \| weeks?, changes: {equipment?, injury_flags?, days_per_week?, session_time_minutes?}, stand_ins?: {<week index>-<Day>-<i>: archetype id \| rest \| keep}}` → the period, each session it `changes`, each the method cannot run (`unfit`, with `alternatives`), `needsChoices`, `after`. The apply (+ `baseRevision`) writes the period's days and the entry, answers the program; 422 `choices_needed` until every unfit session has an answer, 409 for an overlapping change or a stale revision; the heavy gate's 429 `busy` |
+| DELETE / PATCH | `/programs/temporary-changes/<id>` | End one now: its days from today on are generated again under the program's own constraints. PATCH `{until: date \| null, stand_ins?}` extends or shortens it in one save (422 `choices_needed` when the longer period reaches a session with no answer) |
 | POST | `/programs/adjust` | applies one `suggest_adjustments` entry (`hold_load`, `reduce_volume_10pct`, `early_deload`, `increase_increment`) to the stored weeks from a week onward under the revision check; returns the saved envelope; `rebuild_habit` is 422 (advice) |
 | GET/POST/DELETE | `/devices`, `/devices/claim`, `/devices/<token>` | Connect IQ watch pairing: list, claim a code, revoke by the display id the list shows (web: Profile ▸ Connections ▸ Devices; iOS: Settings) |
 | POST | `/health/wellness` | one day's watch reading into `daily_wellness`; 422 invalid, 503 on a failed write (the watch retries), 200 `stored: false` when the Garmin toggle is off |
@@ -250,6 +252,37 @@ through it the scorecard, completion and every primitive), the watch's week coun
 `phase_summary` and a program's own standards never include one. Adding to today or later
 keeps the block (`record_version` → `continued`); a past day would switch it, so neither
 client offers one (`test_added_sessions.py`).
+
+**A constraint can hold for a period without making another program** (since 2026-12-02,
+roadmap 29; `docs/logic/temporary_changes.md`). `currentProgram.temporary_changes` sits
+beside `constraints`, which stay what the program was built for — so the profile diff,
+`tailResume` and the constraint-change baseline read what they always did. Apply generates
+the rest twice (the program's constraints, and those with the change over them), writes only
+the period's days the two plan differently (from today on, so the block is `continued`), and
+marks them `temporary: <id>`. A session the method cannot run in the period — all of them
+when the period's tail is refused — is `unfit`: the athlete picks one of the server's
+`alternatives` (the Add session picker's `list_candidates`: sessions that fit as written), a
+rest day, or keeps it; a stand-in carries `stands_in_for`, counts as the planned session and
+earns a contract nothing. Both clients' tail splices keep a live period's days as they keep
+the days behind the athlete, and the PUT keeps the entries a client drops while their
+sessions are still there. The days after a period are kept as stored: a contract whose
+period ran other steps has its days after it written again from where the period leaves
+each module (`_temporary_rebuild_after`: the period read as done clean through
+`confirmed_state`; `after: rebuilt`, else `rebuild_advised`). An unfit session says its own
+reason (`session_reason`), stand-ins are ranked by what the days around them load, several
+changes may be live when their periods do not meet, and a stand-in's `today-session` carries
+`standInFor` for the watches and widgets. Both clients draw it (phone
+`Views/TemporaryChangeSheet.swift`, design-system §6.67; web
+`components/program/TemporaryChangeSheet.tsx` + `TemporaryChangeBanner.tsx`, helpers in
+`lib/temporaryChange.ts`).
+
+**A save never rewrites a day behind the athlete** (roadmap 27, since 2026-12-02):
+`PUT /user/program` answers 409 `past_day_changed` with the dates when the same program
+(start date and methods) plans other sessions on a day before the athlete's today
+(`api._past_days_changed`, by `program_history.session_signature`, after `keepDaysBehind`);
+both clients say so and read the program again. The route that moves a past session and
+carries its links is still to come.
+`test_temporary_change.py` (`--write` re-records `data/temporary_change_fixture.json`).
 
 **A session moves only ahead of the athlete, as written** (since 2026-12-01). Move offers
 the other days of the session's week and the days of the week after and the week before —
@@ -296,12 +329,23 @@ for an affected one says how many sessions from which week, with Preview changes
 (`?mode=regenerate`, the changed sessions marked) and Apply (`commitRegeneratedTail`; an
 infeasible tail is refused, it used to splice `weeks: []` over the rest). The phone
 has the same (`Views/ProgramPreviewView.swift`, design-system §6.39; the offer card §6.17):
-the builder and the settings sheet's full regenerate preview a `persist: false` draft
+the builder previews a `persist: false` draft
 (nothing in the app persists a generate any more), and `RegenerateOfferCard` asks
 `AppState.checkConstraintChange`, adopts or offers. `/constraint-change` answers
 `comparable: false` (always `affected`) when the program's own constraints no longer
 build it, so nothing is adopted unchecked. Debug builds open the preview on launch with
 `SIMCTL_CHILD_TC_PREVIEW=<philosophy id>` (+ `TC_PREVIEW_TAB=heldback`).
+
+**The gear is the program the athlete is on; a new one starts at the bottom of Overview** (since
+2026-12-02). Phone: the Program tab's gear opens `ProgramSettingsSheet` — what the program is,
+its session length and Preview from this week (which sends the sheet's value:
+`AppState.regenerateRequest(adjusting:)`); Program ▸ Overview ends with "Start a new program",
+the builder opened on the current program (`BuilderStart(program:)`). Web: the settings sheet
+(`components/program/ProgramSettingsSheet.tsx`: event date, temporary changes, Manage injuries, From tomorrow onwards) is in
+Program's header, not Today's, and `ProgramOverview` ends with the same button
+(`builderStore.loadFromProgram`). What is the athlete's — days, equipment, injuries, level — is
+changed in Profile, where the regenerate offer follows it. Debug builds open the phone's sheet
+with `SIMCTL_CHILD_TC_PROGRAM_SETTINGS=1` (`=temporary` pushes the temporary-change form; design-system §6.55, §6.67).
 
 ## Frontend (frontend/)
 
@@ -2129,6 +2173,7 @@ SUPABASE_URL='' .venv/bin/python test_selection.py       # what the generator pi
 SUPABASE_URL='' .venv/bin/python test_phase_summary.py   # Program ▸ Overview's phase_summary, served and never stored
 SUPABASE_URL='' .venv/bin/python test_devlab_trace.py    # the Dev Lab's recorded trace has the server's shape; --record after a trace change
 SUPABASE_URL='' .venv/bin/python test_constraint_impact.py  # what each constraint changes against the reference, and which (Dev Lab ▸ Impact)
+SUPABASE_URL='' .venv/bin/python test_temporary_change.py   # a constraint for a period: splice, unfit sessions and stand-ins, the routes on two real programs; --write re-records the clients' fixture
 SUPABASE_URL='' .venv/bin/python test_schedule_fit.py       # compress: a templated week's fold, the contract's ladder, real tracks through the route
 SUPABASE_URL='' .venv/bin/python test_profile_effects.py    # how each profile choice bears on a track, read from the package; --write re-records data/profile_effects_fixture.json
 SUPABASE_URL='' .venv/bin/python test_refusals.py           # the refusal shape, patches, follow_fixes, one refusal a cause through the routes; --write re-records data/refusal_fixture.json

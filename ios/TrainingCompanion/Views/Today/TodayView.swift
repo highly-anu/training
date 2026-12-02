@@ -154,6 +154,8 @@ struct TodayView: View {
                 AppScrollFade {
                     // A session log saved here that the server does not have yet (§6.16).
                     SessionLogNoticeBanner()
+                    // A constraint in force for a period (§6.67).
+                    TemporaryChangeBanner()
                     programHeader
                     todaySection
                     TodayInbox { reviewWorkout = $0 }

@@ -52,6 +52,17 @@ describe('spliceRegenerated', () => {
     expect(out[1]).toBe(generated[1])
   })
 
+  it('keeps the days of a live temporary change, its rest days included', () => {
+    // Today is Tuesday the 13th; a period runs Wednesday to Friday of week 1.
+    const out = spliceRegenerated(current, generated, 0, '2026-10-12', '2026-10-13',
+                                  [{ from: '2026-10-14', until: '2026-10-16' }])
+    const days = Object.fromEntries(Object.entries(out[0].schedule).map(([d, ss]) => [d, ss.map((x) => x.modality)]))
+    expect(days).toEqual({ Monday: ['run'], Tuesday: ['bike'], Wednesday: ['lift'], Saturday: ['ruck'], Sunday: ['mobility'] })
+    // An open period keeps every day from its start on.
+    const open = spliceRegenerated(current, generated, 0, '2026-10-12', '2026-10-13', [{ from: '2026-10-14', until: null }])
+    expect(Object.keys(open[1].schedule).sort()).toEqual(['Monday', 'Thursday'])
+  })
+
   it('rewrites today when the cutoff is today', () => {
     const out = spliceRegenerated(current, generated, 0, '2026-10-12', '2026-10-17')
     expect(out[0].schedule.Saturday.map((x) => x.modality)).toEqual(['ruck'])

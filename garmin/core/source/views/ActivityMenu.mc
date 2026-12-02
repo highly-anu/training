@@ -40,6 +40,7 @@ function openPreStartItem(view, id, fromMenu) {
         for (var i = 0; i < all.size(); i += 1) {
             var s2 = all[i];
             var sub = s2.estimatedMinutes().toString() + " min";
+            if (s2.standInFor() != null) { sub = sub + " · stand-in"; }
             if (i == view.index()) {
                 m.addItem(new Ui.IconMenuItem(s2.archetypeName(), sub, i, Native.icon(Rez.Drawables.GmCheck), {}));
             } else {

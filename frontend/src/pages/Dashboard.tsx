@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { nudgeIn, panelMotion } from '@/lib/motion'
 import { Page } from '@/components/layout/Page'
+import { TemporaryChangeBanner } from '@/components/program/TemporaryChangeBanner'
 import { House, Wand2, ChevronRight, CheckCircle2, Flag } from 'lucide-react'
 import { differenceInCalendarDays, differenceInWeeks, parseISO, format } from 'date-fns'
 import { cn } from '@/lib/utils'
@@ -15,7 +16,6 @@ import { TestDayCard } from '@/components/dashboard/TestDayCard'
 import { ResultsToConfirmCard } from '@/components/dashboard/ResultsToConfirmCard'
 import { WeekOverview, WeekDndScope } from '@/components/dashboard/WeekOverview'
 import { DayWorkoutPanel } from '@/components/dashboard/DayWorkoutPanel'
-import { ProgramSettingsSheet } from '@/components/dashboard/ProgramSettingsSheet'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { WeekSelector } from '@/components/program/WeekSelector'
 import { ReadinessWidget } from '@/components/bio/ReadinessWidget'
@@ -304,13 +304,15 @@ export function Dashboard() {
       key="dashboard"
       className="flex h-full flex-col overflow-hidden"
     >
-      <PageHeader icon={House} title="Today" actions={<ProgramSettingsSheet program={program} />} />
+      <PageHeader icon={House} title="Today" />
 
       {/* Content + optional right panel */}
       <div className="flex flex-1 overflow-hidden">
 
         {/* Scrollable main column */}
         <div ref={scroller} className="flex-1 min-w-0 overflow-y-auto">
+          {/* A constraint in force for a period (docs/logic/temporary_changes.md). */}
+          <TemporaryChangeBanner className="px-6 pt-6" />
           <WeekTab
             program={program}
             weekIndex={weekIndex}

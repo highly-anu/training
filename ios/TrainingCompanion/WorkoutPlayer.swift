@@ -428,6 +428,6 @@ enum PlayerFallback {
         guard !exercises.isEmpty else { return nil }
         return WatchSession(sessionId: key, modalityId: s.modality, archetypeName: s.archetype?.name ?? s.modality,
                             estimatedMinutes: s.archetype?.durationEstimateMinutes ?? 45, isDeload: s.isDeload,
-                            exercises: exercises)
+                            exercises: exercises, standInFor: s.standsInFor)
     }
 }

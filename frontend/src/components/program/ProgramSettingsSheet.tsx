@@ -1,7 +1,7 @@
 import { Spinner } from '@/components/ui/spinner'
 import { useState, useMemo } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
-import { Settings, CalendarDays, Wand2, Flag, RotateCcw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Settings, CalendarDays, Flag, History, ShieldAlert } from 'lucide-react'
 import { differenceInCalendarDays, differenceInWeeks, parseISO, format, addDays } from 'date-fns'
 import {
   Sheet,
@@ -10,29 +10,26 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { useProgramStore } from '@/store/programStore'
-import { useBuilderStore } from '@/store/builderStore'
 import { useRegeneratePreview } from '@/hooks/useRegeneratePreview'
 import type { GeneratedProgram } from '@/api/types'
 import { regenerateSource, tailResume } from '@/lib/programSource'
+import { Button } from '@/components/ui/button'
+import { TemporaryChangeSheet } from './TemporaryChangeSheet'
+import { TemporaryChangeBanner } from './TemporaryChangeBanner'
 
 interface ProgramSettingsSheetProps {
   program: GeneratedProgram
+  /** Opens the injuries sheet (Program's own, which previews from the selected week). */
+  onManageInjuries?: () => void
+  injuryCount?: number
 }
 
-export function ProgramSettingsSheet({ program }: ProgramSettingsSheetProps) {
-  const navigate = useNavigate()
+export function ProgramSettingsSheet({ program, onManageInjuries, injuryCount = 0 }: ProgramSettingsSheetProps) {
   const [open, setOpen] = useState(false)
-  const [rebuildDialogOpen, setRebuildDialogOpen] = useState(false)
+  // The temporary-change sheet replaces this one: one sheet at a time.
+  const [temporaryOpen, setTemporaryOpen] = useState(false)
 
   const eventDate = useProgramStore((s) => s.eventDate)
   const programStartDate = useProgramStore((s) => s.programStartDate)
@@ -40,13 +37,11 @@ export function ProgramSettingsSheet({ program }: ProgramSettingsSheetProps) {
   const sourceGoalIds = useProgramStore((s) => s.sourceGoalIds).filter((id) => id !== '_blended')
   const sourceGoalWeights = useProgramStore((s) => s.sourceGoalWeights)
   const setEventDate = useProgramStore((s) => s.setEventDate)
-  const loadFromProgram = useBuilderStore((s) => s.loadFromProgram)
-  const reset = useBuilderStore((s) => s.reset)
   const regenerate = useRegeneratePreview()
 
   const today = new Date().toISOString().slice(0, 10)
 
-  // Valid real goal IDs to restore — empty means we can't do a pre-filled rebuild
+  // Without a methodology on record there is nothing to rebuild the rest from.
   const canRebuild = sourceGoalIds.length > 0
 
   const daysToEvent = eventDate
@@ -84,25 +79,6 @@ export function ProgramSettingsSheet({ program }: ProgramSettingsSheetProps) {
       // Today and the days before it in tomorrow's week stay as they are.
       keepBefore: format(addDays(new Date(), 1), 'yyyy-MM-dd'),
     }, tomorrowWeekIdx)
-  }
-
-  function handleRebuildFull() {
-    loadFromProgram({
-      goalIds: sourceGoalIds,
-      goalWeights: sourceGoalWeights,
-      constraints: program.constraints ?? {},
-      numWeeks: program.weeks.length,
-      eventDate,
-    })
-    setRebuildDialogOpen(false)
-    setOpen(false)
-    navigate('/program/new')
-  }
-
-  function handleNewProgram() {
-    reset()
-    setOpen(false)
-    navigate('/program/new')
   }
 
   return (
@@ -204,115 +180,79 @@ export function ProgramSettingsSheet({ program }: ProgramSettingsSheetProps) {
 
           <Separator />
 
-          {/* Rebuild / New program */}
+          {/* A constraint for a period: travelling, a niggle. */}
           <div className="space-y-3">
-            <p className="text-sm font-medium">Change Program</p>
+            <p className="text-sm font-medium">For a while</p>
+            <TemporaryChangeBanner />
+            <Button variant="outline" className="w-full gap-2"
+              onClick={() => { setOpen(false); setTemporaryOpen(true) }}>
+              <History className="size-3.5" aria-hidden="true" />
+              Add a temporary change
+            </Button>
+            <p className="text-[11px] text-muted-foreground">
+              Change equipment, injuries, days or session length for a set period. The program stays the same
+              program and goes back to normal after.
+            </p>
+          </div>
 
-            {canRebuild && (
-              <div className="space-y-1.5">
-                <p className="text-[11px] text-muted-foreground">
-                  Opens the builder pre-filled with your current goal
-                  {sourceGoalIds.length > 1 ? 's' : ''}, constraints, and duration.
-                </p>
-                <Button
-                  variant="outline"
-                  className="w-full gap-2"
-                  onClick={() => setRebuildDialogOpen(true)}
-                >
-                  <Wand2 className="size-3.5" />
-                  Rebuild Program
+          {onManageInjuries && (
+            <>
+              <Separator />
+              <div className="space-y-3">
+                <p className="text-sm font-medium">Injuries</p>
+                <Button variant="outline" className="w-full gap-2"
+                  onClick={() => { setOpen(false); onManageInjuries() }}>
+                  <ShieldAlert className="size-3.5" aria-hidden="true" />
+                  Manage injuries{injuryCount > 0 ? ` (${injuryCount})` : ''}
                 </Button>
+                <p className="text-[11px] text-muted-foreground">
+                  For good: the rest of the program is previewed with them from the week you are looking at.
+                </p>
               </div>
-            )}
+            </>
+          )}
 
-            <div className="space-y-1.5">
-              <p className="text-[11px] text-muted-foreground">
-                Start fresh — pick a new goal and generate a completely new program.
+          <Separator />
+
+          {/* The rest of this program, rebuilt. A new program is started
+              from the bottom of Program ▸ Overview, not from here. */}
+          <div className="space-y-3">
+            <p className="text-sm font-medium">Rebuild the rest</p>
+            <button
+              type="button"
+              disabled={!canRebuild || !canRegenerateFromTomorrow || regenerate.isPending}
+              onClick={handleRebuildFromTomorrow}
+              className="w-full rounded-lg border-2 border-primary bg-primary/5 px-4 py-3 text-left transition-colors hover:bg-primary/10 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <p className="flex items-center gap-2 text-sm font-semibold text-primary" aria-busy={regenerate.isPending || undefined}>
+                {regenerate.isPending && <Spinner className="size-3.5" />}
+                From tomorrow onwards
               </p>
-              <Button
-                variant={canRebuild ? 'ghost' : 'outline'}
-                className="w-full gap-2"
-                onClick={handleNewProgram}
-              >
-                <RotateCcw className="size-3.5" />
-                New Program
-              </Button>
-            </div>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                {tomorrowWeekIdx === null
+                  ? 'Your program has no start date, so the days behind you are unknown. Start a new program instead.'
+                  : canRegenerateFromTomorrow
+                    ? `Keeps everything up to today. Rebuilds the remaining ${weeksRemainingFromTomorrow} week${weeksRemainingFromTomorrow !== 1 ? 's' : ''} with your current goal and constraints, and shows them before anything changes.`
+                    : 'No weeks remaining to regenerate — your program is complete.'}
+              </p>
+            </button>
+            {regenerate.error && (
+              <p className="text-xs text-bad">
+                {regenerate.error.message || 'Could not regenerate'}
+              </p>
+            )}
+            <p className="text-[11px] text-muted-foreground">
+              The plan you have now stays in{' '}
+              <Link to="/program?tab=history" onClick={() => setOpen(false)} className="text-primary hover:underline">
+                Program ▸ History
+              </Link>
+              , and everything you have logged stays attached to it.
+            </p>
           </div>
         </div>
       </SheetContent>
     </Sheet>
-
-    <Dialog open={rebuildDialogOpen} onOpenChange={setRebuildDialogOpen}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Rebuild Program</DialogTitle>
-          <DialogDescription>
-            Choose how much of your program to replace. The plan you have now is
-            kept in your program history, and everything you have already logged
-            stays attached to it.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-3 pt-1">
-          {/* Default / recommended option */}
-          <button
-            type="button"
-            disabled={!canRegenerateFromTomorrow || regenerate.isPending}
-            onClick={handleRebuildFromTomorrow}
-            className="w-full rounded-lg border-2 border-primary bg-primary/5 px-4 py-3 text-left transition-colors hover:bg-primary/10 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <p className="flex items-center gap-2 text-sm font-semibold text-primary" aria-busy={regenerate.isPending || undefined}>
-              {regenerate.isPending && <Spinner className="size-3.5" />}
-              From tomorrow onwards
-            </p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              {tomorrowWeekIdx === null
-                ? 'Your program has no start date, so the days behind you are unknown. Build a new program instead.'
-                : canRegenerateFromTomorrow
-                  ? `Keeps everything up to today. Rebuilds the remaining ${weeksRemainingFromTomorrow} week${weeksRemainingFromTomorrow !== 1 ? 's' : ''} with your current goal and constraints, and shows them before anything changes.`
-                  : 'No weeks remaining to regenerate — your program is complete.'}
-            </p>
-          </button>
-          {regenerate.error && (
-            <p className="text-xs text-bad">
-              {regenerate.error.message || 'Could not regenerate'}
-            </p>
-          )}
-
-          {/* Full rebuild option */}
-          <button
-            type="button"
-            onClick={handleRebuildFull}
-            className="w-full rounded-lg border border-border px-4 py-3 text-left transition-colors hover:bg-muted"
-          >
-            <p className="text-sm font-semibold">Rebuild entire program</p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              Opens the builder so you can change goals or constraints. Replaces all weeks from the start.
-            </p>
-          </button>
-
-          <Link
-            to="/program?tab=history"
-            onClick={() => setRebuildDialogOpen(false)}
-            className="block w-full rounded-lg border border-border px-4 py-3 text-left transition-colors hover:bg-muted"
-          >
-            <p className="text-sm font-semibold">View program history</p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              Every plan you have trained, and what each had you doing on a given day.
-            </p>
-          </Link>
-
-          <button
-            type="button"
-            onClick={() => setRebuildDialogOpen(false)}
-            className="w-full text-center text-xs text-muted-foreground hover:text-foreground py-1 transition-colors"
-          >
-            Cancel
-          </button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <TemporaryChangeSheet open={temporaryOpen} onOpenChange={setTemporaryOpen} program={program} />
     </>
   )
 }

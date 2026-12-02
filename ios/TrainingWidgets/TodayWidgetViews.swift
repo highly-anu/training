@@ -81,7 +81,7 @@ struct SmallTodayView: View {
                     .font(.headline)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
-                Text("\(s.estimatedMinutes) min · \(WidgetModalityStyle.label(for: s.modalityId))")
+                Text("\(s.estimatedMinutes) min · \(s.standIn == true ? "stand-in" : WidgetModalityStyle.label(for: s.modalityId))")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

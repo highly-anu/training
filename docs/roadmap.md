@@ -63,6 +63,7 @@ deferred is under *Later*.
 | 24 | Manual builder: an athlete composes sessions, then a track, from existing exercises — in the Dev Lab first. A slot's own weight and steps (24.1), the server's session library (24.2) and the web's session builder (24.3), the program builder (24.4) and earned progression (24.5) are in; what is left is listed under Still to do | P1 | L | engine, API, web |
 | 25 | Sharing: a method, a program or a session as a link that opens on the web and in the app — all five steps are in (2026-11-25); what is left is listed under Open | P1 | L | API, web, iOS |
 | 26 | Session screens: every warm-up, cool-down and clock a step on the phone and both watches — the server and the packages are in (2026-11-30); one iOS and one Connect IQ release are left | P1 | M | API, content, iOS, watch |
+| 29 | Temporary changes: equipment, injuries, days or session length for a period, the program staying the same program — server and phone are in (2026-12-02); server, phone and web are in (2026-12-02); what is left is listed under Open | P1 | M | API, iOS, web, watch |
 | 27 | The server refuses a program save that rewrites a day behind the athlete, or carries the block's links across it — both clients refuse since iOS 1.53.1 / #360, the server still accepts one | P1 | S | API |
 
 ---
@@ -2584,6 +2585,12 @@ program has.
 
 ### 27. A save never rewrites a day behind the athlete — P1 · S
 
+**State (2026-12-02).** Steps 1–3 and the tests are in: `api._past_days_changed` (the same
+start date and methods only; after `keepDaysBehind`), 409 `past_day_changed` with the dates,
+both clients' words, `test_temporary_change.py::test_a_save_never_rewrites_a_day_behind_the_athlete`
+(loads and constraints never trip it). **Left:** step 4, the route that takes a session off a
+past day and carries the block's links with it.
+
 **Why.** `PUT /api/user/program` accepts any weeks. A save that changes a day before
 today (its modality, archetype or session name) makes `program_history.record_version`
 switch the version on today instead of continuing the block, and every match, suggestion
@@ -2766,6 +2773,36 @@ web UI for an alternative or a fit; the open points listed under each step.
 
 Supersedes 15.2 (week templates say which check failed: done in step 1) and takes 15.8 and
 21.9 (`MINIMAL_DAYS` misleads) into step 4.
+
+### 29. Temporary changes: a constraint for a period, inside one program — P1 · M
+
+**Why.** A constraint could only change for good: travelling with one kettlebell, or resting
+a wrist, meant changing the profile, rebuilding the rest and remembering to change it back.
+
+**In (2026-12-02).** The server (`src/temporary_change.py`, `POST
+/api/programs/temporary-changes[/preview]`, `DELETE …/<id>`; docs/logic/temporary_changes.md):
+the period's days written under the program's constraints with the change over them, the
+block carrying on; sessions the method cannot run answered by the athlete with a stand-in
+from the sessions that fit, or a rest day. The phone: Program settings ▸ Add a temporary
+change, the preview with its picks, the banner on Today and Program ▸ Overview with End now,
+the stand-in mark (design-system §6.67). Both clients' rebuild of the rest keeps a live
+period. With it, the gear on Program became the current program's settings only and a new
+program starts at the bottom of Overview, on both clients.
+
+**Also in (2026-12-02, second pass).** The web's sheet and banner
+(`components/program/TemporaryChangeSheet.tsx`, `TemporaryChangeBanner.tsx`; Injuries is a
+row of the settings sheet); a contract's days after a period written again from where the
+period leaves each module (`after: rebuilt`); a reason per session and stand-ins ranked by
+what the days around them load; extend, shorten and several changes at a time
+(`PATCH …/<id>`); `standInFor` to the watches and widgets; and item 27's save guard.
+
+**Open.**
+1. A contract after an open-ended period, or in a composition, is still only advised a
+   rebuild; loads after a rebuild can read a step or two ahead (docs/logic/temporary_changes.md).
+2. Extending into a session the method cannot run asks for answers only through the route:
+   both clients say to end it and add another.
+3. The Garmin's "· stand-in" is built, not yet seen on a watch; the web's sheet is held by a
+   component test and was not driven in a browser.
 
 ## Later
 

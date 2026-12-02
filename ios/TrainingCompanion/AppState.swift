@@ -593,7 +593,8 @@ final class AppState: ObservableObject {
                 estimatedMinutes: s.archetype?.durationEstimateMinutes ?? 45,
                 isDeload: s.isDeload,
                 exerciseNames: Array(names.prefix(4)),
-                icon: s.icon
+                icon: s.icon,
+                standIn: s.standsInFor != nil ? true : nil
             )
         }
         WidgetDataStore.write(WidgetTodayData(date: dateStr, sessions: sessions, updatedAt: Date()))
@@ -1524,6 +1525,41 @@ final class AppState: ObservableObject {
         return [:]
     }
 
+    // MARK: Temporary changes
+
+    /// The program's live temporary changes (a constraint for a period).
+    var temporaryChanges: [TemporaryChange] { TemporaryChange.list(in: serverProgram?.currentProgram) }
+
+    func previewTemporaryChange(_ request: TemporaryChangeRequest) async throws -> TemporaryChangePreview {
+        guard let api else { throw APIError.unauthenticated }
+        return try await api.previewTemporaryChange(request)
+    }
+
+    /// Applies it on the server, which writes the period's days, and reads
+    /// the program again: the server's copy is the program.
+    func applyTemporaryChange(_ request: TemporaryChangeRequest) async throws {
+        guard let api else { throw APIError.unauthenticated }
+        try await api.applyTemporaryChange(request, baseRevision: serverProgram?.revision)
+        await loadProgram()
+    }
+
+    /// Extends or shortens a live change (nil: until the athlete ends it).
+    func moveTemporaryChange(_ change: TemporaryChange, until: Date?) async throws {
+        guard let api else { throw APIError.unauthenticated }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        try await api.moveTemporaryChange(change.id, until: until.map { f.string(from: $0) },
+                                          baseRevision: serverProgram?.revision)
+        await loadProgram()
+    }
+
+    func endTemporaryChange(_ change: TemporaryChange) async throws {
+        guard let api else { throw APIError.unauthenticated }
+        try await api.endTemporaryChange(change.id)
+        await loadProgram()
+    }
+
     /// Where the profile has moved on from what the program was built for.
     var constraintDifferences: [ConstraintDifference] {
         ProgramConstraintsDiff.differences(program: programConstraints, profile: profile)
@@ -1548,10 +1584,10 @@ final class AppState: ObservableObject {
     /// never saved here. Every regenerate is previewed and saved only by the
     /// preview's Apply (`applyRegeneratedTail`); this one used to save the
     /// moment the tail came back.
-    func previewRegenerateFromCurrentWeek() async throws
+    func previewRegenerateFromCurrentWeek(adjusting adjust: ((inout GenerateConstraints) -> Void)? = nil) async throws
         -> (request: GenerateProgramRequest, start: Int, draft: GeneratedProgram, changed: Set<String>) {
         guard let api else { throw APIError.unauthenticated }
-        let (request, start, _) = try regenerateRequest()
+        let (request, start, _) = try regenerateRequest(adjusting: adjust)
         let preview = regeneratePreviewDraft(try await api.generateProgramPreview(request), from: start)
         return (request, start, preview.draft, preview.changed)
     }
@@ -1579,7 +1615,11 @@ final class AppState: ObservableObject {
     /// current calendar week, continuing its track and phase, with the
     /// profile's constraints — and `baseline`, the same request with the
     /// program's own, which `POST /programs/constraint-change` compares it with.
-    func regenerateRequest() throws -> (request: GenerateProgramRequest, start: Int, baseline: GenerateConstraints) {
+    /// `adjust` changes the request's constraints after the merge — what the
+    /// Program settings sheet edits (the session length); the baseline stays
+    /// the program's own.
+    func regenerateRequest(adjusting adjust: ((inout GenerateConstraints) -> Void)? = nil) throws
+        -> (request: GenerateProgramRequest, start: Int, baseline: GenerateConstraints) {
         guard let sp = serverProgram, let program = sp.currentProgram, !program.weeks.isEmpty else {
             throw APIError.serverErrorDetail(400, "No program to regenerate")
         }
@@ -1589,9 +1629,10 @@ final class AppState: ObservableObject {
             throw APIError.serverErrorDetail(400, "This program has no methodology to regenerate from")
         }
         let week = program.weeks[start]
-        let constraints = ProgramConstraintsDiff.merged(program: programConstraints, profile: profile,
+        var constraints = ProgramConstraintsDiff.merged(program: programConstraints, profile: profile,
                                                         weekInPhase: week.weekInPhase, phase: week.phase,
                                                         phaseId: week.phaseId, trackId: week.trackId)
+        adjust?(&constraints)
         let baseline = ProgramConstraintsDiff.baseline(program: programConstraints,
                                                        weekInPhase: week.weekInPhase, phase: week.phase,
                                                        phaseId: week.phaseId, trackId: week.trackId)
@@ -1754,11 +1795,14 @@ final class AppState: ObservableObject {
                                               programVersionId: saved.programVersionId ?? now.programVersionId,
                                               extra: now.extra)
             }
-        } catch is APIClient.StaleProgramRevision {
-            // Someone (the web) has newer work. Take theirs — and say so: the
+        } catch let refused as APIClient.StaleProgramRevision {
+            // Someone (the web) has newer work, or the edit rewrote a day
+            // behind the athlete. Take the server's copy — and say so: the
             // move or replace the user just made is not in the copy we reload.
             await loadProgram()
-            programSaveConflict = "Your program changed elsewhere — reloaded; your last edit was not saved."
+            programSaveConflict = refused.pastDay
+                ? "That day is behind you, so the change was not saved. Add the session to today instead."
+                : "Your program changed elsewhere — reloaded; your last edit was not saved."
         }
     }
 

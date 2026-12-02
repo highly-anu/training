@@ -65,8 +65,16 @@ enum WatchListText {
     /// A session's row in a day: "45 min  5 exercises".
     static func sessionLine(_ s: WatchSession) -> String {
         let n = s.exercises.count
-        return "\(s.estimatedMinutes) min  \(n) exercise\(n == 1 ? "" : "s")"
+        return "\(s.estimatedMinutes) min  \(n) exercise\(n == 1 ? "" : "s")" + standInMark(s.standInFor != nil)
     }
+
+    /// A session's minutes on the Today list, saying when it is a temporary
+    /// change's stand-in: "35 min · stand-in". The widgets say the same.
+    static func minutesLine(_ minutes: Int, standIn: Bool) -> String {
+        "\(minutes) min" + standInMark(standIn)
+    }
+
+    private static func standInMark(_ standIn: Bool) -> String { standIn ? " · stand-in" : "" }
 
     /// Tomorrow, under a rest day: "Strength A  60 min", "Rest", or nil when
     /// the program ends today.
