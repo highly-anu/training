@@ -9,6 +9,7 @@ item 28 has the history; `CLAUDE.md` ▸ Key Engine Behaviors has the rules a ch
 | The athlete has | Mode | What happens |
 |---|---|---|
 | more days than the method's most | any | Never refused. It runs as written on the best spaced of their days and the others rest (`validator.written_days_cap`). |
+| more days than a written week trains | `condense` | Every written session, in order, on more days a week, so it ends sooner — **only where the method says it may**. Never with an event date. |
 | fewer than its least | `as_written` (absent) | Refused for the days, offering three ways out: more days (the fix), compress, stretch (`alternatives`). |
 | fewer | `compress` | The same weeks on fewer days: sessions share a day, and what cannot is cut. |
 | fewer | `stretch` | Every written session kept, in order, over more weeks. Never with an event date. |
@@ -55,6 +56,21 @@ cycle position, and the contract engine is untouched. Each session carries `writ
 day}` and the program `written_weeks`; `as_written_view` reads it back for verification.
 Every session must fit the shortest day it lands on.
 
+## Condense
+
+The method's recovery is its own business, so the engine infers nothing here. A framework
+says the most days its weeks may be condensed onto — `schedule_fit.condense: {max_days}` —
+and a track is condensed only when the framework of every one of its phases says so
+(`condense_days`: the athlete's days, up to the least any phase allows). **No shipped
+package declares it today**, so asked to condense, every shipped track runs as written and
+says `CONDENSE_NOT_OFFERED`.
+
+Where it is declared, the laying is stretch's, the other way: a templated phase's training
+days in order, more to a week (`stretch_phase(…, condense=True)`); a contract built as
+written and re-laid on the allowed days (`relay`). Weeks are counted as for a stretched
+program (below), and the program says `schedule_fit: {mode: condense, …, costs: [{kind:
+weeks_saved}]}`. Beside an event date it runs as written.
+
 ## Counting weeks
 
 A stretched program has two week counts, and the request says which it speaks.
@@ -81,7 +97,7 @@ Clients must send the stored object whole.
 - Re-laying a week keeps its order and loses where the source put its hard and easy days;
   recovery spacing is the athlete's days', not the method's.
 - A composition's tracks keep their own ladder; `schedule_fit` does not apply to them.
-- Condense (finishing sooner on more days) is not built.
+- No shipped method declares `condense`; whether any should is a reading of its source.
 
 ## What holds it
 

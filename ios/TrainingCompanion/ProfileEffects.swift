@@ -43,10 +43,10 @@ struct ProfileEffects: Decodable, Equatable {
             case leastDays = "least_days", writtenDays = "written_days", byDays = "by_days"
         }
 
-        /// The ways it runs on `days` a week; stretch is left out with an
-        /// event date (a stretched program ends later than written).
+        /// The ways it runs on `days` a week; stretch and condense are left
+        /// out with an event date (the program would end after it, or before).
         func options(days: Int, hasEventDate: Bool) -> [FitOption] {
-            (byDays[String(days)] ?? []).filter { !(hasEventDate && $0.mode == "stretch") }
+            (byDays[String(days)] ?? []).filter { !(hasEventDate && ["stretch", "condense"].contains($0.mode)) }
         }
 
         /// The fit a request should carry for a choice: nil for as written,

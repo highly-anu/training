@@ -171,6 +171,16 @@
       "additionalProperties": false,
       "description": "What the source allows when an athlete trains fewer days than the week is written for and asks for it compressed (src/schedule_fit.py). Leave it out where the source says nothing: the engine's defaults then apply (two different categories may share a day, at most two of the week's own workouts a day) and are the app's invention, not the method's.",
       "properties": {
+        "condense": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Only where the source says the program may be done on more days a week than it is written for, so it ends sooner. Leave it out otherwise: the engine infers nothing, and a request to condense then runs as written.",
+          "required": ["max_days"],
+          "properties": {
+            "max_days": {"type": "integer", "minimum": 1, "maximum": 7,
+                         "description": "The most days a week this framework's weeks may be condensed onto."}
+          }
+        },
         "compress": {
           "type": "object",
           "additionalProperties": false,

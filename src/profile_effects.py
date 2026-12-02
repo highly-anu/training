@@ -298,6 +298,11 @@ def _fit(track: dict, framework: dict | None, name: str, contract: dict | None =
             stretch = schedule_fit.stretch_fix(seq, n, contract, least, level)
             if stretch:
                 options.append({'mode': 'stretch', 'text': stretch['text'], 'note': stretch['note']})
+        # More days than it trains: finishing sooner, only where the method says so.
+        if not short and (n > most or (written and n > written) or contract):
+            sooner = schedule_fit.condense_fix(seq, n, contract, min(n, most), level)
+            if sooner:
+                options.append({'mode': 'condense', 'text': sooner['text'], 'note': sooner['note']})
         by_days[str(n)] = options
     return {'least_days': least, 'most_days': most, 'written_days': written, 'by_days': by_days}
 

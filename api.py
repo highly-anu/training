@@ -1921,10 +1921,10 @@ def _generate_program_checked(body):
             if error.get('alternatives'):
                 error['alternatives'] = [a for a in error['alternatives']
                                          if ((a.get('patch') or {}).get('schedule_fit') or {}).get('mode') != 'stretch']
-    if (raw.get('schedule_fit') or {}).get('mode') == 'stretch':
+    if (raw.get('schedule_fit') or {}).get('mode') in ('stretch', 'condense'):
         # The program speaks its own (calendar) weeks from here on: a rebuild
         # of its rest sends them back, and the phases shown are the stretched ones.
-        constraints['schedule_fit'] = {'mode': 'stretch', 'counted': 'calendar',
+        constraints['schedule_fit'] = {'mode': raw['schedule_fit']['mode'], 'counted': 'calendar',
                                        'days': raw['schedule_fit'].get('days')}
         if raw.get('phase_sequence'):
             goal = {**goal, 'phase_sequence': raw.pop('phase_sequence')}

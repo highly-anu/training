@@ -12,7 +12,10 @@ week than the athlete trains is run:
     stretch      every written session kept, in order, on the days there are,
                  over more weeks (never with an event date)
 
-(`condense` is step 6.)
+    condense     every written session, in order, on more days a week than
+                 written, so it ends sooner — only where the method says it may
+                 (`schedule_fit.condense.max_days` on its frameworks; none
+                 declared, it runs as written); never with an event date
 
 Compress is two mechanisms, one for each engine:
 
@@ -40,7 +43,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-MODES = ('as_written', 'compress', 'stretch')
+MODES = ('as_written', 'compress', 'stretch', 'condense')
 # A templated day takes at most this many of the week's own workouts.
 MAX_PIECES = 2
 _LADDER_STEPS = 24
@@ -276,14 +279,19 @@ def can_stretch(phase_sequence: list, contract: dict | None = None) -> bool:
     return True
 
 
-def stretch_phase(phase: dict, days: int) -> dict:
+def stretch_phase(phase: dict, days: int, condense: bool = False) -> dict:
     """The phase on `days` a week: unchanged when no written week trains more,
     else its training days in order, `days` to a week, with `written_weeks`
     (what it was) and any test's numbered week moved to the week that now
-    holds that written week's last day."""
+    holds that written week's last day. `condense` is the other way: laid on
+    more days than its weeks train (unchanged when none trains fewer)."""
     written = _written_weeks(phase)
     days = max(1, min(int(days), 7))
-    if not written or max(len(_training(w)) for w in written) <= days:
+    if not written:
+        return phase
+    if condense and min(len(_training(w)) for w in written) >= days:
+        return phase
+    if not condense and max(len(_training(w)) for w in written) <= days:
         return phase
     run = [d for w in written for d in _training(w)]
     weeks = []
@@ -309,10 +317,11 @@ def stretch_phase(phase: dict, days: int) -> dict:
     return out
 
 
-def stretch_phases(phase_sequence: list, days: int) -> tuple[list, dict | None]:
-    """The track stretched onto `days` a week, and what that cost (None when
-    nothing changed): {written_weeks, weeks, phases: [{phase_id, name, written_weeks, weeks}]}."""
-    out = [stretch_phase(p, days) for p in phase_sequence]
+def stretch_phases(phase_sequence: list, days: int, condense: bool = False) -> tuple[list, dict | None]:
+    """The track stretched (or condensed) onto `days` a week, and what that cost
+    (None when nothing changed): {written_weeks, weeks, phases: [{phase_id, name,
+    written_weeks, weeks}]}."""
+    out = [stretch_phase(p, days, condense) for p in phase_sequence]
     changed = [(p, q) for p, q in zip(phase_sequence, out) if q is not p]
     if not changed:
         return list(phase_sequence), None
@@ -414,18 +423,20 @@ def contract_sessions(contract: dict, phase_id: str | None, days: int, level: st
 
 
 def stretch_contract_phases(phase_sequence: list, contract: dict, least: int, days: int,
-                            level: str | None = None) -> tuple[list, dict | None]:
+                            level: str | None = None, condense: bool = False) -> tuple[list, dict | None]:
     """The track's phases with the weeks a stretched program takes (an
     estimate before it is built: optional work can add a session), and the
-    cost as `stretch_phases` says it. None when the days are enough."""
+    cost as `stretch_phases` says it. None when the days are enough.
+    `condense`: built on `least` days and laid on `days` (more), fewer weeks."""
     days = max(1, int(days))
-    if days >= least:
+    if not condense and days >= least:
         return list(phase_sequence), None
     out, changed = [], []
     for p in phase_sequence:
         written = int(p.get('weeks') or 1)
         per_week = contract_sessions(contract, p.get('phase_id'), least, level)
-        weeks = max(written, -(-written * per_week // days))
+        laid = -(-written * per_week // days)
+        weeks = min(written, max(1, laid)) if condense else max(written, laid)
         q = {**p, 'weeks': weeks, 'written_weeks': written} if weeks != written else p
         out.append(q)
         if q is not p:
@@ -536,3 +547,57 @@ def rebase(week: int, num_weeks: int, was: int, now: int) -> tuple[int, int]:
     done = max(0, int(week) - 1) * was
     left = max(1, int(num_weeks)) * was
     return done // now + 1, max(1, -(-left // now))
+
+
+# ── Condense ─────────────────────────────────────────────────────────────────
+#
+# The written sessions on more days a week, so the program ends sooner. A
+# method's recovery is its own business: this is offered only where the method
+# says how many days it may be done on (`schedule_fit.condense.max_days` on the
+# framework of every phase). The engine infers nothing — with no declaration a
+# request to condense runs as written. The laying is stretch's, the other way.
+
+def condense_limit(framework_id: str | None) -> int | None:
+    """The most days a week the framework says its weeks may be condensed onto."""
+    from . import loader
+    try:
+        framework = loader.load_framework(framework_id)
+    except (FileNotFoundError, TypeError):
+        return None
+    limit = ((framework.get('schedule_fit') or {}).get('condense') or {}).get('max_days')
+    return int(limit) if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0 else None
+
+
+def condense_days(phase_sequence: list, days: int) -> int | None:
+    """The days a week a condensed program is laid on: the athlete's, up to the
+    least any phase allows. None when a phase's framework does not say."""
+    limits = [condense_limit(p.get('framework_id')) for p in phase_sequence or []]
+    if not limits or any(limit is None for limit in limits):
+        return None
+    return max(1, min(int(days), *limits, 7))
+
+
+def fit_cost_text(fit_mode: str, cost: dict, days: int) -> str:
+    """What a stretched or condensed program says of itself."""
+    if fit_mode == 'condense':
+        return (f"Condensed onto {days} training days a week, as the method allows: every written session, "
+                f"in order, over {cost['weeks']} weeks instead of {cost['written_weeks']}.")
+    return stretch_cost_text(cost, days)
+
+
+def condense_fix(phase_sequence: list, days: int, contract: dict | None = None,
+                 built_on: int | None = None, level: str | None = None) -> dict | None:
+    """The option a track offers an athlete with more days than it is written
+    for, when it may be condensed and that would shorten it."""
+    lay = condense_days(phase_sequence, days)
+    if not lay:
+        return None
+    if contract:
+        _, cost = stretch_contract_phases(phase_sequence, contract, built_on or lay, lay, level, condense=True)
+    else:
+        _, cost = stretch_phases(phase_sequence, lay, condense=True)
+    if not cost or cost['weeks'] >= cost['written_weeks']:
+        return None
+    return {'text': f"Finish sooner: {cost['weeks']} weeks instead of {cost['written_weeks']}.",
+            'note': f"The method allows it: every session, in order, on {lay} days a week.",
+            'patch': {'schedule_fit': {'mode': 'condense'}}}
