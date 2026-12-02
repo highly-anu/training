@@ -2610,6 +2610,77 @@ with a wrong clock or date, a hand edit and any future writer can still do it.
 5. `test_added_sessions.py` / `test_program_history_sql.py`: a past-day save is refused
    and the timeline is unchanged; a today-or-later save still continues the block.
 
+### 28. Profile-aware generation: every refusal explained, every choice shown, days that fit — P1 · L
+
+**Why.** Building a program can fail, or come out thinner, because of what the athlete chose
+(equipment, injuries, level, days, minutes) or never chose — and the reason was often lost or
+wrong. Only the validator's refusals carried a code and a fix; a contract, a templated track
+and a composition refused in prose (some with raw ids, some blaming the wrong thing:
+`TEMPLATE_UNFILLED` never named the minutes its fit check tests first), several bodies ended
+as a 500, and the phone turned every non-2xx into "Generation failed. Please try again.".
+The phone's builder ignored the profile's weekly schedule and custom injuries. A framework's
+`applicable_when` refuses fewer days than written *and more* (Starting Strength, Wildman,
+Marcus Filly, Horsemen), and nothing can be compressed into fewer days or run over more weeks.
+
+Decided with the owner (2026-12-02): server + iPhone (the web keeps working and reads the
+better words; no new web screens); with fewer days the **athlete chooses** compress or
+stretch, each with its cost; with more days **never refuse** — the extra days rest, and
+finishing sooner is offered where the method's recovery rules allow; with an event date
+**the date wins** (no stretch). Every sentence, cause and fix is the server's.
+
+**Steps.**
+1. **Every refusal has a reason — done 2026-12-02.** `src/refusals.py` is the one shape
+   (`{code, message, suggested_fix, severity, cause, needs?, have?, fix?: {text, patch}}`);
+   the validator, the contracts (`ContractError(cause=…)`; one without a cause is the
+   engine's, `ENGINE_INVARIANT`), the templates (`generator._misfit`, `template_refusal`)
+   and the compositions answer it; a refused 200 carries `refusal.reasons`, a 422
+   `reasons`; the bodies that ended as a 500 are 422 `request` reasons.
+   `constraint_impact.follow_fixes` follows a refusal's own fixes to a program, which is
+   what `/programs/impact`'s `unblocked_by` now leads with (each entry with its `patch`),
+   and `/programs/constraint-change` says `refused` with why. `tools/check_refusals.py`
+   sweeps every track × a matrix of athletes and fails on a refusal without a known cause,
+   with an id in its words, or whose fix does not reach a program; `test_refusals.py`.
+   *Open in this step:* the composition path still runs no per-track pre-flight (each
+   engine refuses for itself); a feasible program's `EQUIPMENT_MISSING` warnings are one a
+   session (dozens), to be folded per implement when the phone lists warnings by cause. A
+   templated day left out of a week that otherwise fills still says "(equipment, injuries
+   or N minutes)" in its compromise: the per-workout cause is known (`template_misfits`)
+   and not yet said there.
+2. **The phone on step 1.** `APIClient` keeps a non-2xx body's `reasons`; one `RefusalView`
+   (the reason, needs vs has, a button per `fix.patch`) replaces the preview's cause switch,
+   the builder's generic line, the offer card's refused state and the settings sheet's two;
+   the builder prefills and sends the profile's weekly schedule and custom injuries,
+   confirms an empty equipment list as bodyweight only, clears a stale start phase on a
+   track change; Held back lists warnings by `cause`. `data/refusal_fixture.json` is what
+   its tests decode.
+3. **Each profile choice shown against the selected program.** `src/profile_effects.py`,
+   static per track (`GET /api/philosophies/<id>/profile-effects?track=`): every implement
+   `essential | used | unused` with its sessions, every injury flag `blocks | changes |
+   none`, the levels, the days and minutes — iterating the commons' and the packages' own
+   vocabulary, so a new implement or flag appears with no code; the sweep cross-checks the
+   prediction against generation. One `ChoiceEffectRow` on the phone's equipment and
+   injury tiles (builder, preview Adjust, Profile). `gen_client_vocab.py` generates the
+   constraints schema's injury enum.
+4. **Schedule fit: compress, and more days never refuse.** `constraints.schedule_fit:
+   {mode: as_written | compress | stretch | condense}` (absent = today, the golden
+   programs unchanged), a track's own `schedule_fit:` data (what may merge, what is never
+   cut; the engine's defaults recorded as an invention where the source is silent),
+   `src/schedule_fit.options` with each option's costs in the server's words.
+   `EXCESSIVE_DAYS` becomes information (the extra days rest). Compress: a templated week
+   folds a dropped day into a kept one as extra pieces where the track allows, else leaves
+   it out by `drop_order`, recorded; a contract takes the composition's ladder for one
+   track (`derived_contract`, `_cut_options` extracted). The phone's Fit card in the
+   builder's schedule step; the offer card when Profile ▸ Schedule changes.
+5. **Stretch.** Templates as one ordered run of training days laid N a week, the phase's
+   weeks, tests and deloads following the written week; then contracts on a written-week
+   clock (deload, `periods`, `weekly_volume`, `written_progress` count written weeks done).
+   Not offered with an event date. Every contract track read with `print_package.py`.
+6. **Condense.** The same machinery the other way, only where `min_spacing_days`, the
+   recovery windows and the track's `condense.max_days` allow; otherwise the option says why.
+
+Supersedes 15.2 (week templates say which check failed: done in step 1) and takes 15.8 and
+21.9 (`MINIMAL_DAYS` misleads) into step 4.
+
 ## Later
 
 Larger items from the IA review. Each needs a backend step first; none is

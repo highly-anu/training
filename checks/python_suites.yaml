@@ -38,6 +38,8 @@ suites:
   - test_phase_summary.py
   - test_devlab_trace.py
   - test_constraint_impact.py
+  - test_refusals.py                 # the refusal shape, patches, follow_fixes, one refusal a cause through the routes
+  - tools/check_refusals.py          # every track x a matrix of athletes: no refusal without the right reason (~1 min)
   - test_model_map.py                 # Dev Lab ▸ Model Interactions' map: every interaction still anchored in the code (roadmap 20.11)
   - test_portability.py               # the Dev Lab's portability report; the gaps' code anchors
   - test_package_gate.py              # one folder through the gates' own checks, as data (roadmap 20.2)

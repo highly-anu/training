@@ -1,0 +1,202 @@
+{
+ "days": {
+  "reasons": [
+   {
+    "cause": "days",
+    "code": "INSUFFICIENT_DAYS",
+    "fix": {
+     "patch": {
+      "days_per_week": 5
+     },
+     "text": "Train 5 days a week."
+    },
+    "have": {
+     "days_per_week": 3
+    },
+    "message": "CrossFit Template (Glassman) needs at least 5 training days a week; you have 3.",
+    "needs": {
+     "days_per_week_min": 5
+    },
+    "severity": "error",
+    "suggested_fix": "Train 5 days a week."
+   }
+  ],
+  "status": 200
+ },
+ "equipment": {
+  "reasons": [
+   {
+    "cause": "equipment",
+    "code": "TRAINING_CONTRACT_UNFULFILLED",
+    "fix": {
+     "patch": {
+      "equipment_add": [
+       "barbell",
+       "rack",
+       "plates"
+      ]
+     },
+     "text": "Add barbell, rack and plates to your equipment."
+    },
+    "have": {
+     "equipment": [
+      "kettlebell"
+     ]
+    },
+    "message": "Workout A: Back Squat needs barbell, rack and plates, which is not in your equipment.",
+    "needs": {
+     "equipment": [
+      "barbell",
+      "rack",
+      "plates"
+     ]
+    },
+    "severity": "error",
+    "suggested_fix": "Add barbell, rack and plates to your equipment."
+   }
+  ],
+  "status": 200
+ },
+ "injury": {
+  "reasons": [
+   {
+    "cause": "injury",
+    "code": "TRAINING_CONTRACT_UNFULFILLED",
+    "fix": {
+     "patch": {
+      "injury_flags_remove": [
+       "shoulder_impingement"
+      ]
+     },
+     "text": "This track cannot run with Shoulder Impingement marked."
+    },
+    "have": {
+     "injury_flags": [
+      "shoulder_impingement"
+     ]
+    },
+    "message": "Workout A: your injuries rule out Strict Press (Overhead), which this track cannot leave out.",
+    "needs": {
+     "exercises": [
+      "strict_press"
+     ]
+    },
+    "severity": "error",
+    "suggested_fix": "This track cannot run with Shoulder Impingement marked."
+   }
+  ],
+  "status": 200
+ },
+ "level": {
+  "reasons": [
+   {
+    "cause": "level",
+    "code": "TRAINING_CONTRACT_UNFULFILLED",
+    "fix": {
+     "patch": {
+      "track_id": "texas_method"
+     },
+     "text": "Build Texas Method instead."
+    },
+    "have": {
+     "training_level": "intermediate"
+    },
+    "message": "Linear Progression Program is written for novice athletes; at intermediate, Texas Method is the track for you.",
+    "needs": {
+     "training_levels": [
+      "novice"
+     ]
+    },
+    "severity": "error",
+    "suggested_fix": "Build Texas Method instead."
+   }
+  ],
+  "status": 200
+ },
+ "minutes": {
+  "reasons": [
+   {
+    "cause": "minutes",
+    "code": "TRAINING_CONTRACT_UNFULFILLED",
+    "fix": {
+     "patch": {
+      "session_time_minutes": 60
+     },
+     "text": "Give each session 60 minutes."
+    },
+    "have": {
+     "session_time_minutes": 30
+    },
+    "message": "Novice Linear Progression needs 60 minutes a session; 30 are available.",
+    "needs": {
+     "session_time_minutes": 60
+    },
+    "severity": "error",
+    "suggested_fix": "Give each session 60 minutes."
+   }
+  ],
+  "status": 200
+ },
+ "proficiency": {
+  "reasons": [
+   {
+    "cause": "proficiency",
+    "code": "TRAINING_CONTRACT_UNFULFILLED",
+    "fix": {
+     "patch": {
+      "confirm": {
+       "mastered_exercises": [
+        "wk_kb_clean_single",
+        "wk_kb_long_cycle_press",
+        "kb_jerk_single",
+        "wk_kb_half_snatch",
+        "wk_kb_push_press_single"
+       ]
+      }
+     },
+     "text": "Confirm that you have learned Kettlebell Clean (Single-Arm), Kettlebell Long Cycle Press, Kettlebell Jerk (Single-Arm), Kettlebell Half Snatch and Kettlebell Push Press (Single-Arm)."
+    },
+    "have": {
+     "mastered_exercises": []
+    },
+    "message": "Pentathlon Event Volume asks that you already own Kettlebell Clean (Single-Arm), Kettlebell Long Cycle Press, Kettlebell Jerk (Single-Arm), Kettlebell Half Snatch and Kettlebell Push Press (Single-Arm).",
+    "needs": {
+     "mastered_exercises": [
+      "wk_kb_clean_single",
+      "wk_kb_long_cycle_press",
+      "kb_jerk_single",
+      "wk_kb_half_snatch",
+      "wk_kb_push_press_single"
+     ]
+    },
+    "severity": "error",
+    "suggested_fix": "Confirm that you have learned Kettlebell Clean (Single-Arm), Kettlebell Long Cycle Press, Kettlebell Jerk (Single-Arm), Kettlebell Half Snatch and Kettlebell Push Press (Single-Arm)."
+   }
+  ],
+  "status": 200
+ },
+ "request": {
+  "reasons": [
+   {
+    "cause": "request",
+    "code": "REFUSED",
+    "message": "weekly_schedule names 'Funday', which is not a day of the week.",
+    "severity": "error",
+    "suggested_fix": null
+   }
+  ],
+  "status": 422
+ },
+ "track": {
+  "reasons": [
+   {
+    "cause": "track",
+    "code": "TRACK_NOT_FOUND",
+    "message": "Philosophy 'crossfit' has no track 'no_such_track': ['constantly_varied', 'five_on_two_off']",
+    "severity": "error",
+    "suggested_fix": null
+   }
+  ],
+  "status": 422
+ }
+}

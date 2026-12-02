@@ -143,7 +143,7 @@ def test_actual_bells_and_mastery_are_not_guessed():
     p, _, _ = plan(injury_flags=['lumbar_disc'])
     assert not p['weeks']
     p, _, _ = plan(track='pentathlon', session_time_minutes=90)
-    assert not p['weeks'] and 'mastery' in p['validation_errors'][0]['message']
+    assert not p['weeks'] and p['validation_errors'][0]['cause'] == 'proficiency'
 
 
 def test_optional_modules_and_spacing_across_weeks():
@@ -182,7 +182,7 @@ def test_api_rejects_failed_contract_without_persisting():
     # Answered as every infeasible request is (200, `validation.feasible: false`,
     # the reason in `detail`) so both builders show it; never saved.
     assert r.status_code == 200
-    assert not r.get_json()['validation']['feasible'] and 'mastery' in r.get_json()['detail']
+    assert not r.get_json()['validation']['feasible'] and 'already own' in r.get_json()['detail']
     save.assert_not_called()
 
 

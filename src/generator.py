@@ -215,18 +215,148 @@ def _fits_as_written(arch: dict, constraints: dict, phase: str, populate) -> boo
     """Whether the athlete can do a named workout as written: their level, the
     phase, every piece of its equipment (open space is assumed) and every
     movement fillable (an injury or a phase exclusion can rule one out)."""
+    return _misfit(arch, constraints, phase, populate) is None
+
+
+def _misfit(arch: dict, constraints: dict, phase: str, populate) -> dict | None:
+    """Why the athlete cannot do a named workout as written, or None when they
+    can: `{cause, ...}` with `cause` one of level, phase, equipment, injury or
+    movement (a slot nothing fills, for a reason that is not the athlete's),
+    and what it needs — the levels it is written for, the equipment missing,
+    the flags in the way. The checks are `_fits_as_written`'s, in its order."""
     level = constraints.get('training_level', 'intermediate')
     if arch.get('training_levels') and level not in arch['training_levels']:
-        return False
+        return {'cause': 'level', 'training_levels': list(arch['training_levels'])}
     if arch.get('applicable_phases') and phase not in arch['applicable_phases']:
-        return False
+        return {'cause': 'phase'}
     have = set(constraints.get('equipment') or []) | {'open_space'}
-    if not set(arch.get('required_equipment') or []) <= have:
-        return False
+    missing = sorted(set(arch.get('required_equipment') or []) - have)
+    if missing:
+        return {'cause': 'equipment', 'equipment': missing}
     populated = populate(arch)
-    return bool(populated.get('archetype')) and all(
-        ea.get('exercise') is not None or ea.get('meta') or (ea.get('slot') or {}).get('skip_exercise')
-        for ea in populated.get('exercises', []))
+    if not populated.get('archetype'):
+        return {'cause': 'movement'}
+    for ea in populated.get('exercises', []):
+        if ea.get('exercise') is not None or ea.get('meta') or (ea.get('slot') or {}).get('skip_exercise'):
+            continue
+        blocked = ea.get('blocked_by') or {}
+        if blocked.get('cause') == 'injury' or (ea.get('injury_skip') and not blocked):
+            return {'cause': 'injury', 'flags': list(blocked.get('flags') or [])}
+        if blocked.get('cause') == 'equipment':
+            return {'cause': 'equipment', 'equipment': sorted(blocked.get('needs') or [])}
+        if blocked.get('cause') == 'level':
+            return {'cause': 'level', 'training_levels': [blocked['level']] if blocked.get('level') else []}
+        return {'cause': 'phase' if blocked.get('cause') == 'phase' else 'movement'}
+    return None
+
+
+def _whole_refusal(exc, attempt, constraints: dict, error, limit: int = 12) -> None:
+    """Everything of one cause a contract refuses for, gathered into its fix.
+
+    A contract stops at the first thing in the way — one movement's barbell,
+    then the next one's rings — so its fix alone only uncovered the next
+    refusal. `attempt(constraints)` builds the program again with the fix
+    applied; while it refuses for the same cause, that fix joins this one
+    (`exc.patch`, `exc.fix`, `exc.needs`). The sentence stays the first."""
+    from . import refusals
+    cause, merged = getattr(exc, 'cause', None), dict(getattr(exc, 'patch', None) or {})
+    if cause not in ('equipment', 'injury', 'proficiency') or not merged:
+        return
+    said = [exc.fix] if exc.fix else []
+    for _ in range(limit):
+        try:
+            attempt(refusals.apply_patch(constraints, merged))
+            break
+        except error as nxt:
+            if getattr(nxt, 'cause', None) != cause or not getattr(nxt, 'patch', None):
+                break
+            grown = refusals.merge_patches([merged, nxt.patch])
+            if grown == merged:
+                break
+            merged = grown
+            if nxt.fix and nxt.fix not in said:
+                said.append(nxt.fix)
+    exc.patch = merged
+    if cause == 'equipment':
+        missing = merged.get('equipment_add') or []
+        exc.fix = f"Add {refusals.words(refusals.equipment_names(missing))} to your equipment."
+        exc.needs = {**(exc.needs or {}), 'equipment': missing}
+    elif cause == 'injury':
+        flags = merged.get('injury_flags_remove') or []
+        data = loader.load_injury_flags()
+        names = [(data.get(f) or {}).get('name') or str(f).replace('_', ' ') for f in flags]
+        exc.fix = f"This track cannot run with {refusals.words(names)} marked."
+    else:
+        exc.fix = ' '.join(said)
+
+
+def template_refusal(misfits: dict, constraints: dict) -> list[dict]:
+    """Why none of a templated track's named workouts can be done, as reasons:
+    one for each cause that keeps workouts out, the one behind the most first.
+    `misfits` is {archetype id: its `_misfit`, or {'cause': 'minutes', 'minutes': n}}."""
+    from . import levels as _levels, refusals
+    level = constraints.get('training_level', 'intermediate')
+    by_cause: dict = {}
+    for why in misfits.values():
+        by_cause.setdefault(why['cause'], []).append(why)
+    total = len(misfits)
+    out = []
+
+    def count(n: int) -> str:
+        return "All of this track's named workouts" if n == total else \
+            f"{n} of this track's {total} named workouts"
+
+    for cause, found in sorted(by_cause.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        n = count(len(found))
+        if cause == 'equipment':
+            missing = sorted({e for w in found for e in w.get('equipment') or []})
+            names = refusals.words(refusals.equipment_names(missing)) or 'equipment'
+            out.append(refusals.reason(
+                'TEMPLATE_UNFILLED',
+                f"{n} need equipment you do not have ({names}).",
+                cause='equipment', fix=f'Add {names} to your equipment.',
+                needs={'equipment': missing}, have={'equipment': sorted(constraints.get('equipment') or [])},
+                patch={'equipment_add': missing} if missing else None))
+        elif cause == 'level':
+            written = sorted({lv for w in found for lv in w.get('training_levels') or []}, key=_levels.rank)
+            nearest = min(written, key=lambda lv: abs(_levels.rank(lv) - _levels.rank(level))) if written else None
+            out.append(refusals.reason(
+                'TEMPLATE_UNFILLED',
+                f"{n} are written for "
+                f"{refusals.words(written) or 'another level'} athletes, not {level}.",
+                cause='level', fix=f'Build it at {nearest}.' if nearest else None,
+                needs={'training_levels': written}, have={'training_level': level},
+                patch={'training_level': nearest} if nearest else None))
+        elif cause == 'injury':
+            flags = sorted({f for w in found for f in w.get('flags') or []}) or \
+                list(constraints.get('injury_flags') or [])
+            known = loader.load_injury_flags()
+            names = refusals.words([(known.get(f) or {}).get('name') or str(f).replace('_', ' ') for f in flags])
+            out.append(refusals.reason(
+                'TEMPLATE_UNFILLED',
+                f"{n} have a movement your injuries rule out, "
+                'and a named workout is done as written or not at all.',
+                cause='injury', have={'injury_flags': flags},
+                fix=f'This track cannot run as written with {names} marked.' if names else None,
+                patch={'injury_flags_remove': flags} if flags else None))
+        elif cause == 'minutes':
+            need = min(int(w['minutes']) for w in found)
+            have = constraints.get('session_time_minutes')
+            out.append(refusals.reason(
+                'TEMPLATE_UNFILLED',
+                f"{n} take longer than your sessions; the shortest "
+                f'needs {need} minutes.',
+                cause='minutes', fix=f'Give each session {need} minutes.',
+                needs={'session_time_minutes': need}, have={'session_time_minutes': have},
+                patch={'session_time_minutes': need}))
+        else:
+            out.append(refusals.reason(
+                'TEMPLATE_UNFILLED',
+                f"{n} cannot be filled as written"
+                + (' in this phase.' if cause == 'phase' else '.'),
+                cause='method'))
+    return out or [refusals.reason(
+        'TEMPLATE_UNFILLED', "None of this track's named workouts can be done as written.", cause='method')]
 
 
 _GEN_DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -530,14 +660,20 @@ def generate(
     track_id = (goal.get('track') or {}).get('id')
     if goal.get('training_contract'):
         from . import training_contract
+        def _contract(with_constraints: dict, trace: bool = False) -> dict:
+            built = training_contract.generate(goal['training_contract'], entries, with_constraints,
+                                               {**data, 'injury_flags': injury_flags_data}, policy,
+                                               loader.load_all_frameworks(), trace)
+            training_contract.verify_phase_rules(built, goal)
+            return built
+
         try:
-            program = training_contract.generate(goal['training_contract'], entries, constraints,
-                                                 {**data, 'injury_flags': injury_flags_data}, policy,
-                                                 loader.load_all_frameworks(), include_trace)
-            training_contract.verify_phase_rules(program, goal)
+            program = _contract(constraints, include_trace)
         except training_contract.ContractError as exc:
+            from . import refusals
+            _whole_refusal(exc, _contract, constraints, training_contract.ContractError)
             return {'weeks': [], 'compromises': [], 'validation_errors': [
-                {'code': 'TRAINING_CONTRACT_UNFULFILLED', 'message': str(exc)}],
+                refusals.from_exception(exc, 'TRAINING_CONTRACT_UNFULFILLED')],
                 'training_contract': {'status': 'unfulfilled'}}
         program['coverage_report'] = _build_coverage_report(program, policy)
         if output_format == 'dict':
@@ -585,6 +721,9 @@ def start(goal: dict, constraints: dict, data: dict, lib: dict, policy, injury_f
     # whether each workout fits the athlete as written (per phase).
     template_rotation: dict = {}
     template_fits: dict = {}
+    # Each named workout that did not fit, with why (`_misfit`, or its minutes):
+    # what a program in which nothing fits is refused with.
+    template_misfits: dict = {}
     template_recent: list = []
     archetypes_by_id = {a['id']: a for a in archetypes}
 
@@ -596,11 +735,9 @@ def start(goal: dict, constraints: dict, data: dict, lib: dict, policy, injury_f
         _key = entry.get('phase_id') or _phase
 
         def fits(arch: dict, minutes: float) -> bool:
-            if (arch.get('duration_estimate_minutes') or 0) > minutes:
-                return False
             key = (arch['id'], _key)
             if key not in template_fits:
-                template_fits[key] = _fits_as_written(
+                template_fits[key] = _misfit(
                     arch, constraints, _phase,
                     lambda a: populate_session(
                         {'modality': a.get('modality')}, goal, constraints, exercises, archetypes,
@@ -608,7 +745,19 @@ def start(goal: dict, constraints: dict, data: dict, lib: dict, policy, injury_f
                         exercises_by_package=lib.get('exercises_by_package'), policy=policy,
                         level_seeds=lib.get('level_seeds'), exclude_exercise_ids=_excluded,
                         pinned_lifts=None, unfilled_cache={}))
-            return template_fits[key]
+            why = template_fits[key]
+            need = arch.get('duration_estimate_minutes') or 0
+            if why is None and need > minutes:
+                # Only its length is in the way (the shortest day it was asked for).
+                seen = template_misfits.get(arch['id'])
+                if seen is None or seen['cause'] == 'minutes':
+                    template_misfits[arch['id']] = {'cause': 'minutes', 'minutes': need}
+                return False
+            if why is not None:
+                template_misfits[arch['id']] = why
+                return False
+            template_misfits.pop(arch['id'], None)   # it fits somewhere: not a reason
+            return True
         return fits
 
 
@@ -834,11 +983,23 @@ def start(goal: dict, constraints: dict, data: dict, lib: dict, policy, injury_f
                     if ea.get('exercise') is None and not ea.get('injury_skip'):
                         arch_name = (populated.get('archetype') or {}).get('name', session['modality'])
                         slot_role = ea.get('slot_role', 'slot')
-                        slot_cat = (ea.get('slot') or {}).get('exercise_filter', {}).get('category', '')
-                        equip = constraints.get('equipment', [])
-                        if slot_cat and not any(slot_cat in e for e in equip):
-                            msg = (f"{arch_name}: '{slot_role}' slot requires {slot_cat} exercises "
-                                   f"— add {slot_cat} to your equipment profile to fill this slot.")
+                        # Why, as the selector found it (`blocked_by`). This used to
+                        # compare the slot's exercise *category* with the equipment
+                        # list and tell the athlete to add "strength" to their
+                        # equipment, whatever had left the slot empty.
+                        from . import refusals as _refusals
+                        blocked = ea.get('blocked_by') or {}
+                        what = (exercises.get(blocked.get('exercise')) or {}).get('name')
+                        if blocked.get('cause') == 'equipment' and blocked.get('needs'):
+                            needs = _refusals.words(_refusals.equipment_names(blocked['needs']))
+                            msg = (f"{arch_name}: '{slot_role}' is left empty — "
+                                   f"{what or 'its exercise'} needs {needs}, which is not in your equipment.")
+                        elif blocked.get('cause') == 'level':
+                            msg = (f"{arch_name}: '{slot_role}' is left empty — "
+                                   f"{what or 'its exercise'} is not unlocked at your training level yet.")
+                        elif blocked.get('cause') == 'phase':
+                            msg = (f"{arch_name}: '{slot_role}' is left empty — "
+                                   f"{what or 'its exercise'} is not part of this phase yet.")
                         else:
                             msg = (f"{arch_name}: '{slot_role}' slot skipped — no matching exercises "
                                    f"found for current equipment and training level.")
@@ -1043,15 +1204,9 @@ def start(goal: dict, constraints: dict, data: dict, lib: dict, policy, injury_f
             # Nothing of the source fits as written (Horsemen has no novice path;
             # an athlete without its gear gets none of its workouts): say so
             # rather than hand back weeks of rest.
-            level = constraints.get('training_level', 'intermediate')
             return {'weeks': [], 'compromises': all_compromises,
                     'coverage_report': _build_coverage_report({}, policy),
-                    'validation_errors': [{
-                        'code': 'TEMPLATE_UNFILLED',
-                        'message': (f"None of this track's named workouts can be done as written by a {level} "
-                                    'athlete with this equipment and these injuries.'),
-                        'suggested_fix': 'The source is written for experienced athletes with a full gym; '
-                                         'check the training level and equipment.'}]}
+                    'validation_errors': template_refusal(template_misfits, constraints)}
         program['coverage_report'] = _build_coverage_report(program, policy)
 
         if output_format == 'dict':

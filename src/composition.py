@@ -663,8 +663,8 @@ def generate(lanes: list[Lane], constraints: dict, *, num_weeks: int, first_week
             # out, a level the track is not written for): if the track cannot
             # run alone either, nothing the others give up helps.
             if getattr(failed.error, 'week_minutes', None) is None and not history \
-                    and _alone_error(lane, constraints, injury_flags):
-                return _refusal(lanes, failed, alone=True)
+                    and (alone := _alone_error(lane, constraints, injury_flags)):
+                return _refusal(lanes, failed, alone=alone)
             if failed.rules and lane.kind != 'contract':
                 # A template none of whose days could be filled: give it
                 # another day (the next of its week), else it cannot run.
@@ -695,8 +695,8 @@ def generate(lanes: list[Lane], constraints: dict, *, num_weeks: int, first_week
             lane, option = next(((l, o[0]) for l in candidates for o in [_cut_options(l, blocked, failed)] if o),
                                 (None, None))
             if lane is None:
-                return _refusal(lanes, failed, alone=failed.rules and bool(_alone_error(failed.lane, constraints,
-                                                                                         injury_flags)))
+                return _refusal(lanes, failed, alone=(_alone_error(failed.lane, constraints, injury_flags)
+                                                      if failed.rules else None))
             _, kind, mid = option
             history.append((lane, kind, mid))
             if kind == 'optional':
@@ -707,7 +707,14 @@ def generate(lanes: list[Lane], constraints: dict, *, num_weeks: int, first_week
                 lane.cuts['exposures'][mid] = lane.cuts['exposures'].get(mid, 0) + 1
     else:
         return _refusal(lanes, last)
-    merged = _merge(lanes, result, pool, day_cap)
+    try:
+        merged = _merge(lanes, result, pool, day_cap)
+    except CompositionError as exc:
+        # A day the tracks overfill after every cut: a refusal, never a 500.
+        from . import refusals
+        return {'weeks': [], 'compromises': [], 'validation_errors': [refusals.reason(
+            'COMPOSITION_UNFULFILLED', str(exc), cause='minutes',
+            fix='Give the day more time, add a training day, or drop a track.')]}
     merged['compromises'] = _cuts_said(lanes) + merged['compromises']
     if include_trace:
         merged['generation_trace'] = _trace(lanes, result, merged)
@@ -726,7 +733,7 @@ def _cuts_said(lanes: list[Lane]) -> list[str]:
     return out
 
 
-def _alone_error(lane: Lane, constraints: dict, injury_flags: dict) -> str | None:
+def _alone_error(lane: Lane, constraints: dict, injury_flags: dict) -> list[dict] | None:
     """Why the lane's track cannot run for this athlete even alone, if it
     cannot (CrossFit's named workouts for a novice): the composition is then
     not the cause, and the refusal says so."""
@@ -739,11 +746,15 @@ def _alone_error(lane: Lane, constraints: dict, injury_flags: dict) -> str | Non
     result = generate(None, {**alone, 'days_per_week': days},
                       num_weeks=len(lane.entries) or 4, output_format='dict', goal_dict=goal,
                       extra_injury_flags=injury_flags, policy=lane.policy)
-    errors = result.get('validation_errors') or []
-    return '; '.join(e['message'] for e in errors) or None
+    return result.get('validation_errors') or None
 
 
-def _refusal(lanes: list[Lane], failed: _Failed, alone: bool = False) -> dict:
+def _refusal(lanes: list[Lane], failed: _Failed, alone: list[dict] | None = None) -> dict:
+    """The composition refused, as reasons (src/refusals.py). `alone` is why the
+    failed track cannot run even by itself — then the athlete's own choice is
+    the cause and each of its reasons is kept, named for the track; otherwise
+    the cause is the composition, with what the track ran out of."""
+    from . import refusals
     others = ' and '.join(l.name for l in lanes if l is not failed.lane)
     when = ''
     if failed.entry:
@@ -756,11 +767,22 @@ def _refusal(lanes: list[Lane], failed: _Failed, alone: bool = False) -> dict:
         reason = "none of its named workouts fits as written in the time the other tracks leave"
     message = (f"{failed.lane.name}: {failed.error}" if alone
                else f"{failed.lane.name} cannot fit beside {others}{when}: {reason}")
-    return {'weeks': [], 'compromises': [], 'validation_errors': [{
-        'code': 'COMPOSITION_UNFULFILLED',
-        'message': message,
-        'suggested_fix': ('Give this track what it needs (minutes, equipment, level), or drop it.' if alone
-                          else 'Add a training day or minutes, lower its weight, or drop a track.')}]}
+    if alone:
+        reasons = []
+        for inner in alone:
+            inner = refusals.complete(inner)
+            kept = {k: inner[k] for k in ('needs', 'have') if inner.get(k)}
+            reasons.append(refusals.reason(
+                'COMPOSITION_UNFULFILLED', f"{failed.lane.name}: {inner['message']}",
+                cause=inner['cause'], patch=(inner.get('fix') or {}).get('patch'),
+                fix=inner.get('suggested_fix') or 'Give this track what it needs (minutes, equipment, level), or drop it.',
+                **kept))
+        return {'weeks': [], 'compromises': [], 'validation_errors': reasons}
+    inner_cause = getattr(failed.error, 'cause', None)
+    return {'weeks': [], 'compromises': [], 'validation_errors': [refusals.reason(
+        'COMPOSITION_UNFULFILLED', message, cause='composition',
+        fix='Add a training day or minutes, lower its weight, or drop a track.',
+        needs={'track': failed.lane.key, **({'short_of': inner_cause} if inner_cause else {})})]}
 
 
 def lane_view(program: dict, key: str) -> dict:

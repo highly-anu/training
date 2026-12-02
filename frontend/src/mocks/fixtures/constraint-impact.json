@@ -7,26 +7,79 @@
    "warnings": [
     {
      "code": "EQUIPMENT_MISSING",
-     "message": "Archetype '2 km Row — Test' requires {'rower'} — not available. This archetype will be skipped in selection.",
-     "suggested_fix": null
+     "message": "'2 km Row — Test' needs rower, which is not in your equipment. It is passed over while another session fits, and held back where none does.",
+     "suggested_fix": "Add rower to your equipment.",
+     "severity": "warning",
+     "cause": "equipment",
+     "needs": {
+      "equipment": [
+       "rower"
+      ]
+     },
+     "fix": {
+      "text": "Add rower to your equipment.",
+      "patch": {
+       "equipment_add": [
+        "rower"
+       ]
+      }
+     }
     }
    ],
    "info": [
     {
      "code": "EQUIPMENT_SCALED",
-     "message": "'Gym Jones Operator Circuit' will use equipment-limited scaling (missing: {'barbell', 'plates', 'pull_up_bar', 'rower'})."
+     "message": "'Gym Jones Operator Circuit' will use equipment-limited scaling (missing: {'barbell', 'plates', 'pull_up_bar', 'rower'}).",
+     "suggested_fix": null,
+     "severity": "info",
+     "cause": "equipment",
+     "needs": {
+      "equipment": [
+       "barbell",
+       "plates",
+       "pull_up_bar",
+       "rower"
+      ]
+     }
     },
     {
      "code": "EQUIPMENT_SCALED",
-     "message": "'Barbell Power Complex (Olympic Lift Derivatives)' will use equipment-limited scaling (missing: {'barbell', 'plates'})."
+     "message": "'Barbell Power Complex (Olympic Lift Derivatives)' will use equipment-limited scaling (missing: {'barbell', 'plates'}).",
+     "suggested_fix": null,
+     "severity": "info",
+     "cause": "equipment",
+     "needs": {
+      "equipment": [
+       "barbell",
+       "plates"
+      ]
+     }
     },
     {
      "code": "EQUIPMENT_SCALED",
-     "message": "'EMOM Strength Wave (10×1)' will use equipment-limited scaling (missing: {'barbell', 'plates', 'rack'})."
+     "message": "'EMOM Strength Wave (10×1)' will use equipment-limited scaling (missing: {'barbell', 'plates', 'rack'}).",
+     "suggested_fix": null,
+     "severity": "info",
+     "cause": "equipment",
+     "needs": {
+      "equipment": [
+       "barbell",
+       "plates",
+       "rack"
+      ]
+     }
     },
     {
      "code": "INJURY_ACTIVE",
-     "message": "Injury flag(s) ['lumbar_disc'] active — exercises using movement patterns ['ballistic', 'hip_hinge', 'loaded_carry', 'olympic_lift', 'rotation', 'scratch_shouldering'] will be excluded from selection."
+     "message": "Injury flag(s) ['lumbar_disc'] active — exercises using movement patterns ['ballistic', 'hip_hinge', 'loaded_carry', 'olympic_lift', 'rotation', 'scratch_shouldering'] will be excluded from selection.",
+     "suggested_fix": null,
+     "severity": "info",
+     "cause": "injury",
+     "have": {
+      "injury_flags": [
+       "lumbar_disc"
+      ]
+     }
     }
    ]
   },
@@ -857,38 +910,118 @@
  "refused": {
   "feasible": false,
   "refused": {
-   "detail": "Framework 'Block Periodization' requires at least 4 days/week. Athlete has 1.",
+   "detail": "Block Periodization needs at least 4 training days a week; you have 1.",
    "validation": {
     "feasible": false,
     "errors": [
      {
       "code": "INSUFFICIENT_DAYS",
-      "message": "Framework 'Block Periodization' requires at least 4 days/week. Athlete has 1.",
-      "suggested_fix": "Increase days_per_week to 4, or see goal.framework_selection.alternatives for lower-day options."
+      "message": "Block Periodization needs at least 4 training days a week; you have 1.",
+      "suggested_fix": "Train 4 days a week.",
+      "severity": "error",
+      "cause": "days",
+      "needs": {
+       "days_per_week_min": 4
+      },
+      "have": {
+       "days_per_week": 1
+      },
+      "fix": {
+       "text": "Train 4 days a week.",
+       "patch": {
+        "days_per_week": 4
+       }
+      }
      }
     ],
     "warnings": [
      {
       "code": "EQUIPMENT_MISSING",
-      "message": "Archetype '2 km Row — Test' requires {'rower'} — not available. This archetype will be skipped in selection.",
-      "suggested_fix": null
+      "message": "'2 km Row — Test' needs rower, which is not in your equipment. It is passed over while another session fits, and held back where none does.",
+      "suggested_fix": "Add rower to your equipment.",
+      "severity": "warning",
+      "cause": "equipment",
+      "needs": {
+       "equipment": [
+        "rower"
+       ]
+      },
+      "fix": {
+       "text": "Add rower to your equipment.",
+       "patch": {
+        "equipment_add": [
+         "rower"
+        ]
+       }
+      }
      }
     ],
     "info": [
      {
       "code": "EQUIPMENT_SCALED",
-      "message": "'Gym Jones Operator Circuit' will use equipment-limited scaling (missing: {'barbell', 'plates', 'pull_up_bar', 'rower'})."
+      "message": "'Gym Jones Operator Circuit' will use equipment-limited scaling (missing: {'barbell', 'plates', 'pull_up_bar', 'rower'}).",
+      "suggested_fix": null,
+      "severity": "info",
+      "cause": "equipment",
+      "needs": {
+       "equipment": [
+        "barbell",
+        "plates",
+        "pull_up_bar",
+        "rower"
+       ]
+      }
      },
      {
       "code": "EQUIPMENT_SCALED",
-      "message": "'Barbell Power Complex (Olympic Lift Derivatives)' will use equipment-limited scaling (missing: {'barbell', 'plates'})."
+      "message": "'Barbell Power Complex (Olympic Lift Derivatives)' will use equipment-limited scaling (missing: {'barbell', 'plates'}).",
+      "suggested_fix": null,
+      "severity": "info",
+      "cause": "equipment",
+      "needs": {
+       "equipment": [
+        "barbell",
+        "plates"
+       ]
+      }
      },
      {
       "code": "EQUIPMENT_SCALED",
-      "message": "'EMOM Strength Wave (10×1)' will use equipment-limited scaling (missing: {'barbell', 'plates', 'rack'})."
+      "message": "'EMOM Strength Wave (10×1)' will use equipment-limited scaling (missing: {'barbell', 'plates', 'rack'}).",
+      "suggested_fix": null,
+      "severity": "info",
+      "cause": "equipment",
+      "needs": {
+       "equipment": [
+        "barbell",
+        "plates",
+        "rack"
+       ]
+      }
      }
     ]
-   }
+   },
+   "reasons": [
+    {
+     "code": "INSUFFICIENT_DAYS",
+     "message": "Block Periodization needs at least 4 training days a week; you have 1.",
+     "suggested_fix": "Train 4 days a week.",
+     "severity": "error",
+     "cause": "days",
+     "needs": {
+      "days_per_week_min": 4
+     },
+     "have": {
+      "days_per_week": 1
+     },
+     "fix": {
+      "text": "Train 4 days a week.",
+      "patch": {
+       "days_per_week": 4
+      }
+     }
+    }
+   ]
   },
   "reference": {
    "equipment": [
@@ -910,17 +1043,19 @@
    "injury_flags": []
   },
   "lifted": [
-   "equipment",
    "schedule"
   ],
   "lifts": {
-   "equipment": "add barbell, box, dumbbell, parallettes, plates, pool, pull_up_bar, rack, rings, rower, ruck_pack",
-   "schedule": "5 days, 90 min"
+   "schedule": "Train 4 days a week."
   },
   "unblocked_by": [
    {
     "cause": "schedule",
-    "text": "5 days, 90 min"
+    "kind": "days",
+    "text": "Train 4 days a week.",
+    "patch": {
+     "days_per_week": 4
+    }
    }
   ],
   "reference_generates": false

@@ -23,7 +23,17 @@ from .selector import _equipment_ok, _injury_exclusions
 
 
 class ContractError(ValueError):
-    """The requested program cannot fulfil an essential methodology rule."""
+    """The requested program cannot fulfil an essential methodology rule.
+
+    Raised with a `cause` where the athlete's own choice is in the way
+    (equipment, injury, level, proficiency, days, minutes), with what it needs,
+    what they have and a `patch` that would lift it (src/refusals.py). Without
+    one it is an authoring or engine fault, and is said as ours."""
+
+    def __init__(self, message: str, *, cause: str | None = None, fix: str | None = None,
+                 patch: dict | None = None, needs: dict | None = None, have: dict | None = None):
+        super().__init__(message)
+        self.cause, self.fix, self.patch, self.needs, self.have = cause, fix, patch, needs, have
 
 
 def resolve_model(framework: dict, modality: str, modalities: dict) -> str:
@@ -860,9 +870,53 @@ def _choose(block: dict, module: dict, exercises: dict, constraints: dict, block
         if not _ruled_out(exercises[eid], constraints, blocked):
             return eid
     if len(block_options(block)) > 1:
-        names = ', '.join(exercises[e].get('name', e) for e in block_options(block))
-        raise ContractError(f"{module['id']}: none of {names} fits the equipment or injuries.")
+        raise _no_option(block, module, exercises, constraints, blocked)
     return block['exercise_id']
+
+
+def _no_option(block: dict, module: dict, exercises: dict, constraints: dict,
+               blocked: tuple | None) -> ContractError:
+    """Why none of a block's declared movements can be done: the injuries when
+    they rule out every one whatever the equipment, else the equipment the
+    first one an injury leaves is missing."""
+    from . import refusals
+    options = [exercises[e] for e in block_options(block)]
+    names = refusals.words([ex.get('name', ex['id']) for ex in options])
+    where = module.get('name', module['id'])
+    open_ = [ex for ex in options if not _injured(ex, constraints, blocked)]
+    if not open_:
+        flags = list(constraints.get('injury_flags') or [])
+        return ContractError(
+            f"{where}: your injuries rule out {names}, and the method names no other movement for it.",
+            cause='injury', have={'injury_flags': flags},
+            needs={'exercises': [ex['id'] for ex in options]},
+            **_injury_fix(options, constraints, flags))
+    have = set(constraints.get('equipment') or [])
+    missing = [item for item in open_[0].get('equipment') or [] if item not in have]
+    said = refusals.words(refusals.equipment_names(missing)) or 'equipment'
+    return ContractError(
+        f"{where}: {names} cannot be done with your equipment; {open_[0].get('name', open_[0]['id'])} "
+        f"needs {said}.",
+        cause='equipment', needs={'equipment': missing}, have={'equipment': sorted(have)},
+        fix=f"Add {said} to your equipment.", patch={'equipment_add': missing})
+
+
+def _injury_fix(options: list, constraints: dict, flags: list) -> dict:
+    """The fix for an injury refusal: the flags that rule the movements out, by
+    name. Removing a flag is the athlete's call; the sentence only says which."""
+    from . import blockers, loader, refusals
+    data = loader.load_injury_flags()
+    hit = []
+    for ex in options:
+        for flag, _why in blockers.flag_hits(ex, flags, data):
+            if flag not in hit:
+                hit.append(flag)
+    hit = hit or list(flags)
+    if not hit:
+        return {}
+    names = [(data.get(f) or {}).get('name') or str(f).replace('_', ' ') for f in hit]
+    return {'fix': f"This track cannot run with {refusals.words(names)} marked.",
+            'patch': {'injury_flags_remove': hit}}
 
 
 def _keep(block: dict, module: dict) -> float:
@@ -895,8 +949,12 @@ def _assignment(block: dict, module: dict, exercises: dict, constraints: dict,
     if not _equipment_ok(ex, set(constraints.get('equipment') or [])):
         have = set(constraints.get('equipment') or [])
         missing = [item for item in ex.get('equipment') or [] if item not in have]
-        raise ContractError(f"{module['id']}: {ex.get('name', eid)} needs {', '.join(missing) or 'equipment'}, "
-                            'which is not in your equipment.')
+        from . import refusals
+        said = refusals.words(refusals.equipment_names(missing)) or 'equipment'
+        raise ContractError(f"{module.get('name', module['id'])}: {ex.get('name', eid)} needs {said}, "
+                            'which is not in your equipment.',
+                            cause='equipment', needs={'equipment': missing}, have={'equipment': sorted(have)},
+                            fix=f"Add {said} to your equipment.", patch={'equipment_add': missing})
     slot = {'role': f"{module['id']}_{block['role']}", 'slot_type': block['slot_type'],
             'notes': block.get('notes', ''), 'exercise_filter': {'exercise_ids': [eid]}}
     if 'standard' in block:
@@ -1244,7 +1302,11 @@ def active_modules(contract: dict, constraints: dict) -> list[dict]:
         if by_days:
             counts = {int(k): v for k, v in by_days.items()}
             if days < min(counts):
-                raise ContractError(f"{m['name']} needs at least {min(counts)} training days a week.")
+                raise ContractError(f"{m['name']} needs at least {min(counts)} training days a week; you have {days}.",
+                                    cause='days', needs={'days_per_week_min': min(counts)},
+                                    have={'days_per_week': days},
+                                    fix=f"Train {min(counts)} days a week.",
+                                    patch={'days_per_week': min(counts)})
             n = counts[max(k for k in counts if k <= days)]
             if not n:
                 continue
@@ -1255,7 +1317,7 @@ def active_modules(contract: dict, constraints: dict) -> list[dict]:
     return out
 
 
-def _level_refusal(contract: dict, level: str) -> str:
+def _level_refusal(contract: dict, level: str) -> ContractError:
     """Why a level is refused, naming the package's track written for it if
     there is one (an intermediate on Starting Strength's novice progression
     is sent to the Texas Method), else the levels its tracks are written for."""
@@ -1267,12 +1329,19 @@ def _level_refusal(contract: dict, level: str) -> str:
     fits = [tid for tid, t in (document.get('tracks') or {}).items() if level in (t.get('training_levels') or [])]
     levels = contract['training_levels']
     who = levels[0] if len(levels) == 1 else f"{', '.join(levels[:-1])} and {levels[-1]}"
+    more = {'cause': 'level', 'needs': {'training_levels': list(levels)}, 'have': {'training_level': level}}
     if fits:
-        return f"{this} is written for {who} athletes; at {level}, {names.get(fits[0], fits[0])} is the track for you."
+        other = names.get(fits[0], fits[0])
+        return ContractError(
+            f"{this} is written for {who} athletes; at {level}, {other} is the track for you.",
+            fix=f"Build {other} instead.", patch={'track_id': fits[0]}, **more)
     written = sorted({lv for t in (document.get('tracks') or {}).values() for lv in t.get('training_levels') or []},
                      key=_levels.rank)
-    return (f"{this} is written for {who} athletes, and no track of this "
-            f"program is written for {level} (they cover {', '.join(written)}).")
+    nearest = min(levels, key=lambda lv: abs(_levels.rank(lv) - _levels.rank(level)))
+    return ContractError(
+        f"{this} is written for {who} athletes, and no track of this "
+        f"program is written for {level} (they cover {', '.join(written)}).",
+        fix=f"Build it at {nearest}.", patch={'training_level': nearest}, **more)
 
 
 def start(contract: dict, entries: list, constraints: dict, data: dict, policy,
@@ -1286,15 +1355,18 @@ def start(contract: dict, entries: list, constraints: dict, data: dict, policy,
         raise ContractError('Module contracts currently support one methodology at a time; a blend needs an explicit composition contract.')
     level = constraints.get('training_level', 'intermediate')
     if level not in contract['training_levels']:
-        raise ContractError(_level_refusal(contract, level))
+        raise _level_refusal(contract, level)
     implement = contract.get('implement') or {}
     if implement.get('count', 1) > 1:
         from . import implements
         need, key = implement['count'], implements.count_key(implement['equipment'])
         count = constraints.get(key, 0)
         if isinstance(count, bool) or not isinstance(count, int) or count < need:
-            raise ContractError(f'This track requires {implements.number(need)} matching '
-                                f"{implements.plural_label(implement['equipment'])}; confirm {key} of at least {need}.")
+            what = f"{implements.number(need)} matching {implements.plural_label(implement['equipment'])}"
+            raise ContractError(f'This track is done with {what}, of the same weight.',
+                                cause='proficiency', needs={key: need},
+                                have={key: count if isinstance(count, int) and not isinstance(count, bool) else 0},
+                                fix=f'Confirm that you have {what}.', patch={'confirm': {key: need}})
     modules = active_modules(contract, constraints)
     if not modules:
         raise ContractError('No training modules are defined for this level.')
@@ -1309,7 +1381,15 @@ def start(contract: dict, entries: list, constraints: dict, data: dict, policy,
                and set(m.get('requires_mastery') or []) - learned]
     for m in modules:
         if set(m.get('requires_mastery') or []) - learned:
-            raise ContractError(f"{m['id']}: confirm mastery of {m['requires_mastery']} before using this track.")
+            from . import refusals
+            owed = [e for e in m['requires_mastery'] if e not in learned]
+            by_id = data['exercises_by_package'].get(contract['package']) or {}
+            said = refusals.words([(by_id.get(e) or {}).get('name') or str(e).replace('_', ' ') for e in owed])
+            raise ContractError(f"{m.get('name', m['id'])} asks that you already own {said}.",
+                                cause='proficiency', needs={'mastered_exercises': owed},
+                                have={'mastered_exercises': sorted(learned)},
+                                fix=f'Confirm that you have learned {said}.',
+                                patch={'confirm': {'mastered_exercises': owed}})
         if m['archetype_id'] not in {a['id'] for a in data['archetypes'] if a.get('_package') == contract['package']}:
             raise ContractError(f"{m['id']}: its declared archetype is absent from the package.")
     # Each module's heavily loaded regions, read from its archetype, so the
@@ -1435,8 +1515,13 @@ def start(contract: dict, entries: list, constraints: dict, data: dict, policy,
         for m in modules:
             if not m.get('optional') and estimates[m['id']] > cap:
                 # Say which and by how much, not that "the budget cannot fit".
+                need = int(math.ceil(estimates[m['id']]))
                 raise ContractError(f"{m['name']} needs {estimates[m['id']]:g} minutes a session; "
-                                    f"{cap:g} are available.")
+                                    f"{cap:g} are available.",
+                                    cause='minutes', needs={'session_time_minutes': need},
+                                    have={'session_time_minutes': cap},
+                                    fix=f'Give each session {need} minutes.',
+                                    patch={'session_time_minutes': need})
         from . import standard_tests
         tests = standard_tests.tests_for_week(entry)
         if tests and not contract.get('test_module'):
@@ -1515,7 +1600,14 @@ def start(contract: dict, entries: list, constraints: dict, data: dict, policy,
             if i >= search:
                 break
         if best is None:
-            error = ContractError('Required module frequency, recovery spacing and session budget cannot all fit. Increase available time or days.')
+            sessions = sum(m['exposures_per_week'] for m in essential)
+            longest_piece = int(math.ceil(max((estimates[m['id']] for m in essential), default=0)))
+            error = ContractError(
+                f"The week's {sessions} sessions do not fit on {len(pool)} training "
+                f"day{'' if len(pool) == 1 else 's'} of {cap:g} minutes with the rest the method asks between them.",
+                cause='days', needs={'sessions_per_week': sessions, 'session_time_minutes': longest_piece},
+                have={'days_per_week': len(pool), 'session_time_minutes': cap},
+                fix='Train on more days, or give each day more time.')
             # What the week asked for, module by module, which a composition
             # weighs against the track's share of the athlete's minutes.
             error.week_minutes = sum(estimates[m['id']] * m['exposures_per_week'] for m in essential)
@@ -1630,7 +1722,12 @@ def start(contract: dict, entries: list, constraints: dict, data: dict, policy,
                     if not ex:
                         continue
                     if _ruled_out(ex, constraints, (blocked_ids, blocked_patterns)):
-                        raise ContractError(f"{m['id']}: an essential movement conflicts with an active injury restriction.")
+                        flags = list(constraints.get('injury_flags') or [])
+                        raise ContractError(
+                            f"{m.get('name', m['id'])}: your injuries rule out {ex.get('name', ex['id'])}, "
+                            'which this track cannot leave out.',
+                            cause='injury', have={'injury_flags': flags}, needs={'exercises': [ex['id']]},
+                            **_injury_fix([ex], constraints, flags))
                     if ex['id'] in (entry.get('exclude_exercises') or []):
                         raise ContractError(f"{m['id']}: an essential movement is excluded by this phase.")
                 assignments.extend(rows)
@@ -1663,7 +1760,14 @@ def start(contract: dict, entries: list, constraints: dict, data: dict, policy,
                     cursor[m['id']] += 1
             elapsed = sum(e['load']['elapsed_sec'] for e in assignments) // 60
             if elapsed > min(cap, day_cap):
-                raise ContractError(f'Day {day}: required modules need {elapsed:g} minutes; available time is {min(cap, day_cap):g}.')
+                _day_names = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
+                raise ContractError(
+                    f"{_day_names[day - 1] if 1 <= day <= 7 else f'Day {day}'}: the session needs {elapsed:g} minutes; "
+                    f"{min(cap, day_cap):g} are available.",
+                    cause='minutes', needs={'session_time_minutes': int(elapsed)},
+                    have={'session_time_minutes': min(cap, day_cap)},
+                    fix=f'Give each session {int(elapsed)} minutes.',
+                    patch={'session_time_minutes': int(elapsed)})
             first = resolved[0]
             arch = {'id': session_test['archetype'] if session_test else first['archetype_id'],
                     'name': test_arch['name'] if session_test else ' + '.join(m['name'] for m in resolved),

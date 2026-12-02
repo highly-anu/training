@@ -496,6 +496,39 @@ group's name.
 
 ## Key Engine Behaviors
 
+- **Every refusal has a reason** (`src/refusals.py`, since 2026-12-02; roadmap 28). A
+  program that is not built, and every warning beside one that is, is one shape:
+  `{code, message, suggested_fix, severity, cause, needs?, have?, fix?: {text, patch}}`.
+  `cause` is the athlete's choice behind it (`equipment`, `injury`, `level`, `proficiency`,
+  `days`, `minutes`, `phase`) or says it is not theirs (`track`, `composition`, `method`,
+  `request`, `engine`); `fix.patch` is a change to the constraints any client applies
+  without knowing the cause (`refusals.apply_patch` is its one reading: `equipment_add`,
+  `injury_flags_remove`, `training_level`, `days_per_week`, `session_time_minutes`,
+  `start_phase`, `track_id`, `confirm`). A refused generate is still 200 with
+  `validation.feasible: false`, now with `refusal.reasons` (the same entries as
+  `validation.errors`); one answered with a status is 422 `{detail, reasons}` — a body no
+  engine reads (an unknown day in `weekly_schedule`, a `num_weeks` that is no number) used
+  to leave as a 500. **Raise with a cause where the athlete's choice is in the way:**
+  `ContractError(message, cause=…, needs=…, have=…, fix=…, patch=…)`; one raised without a
+  cause is the engine's own (`ENGINE_INVARIANT`, worded as the app's fault) and the sweep
+  fails when an athlete's choice reaches one. A contract stops at the first thing in the
+  way, so `generator._whole_refusal` gathers everything of that cause into one fix; a
+  templated track says why per named workout (`generator._misfit`: level, phase,
+  equipment, injury, movement, or only its minutes) and `template_refusal` answers one
+  reason a cause, the one behind the most first. Words name things as the athlete reads
+  them — a module's name, never its id; equipment by its label; a flag by its name.
+  `constraint_impact.follow_fixes` follows a refusal's own fixes until the program
+  generates (one fix may only uncover the next: too few days, then the barbell), which is
+  what `/programs/impact`'s `unblocked_by` leads with — each entry `{cause, kind, text,
+  patch}`, `cause` still the dimension installed clients switch on (`schedule` for days
+  and minutes), several fixes together `combined` — before the old one-constraint-lifted
+  runs. `/programs/constraint-change` answers `refused: true` + `reasons` when the
+  profile's settings refuse the program. `tools/check_refusals.py` holds it: every track
+  × a matrix of athletes (a brand-new profile, no equipment, each implement it uses taken
+  away, each injury flag and all of them, every level, 1–7 days, 15/20/30 minutes); it
+  fails on a status other than 200/422, a refusal with no known cause, an id or key in its
+  words, or a fix that does not reach a program. A refusal reworded or re-caused moves the
+  golden hashes (they hash the whole answer): compare the programs first, then `--record`.
 - **Levels: written for one, done by all** (`docs/logic/levels.md`, since 2026-11-07;
   roadmap 23). A track opts in with `authored_level`; below it a `scaling_eligible`
   archetype's session is done at a share of what is written (`src/level_scaling.py`, called
@@ -1998,6 +2031,8 @@ SUPABASE_URL='' .venv/bin/python test_selection.py       # what the generator pi
 SUPABASE_URL='' .venv/bin/python test_phase_summary.py   # Program ▸ Overview's phase_summary, served and never stored
 SUPABASE_URL='' .venv/bin/python test_devlab_trace.py    # the Dev Lab's recorded trace has the server's shape; --record after a trace change
 SUPABASE_URL='' .venv/bin/python test_constraint_impact.py  # what each constraint changes against the reference, and which (Dev Lab ▸ Impact)
+SUPABASE_URL='' .venv/bin/python test_refusals.py           # the refusal shape, patches, follow_fixes, one refusal a cause through the routes; --write re-records data/refusal_fixture.json
+SUPABASE_URL='' .venv/bin/python tools/check_refusals.py [package id …] [-v]  # every track x a matrix of athletes: no refusal without the right reason; -v prints each
 SUPABASE_URL='' .venv/bin/python test_model_map.py       # Dev Lab ▸ Model Interactions' map (tools/model_map.json): each interaction anchored in the code; --write re-records the web's copy
 SUPABASE_URL='' .venv/bin/python test_portability.py     # Dev Lab ▸ Builder readiness' report; every open gap still anchored in the code, every closed one held by a test; --write re-records the web's copy
 .venv/bin/python test_package_gate.py                    # src/package_gate.check_package: one folder through the gates' checks, as data
