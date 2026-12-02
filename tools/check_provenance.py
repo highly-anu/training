@@ -20,7 +20,7 @@ from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src import goals, loader, phases, provenance, standard_tests  # noqa: E402
+from src import goals, loader, phases, provenance, refusals, standard_tests  # noqa: E402
 from src.generator import generate  # noqa: E402
 
 ALL_EQUIPMENT = [
@@ -373,9 +373,18 @@ def main() -> int:
                 for t in phases.tracks_of(phil) for ph in t['phases']]
         for profile in profiles:
             for run_goal, start in runs:
-                raw = generate(goal_id=run_goal['id'], goal_dict=run_goal,
-                               constraints={**constraints_for(profile), 'start_phase': start},
-                               num_weeks=2, output_format='dict')
+                constraints = {**constraints_for(profile), 'start_phase': start}
+                raw = {}
+                for _ in range(3):
+                    raw = generate(goal_id=run_goal['id'], goal_dict=run_goal, constraints=constraints,
+                                   num_weeks=2, output_format='dict')
+                    # A profile the track refuses (its days, its minutes, its
+                    # level) is audited as the refusal's own fix makes it: a
+                    # track no profile fits was otherwise audited for nothing.
+                    fixes = [(e.get('fix') or {}).get('patch') for e in raw.get('validation_errors') or []]
+                    if raw.get('weeks') or not any(fixes):
+                        break
+                    constraints = refusals.apply_patch(constraints, refusals.merge_patches([f for f in fixes if f]))
                 audit = audit_program(raw, policy, ex_index)
                 tried += 1
                 refused += 0 if raw.get('weeks') else 1
