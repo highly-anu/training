@@ -916,7 +916,7 @@ def _injury_fix(options: list, constraints: dict, flags: list) -> dict:
     if not hit:
         return {}
     names = [(data.get(f) or {}).get('name') or str(f).replace('_', ' ') for f in hit]
-    return {'fix': f"This track cannot run with {refusals.words(names)} marked.",
+    return {'fix': f"Build it without {refusals.words(names)} marked, only if that no longer applies to you.",
             'patch': {'injury_flags_remove': hit}}
 
 

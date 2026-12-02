@@ -11,6 +11,15 @@
        }
       },
       "text": "Compress it into your 3 days."
+     },
+     {
+      "note": "Every session is kept, in order, on your 3 days a week; the program ends later.",
+      "patch": {
+       "schedule_fit": {
+        "mode": "stretch"
+       }
+      },
+      "text": "Stretch it over 21 weeks instead of 12."
      }
     ],
     "cause": "days",
@@ -79,7 +88,7 @@
        "shoulder_impingement"
       ]
      },
-     "text": "This track cannot run with Shoulder Impingement marked."
+     "text": "Build it without Shoulder Impingement marked, only if that no longer applies to you."
     },
     "have": {
      "injury_flags": [
@@ -93,7 +102,7 @@
      ]
     },
     "severity": "error",
-    "suggested_fix": "This track cannot run with Shoulder Impingement marked."
+    "suggested_fix": "Build it without Shoulder Impingement marked, only if that no longer applies to you."
    }
   ],
   "status": 200

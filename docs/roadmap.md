@@ -2706,10 +2706,40 @@ finishing sooner is offered where the method's recovery rules allow; with an eve
    stretch beside compress — step 5); `schedule_fit.options` with costs before generating;
    a composition's tracks (they keep their own ladder); the web has no button for an
    alternative (it shows the refusal's message and first fix as before).
-5. **Stretch.** Templates as one ordered run of training days laid N a week, the phase's
-   weeks, tests and deloads following the written week; then contracts on a written-week
-   clock (deload, `periods`, `weekly_volume`, `written_progress` count written weeks done).
-   Not offered with an event date. Every contract track read with `print_package.py`.
+5a. **Stretch, templated tracks — done 2026-12-02 (iOS 1.58.0).** `schedule_fit: {mode:
+   stretch}`: a phase written week by week becomes one ordered run of its training days
+   (its templates in order, repeating as the phase does), laid so many a week
+   (`schedule_fit.stretch_phase`); the phase's weeks grow and its templates, tests (a
+   numbered week moves with its written week's last day) and length are the stretched
+   phase's from then on, so nothing downstream knows the difference. Every written workout
+   is kept in the written order (pinned on Gym Jones' Operator Fitness: four weeks of six
+   days are six weeks of four, the same workouts). A first request counts the method's
+   weeks (`num_weeks` 12 becomes 21 calendar weeks); the program answers `schedule_fit:
+   {counted: calendar}` in its constraints, and a rebuild that sends those back counts the
+   program's own weeks — a rebuild from week 4 is the same weeks. Refused with an event
+   date (`STRETCH_WITH_EVENT_DATE`), and never offered beside one. `profile-effects`
+   carries `fit`: for each day count the ways the track runs, in words; the phone's
+   builder shows them as "Fitting Your Days" (design-system §6.66) and the refusal offers
+   stretch beside compress. *Open:* what the source's week loses when its days are re-laid
+   (hard and easy days no longer where it put them) is not said beyond "in order"; a
+   stretched phase's deload cadence (no templated framework deloads on a schedule today).
+5b. **Stretch, contract tracks — done 2026-12-02.** A contract is stretched *after* it
+   is built: the program is generated exactly as written, on the least days the track is
+   written for, and its sessions are laid in order on the athlete's days
+   (`schedule_fit.relay`). So every session is the written one — loads, deload, cycle and
+   ramp position — and nothing in the contract engine counts weeks differently. Each
+   session keeps `written: {week, day}` and the program `written_weeks`;
+   `as_written_view` reads it back, which is how fidelity verifies it against its
+   contract. Confirmed progress reads it in order as before. A rebuild of its rest starts
+   the method's clock in the written week the calendar week falls in
+   (`written_position`), so it can re-lay up to a week's sessions it already laid; cursors
+   and loads follow the confirmed state, so nothing done is prescribed again. The length
+   shown before building is an estimate (`stretch_contract_phases`: optional work can add
+   a session); phases built whole show the weeks they took. The sweep holds every
+   stretched contract athlete to the as-written program, session for session and load for
+   load. *Open:* a session longer than the day it lands on (a weekly schedule with unequal
+   days) is not said; the recovery spacing a contract places by is the athlete's days'
+   now, not the method's.
 6. **Condense.** The same machinery the other way, only where `min_spacing_days`, the
    recovery windows and the track's `condense.max_days` allow; otherwise the option says why.
 

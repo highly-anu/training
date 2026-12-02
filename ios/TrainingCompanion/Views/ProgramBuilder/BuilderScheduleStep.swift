@@ -7,6 +7,14 @@ struct BuilderStep2ScheduleView: View {
     @EnvironmentObject var appState: AppState
 
     private let dayOptions = Array(2...7)
+    /// The selected track's effects document, for how it fits the days (§6.66).
+    @State private var effects: ProfileEffects? = nil
+
+    private var fitOptions: [ProfileEffects.FitOption] {
+        guard !builder.isComposed else { return [] }
+        return effects?.fit?.options(days: builder.constraints.daysPerWeek,
+                                     hasEventDate: builder.eventDate != nil) ?? []
+    }
 
     private var philosophy: PhilosophyCard? {
         appState.philosophies.first { $0.id == builder.selectedPhilosophyId }
@@ -60,6 +68,16 @@ struct BuilderStep2ScheduleView: View {
                 )
             }
 
+            // How the method runs on these days, when there is a choice
+            // (fewer days than it is written for): the server's options.
+            if fitOptions.count > 1 {
+                FitChoiceSection(options: fitOptions, selection: Binding(
+                    get: { builder.constraints.scheduleFit ?? "as_written" },
+                    set: { builder.constraints.scheduleFit = $0 == "as_written" ? nil : $0 }),
+                    stretchHidden: builder.eventDate != nil
+                        && (effects?.fit?.byDays[String(builder.constraints.daysPerWeek)] ?? []).contains { $0.mode == "stretch" })
+            }
+
             Section("Event Target (optional)") {
                 Toggle("Has Target Event", isOn: Binding(
                     get: { builder.eventDate != nil },
@@ -77,6 +95,24 @@ struct BuilderStep2ScheduleView: View {
             if builder.isComposed { builder.applyLength(ofLanes: appState.philosophies) }
             else { builder.applyLength(of: builder.track(in: philosophy)) }
         }
+        .task(id: "\(builder.selectedPhilosophyId ?? "")|\(builder.selectedTrackId ?? "")|\(builder.constraints.trainingLevel)|\(builder.isComposed)") {
+            // Several tracks share the week by their own rules: no fit to carry over.
+            guard !builder.isComposed else { effects = nil; builder.constraints.scheduleFit = nil; return }
+            effects = await appState.profileEffects(philosophyId: builder.selectedPhilosophyId,
+                                                    trackId: builder.track(in: philosophy)?.id ?? builder.selectedTrackId,
+                                                    level: builder.constraints.trainingLevel)
+        }
+        // A fit these days (or an event date) no longer offer is let go.
+        .onChange(of: builder.constraints.daysPerWeek) { _, _ in dropStaleFit() }
+        .onChange(of: builder.eventDate) { _, _ in dropStaleFit() }
+        .onChange(of: effects) { _, _ in dropStaleFit() }
+    }
+
+    private func dropStaleFit() {
+        guard let fit = effects?.fit else { return }
+        builder.constraints.scheduleFit = fit.resolved(builder.constraints.scheduleFit,
+                                                       days: builder.constraints.daysPerWeek,
+                                                       hasEventDate: builder.eventDate != nil)
     }
 
     /// The methodology's tracks, each with its own phases. One track is shown

@@ -1,18 +1,18 @@
 {
  "extra:gym_jones_trace": "f2907502187012c3f73288215219c5e9198acfec755db7437f374b0c9d79e660",
- "operator_fitness/elite/four_60": "2a31a83942b58e695dd852180f34a3faad5e67ba6699dec42c30d296d7ca5a1a",
+ "operator_fitness/elite/four_60": "f37b0b6e7ece4058cbfbcb3e7460fd316cece7f3e27abfdf01b29d4269c44185",
  "operator_fitness/elite/six_long": "38d69bb7fe1125ea1eb97904f8fa9f777a0e7071e4b7e1f35949c0ffee2770a9",
- "operator_fitness/elite/three_45": "6a45624c074839a0b4d3eedec72fcc937035b99e07cb935c7bc8beab277e1301",
- "operator_fitness/intermediate/four_60": "f443b40f8700a251f4ca33b45aad7f3a6eebd3a6d49f8f413ecd8110c397be04",
+ "operator_fitness/elite/three_45": "61967a05c3b3d7f3e596ecf18489a1172be99991ff63a2e991de44e619e7e0e0",
+ "operator_fitness/intermediate/four_60": "1267564297bfd69318dac3ecff93251fc63ce337607edd1f361df81606f64e41",
  "operator_fitness/intermediate/six_long": "8589ddb1ba2ce087b793790274fc9a07c08a850201cc4c3c91731762dc88bb72",
- "operator_fitness/intermediate/three_45": "e41c242375e8eb4692f7be1d9a8344a35e5cc9c3a8cd192d96a48713ac85a5c7",
- "operator_fitness/novice/four_60": "e4ddb84ac6e751b2582349704200d3b04ba9bcd870c5b4969ab9f40ce52f36e9",
+ "operator_fitness/intermediate/three_45": "228d0f4251e200ff428589b6e5ae2aa280e8f051dc24566489877f48b5c58d7e",
+ "operator_fitness/novice/four_60": "3ca765481e467b599cde723f33eaa9634fcbcab77f7e58c950d655e09127ef9b",
  "operator_fitness/novice/six_long": "0407d8640059265031d33e0ddbf91bfcabcdf2396b9dc05abfa4a35f71e3cf68",
- "operator_fitness/novice/three_45": "464b825224ae2766728b28063fe3c1b57225a113e3e1342f9e906339b8ebc925",
- "soldier_of_steel/intermediate/four_60": "efbb4f6cc9648e54ef4fd77e5f2d8085d30b915bf4f326465cf52a1fab9ecd80",
+ "operator_fitness/novice/three_45": "b8865daa70e31477bff1cdc1c7348e198d71b09f91dab7bd86d4df7e7c282ae7",
+ "soldier_of_steel/intermediate/four_60": "743cf9b6fe27f0ee5aeed7630023932b121680c77e83535a29f8affb85ae7f64",
  "soldier_of_steel/intermediate/six_long": "f074b908e79a9b8066ccdc92b9de813e8c5d4588a07242638685b695e09c35d3",
- "soldier_of_steel/intermediate/three_45": "eee43b1ceab899373df52ba882d96ba1043804457b493c60bd9f1b06dccd335e",
- "soldier_of_steel/novice/four_60": "dcc4dbf0f1b0b3244d09c7f7f5d718747286f3b587f7fcfc0389ee292fc469d0",
+ "soldier_of_steel/intermediate/three_45": "fde9a3ce5f51498366d69ddc10aecaf53c074f8601088befe024761376bd3bdf",
+ "soldier_of_steel/novice/four_60": "a52fb8f07a72f8608e0f20e7701bb37a700699dc9a33bf90a66a3f3f798c8c2b",
  "soldier_of_steel/novice/six_long": "7ef0ea456a4197ef5c0ebcbb62be8a97ceb18a09cf20defbaa09732c23fdebeb",
- "soldier_of_steel/novice/three_45": "d19e6d229fe949aca966e0f6258b0f427ab8d3751c161b96f399a67518f83693"
+ "soldier_of_steel/novice/three_45": "e4e8b8721de0abfc147ed59eb4fc86a77f2d33b8a8a29ebf3aaff5a4bbd49057"
 }
