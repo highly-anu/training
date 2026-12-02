@@ -101,6 +101,12 @@ struct ProgramBuilderFlow: View {
             builder.constraints.trainingLevel = appState.profile.trainingLevel
             builder.constraints.equipment = appState.profile.equipment
             builder.constraints.injuryFlags = appState.profile.injuryFlags
+            // The days the athlete has said they train (Profile ▸ Schedule).
+            // The builder used to start at four whatever the profile said,
+            // and the program then differed from the profile the day it began.
+            if let days = ProgramConstraintsDiff.daysPerWeek(appState.profile.weeklySchedule), days > 0 {
+                builder.constraints.daysPerWeek = min(max(days, 2), 7)
+            }
         }
         .onChange(of: builder.didSucceed) { _, succeeded in
             if succeeded { dismiss() }
@@ -129,7 +135,12 @@ struct ProgramBuilderFlow: View {
         // program started wherever the server defaulted.
         var constraints = builder.constraints
         constraints.trackId = builder.selectedTrackId
-        constraints.startPhase = builder.eventDate == nil ? builder.startPhaseId : nil
+        // A start phase belongs to its track: a level changed in step 3 can
+        // move the athlete to another track (`track_for_level`), whose phases
+        // are its own — the old one's id was refused as not in the track.
+        let phases = builder.track(in: appState.philosophies.first { $0.id == builder.selectedPhilosophyId })?.phases ?? []
+        let startPhase = builder.startPhaseId.flatMap { id in phases.contains { $0.id == id } ? id : nil }
+        constraints.startPhase = builder.eventDate == nil ? startPhase : nil
         constraints.phase = nil
         constraints.trainingPhase = nil
 
@@ -164,7 +175,10 @@ struct ProgramBuilderFlow: View {
             let draft = try await api.generateProgramPreview(request)
             builder.preview = PreviewDraft(request: request, draft: draft)
         } catch {
-            builder.generationError = "Generation failed. Please try again."
+            // The server's own reason when it gave one (an unknown track, a
+            // composition that cannot be read); never a bare "failed".
+            builder.generationError = RefusalWords.message(
+                for: error, fallback: "The program could not be built. Try again.")
         }
     }
 }

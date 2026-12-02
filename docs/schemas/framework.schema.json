@@ -166,6 +166,29 @@
         }
       }
     },
+    "schedule_fit": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the source allows when an athlete trains fewer days than the week is written for and asks for it compressed (src/schedule_fit.py). Leave it out where the source says nothing: the engine's defaults then apply (two different categories may share a day, at most two of the week's own workouts a day) and are the app's invention, not the method's.",
+      "properties": {
+        "compress": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "merge": {
+              "type": "array",
+              "description": "The pairs of day categories that may share a day. When given, only these pairs merge.",
+              "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "string", "pattern": "^[a-z0-9_]+$"}}
+            },
+            "never": {
+              "type": "array",
+              "description": "Categories that are left out rather than merged into another day (a long day, a test).",
+              "items": {"type": "string", "pattern": "^[a-z0-9_]+$"}
+            }
+          }
+        }
+      }
+    },
     "fixed_days": {
       "type": "boolean",
       "description": "A week-templated framework whose weeks run on the weekdays they are written on: no day is dropped for an athlete with fewer training days, moved onto a preferred day or off a rest day (src/week_template.plan_week). A track laid out by hand says so; a source's week does not."

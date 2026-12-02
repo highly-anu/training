@@ -285,7 +285,7 @@ def _whole_refusal(exc, attempt, constraints: dict, error, limit: int = 12) -> N
         flags = merged.get('injury_flags_remove') or []
         data = loader.load_injury_flags()
         names = [(data.get(f) or {}).get('name') or str(f).replace('_', ' ') for f in flags]
-        exc.fix = f"This track cannot run with {refusals.words(names)} marked."
+        exc.fix = f"Build it without {refusals.words(names)} marked, only if that no longer applies to you."
     else:
         exc.fix = ' '.join(said)
 
@@ -337,7 +337,7 @@ def template_refusal(misfits: dict, constraints: dict) -> list[dict]:
                 f"{n} have a movement your injuries rule out, "
                 'and a named workout is done as written or not at all.',
                 cause='injury', have={'injury_flags': flags},
-                fix=f'This track cannot run as written with {names} marked.' if names else None,
+                fix=f'Build it without {names} marked, only if that no longer applies to you.' if names else None,
                 patch={'injury_flags_remove': flags} if flags else None))
         elif cause == 'minutes':
             need = min(int(w['minutes']) for w in found)
@@ -642,6 +642,84 @@ def generate(
                     'validation_errors': list(validation.errors)}
         return format_program({'weeks': []}, goal, constraints, validation)
 
+    # More days than the method is written for: it runs on its written days
+    # (each engine takes the best spaced of the athlete's) and the rest stay
+    # rest days. Said once, and recorded on the program (`schedule_fit`).
+    from .validator import written_days_cap
+    fit = None
+    cap = written_days_cap(goal, constraints)
+    if cap:
+        asked = constraints.get('days_per_week', 5)
+        fit = {'mode': 'as_written', 'written_days': cap, 'days': asked,
+               'text': next((i['message'] for i in validation.info if i['code'] == 'EXTRA_DAYS_REST'), None)}
+        constraints = {**constraints, 'days_per_week': cap}
+
+    from . import schedule_fit
+    fit_mode = schedule_fit.mode(constraints)
+
+    def _fitted(program):
+        if fit_mode == 'compress' and isinstance(program, dict) and program.get('weeks') \
+                and not program.get('schedule_fit'):
+            # A templated track: what each week folded or left out is in its
+            # compromises (week_template.plan_week); the program says it ran compressed.
+            folded = [c for c in program.get('compromises', []) if 'share a day' in c or 'leaves out' in c]
+            if folded:
+                program['schedule_fit'] = {'mode': 'compress', 'days': constraints.get('days_per_week'),
+                                           'costs': [{'kind': 'merged' if 'share a day' in c else 'left_out',
+                                                      'text': c} for c in folded]}
+        if stretch_cost and isinstance(program, dict) and program.get('weeks'):
+            days = constraints.get('days_per_week', 5)
+            text = schedule_fit.stretch_cost_text(stretch_cost, days)
+            program['schedule_fit'] = {'mode': 'stretch', 'days': days, 'counted': 'calendar', **stretch_cost,
+                                       'costs': [{'kind': 'weeks_added', 'text': text}]}
+            program['compromises'] = [text, *[c for c in program.get('compromises', []) if c != text]]
+            # The phases as this program runs them, for whoever shows or stores its goal.
+            program['phase_sequence'] = goal['phase_sequence']
+        if fit and isinstance(program, dict) and program.get('weeks'):
+            program['schedule_fit'] = fit
+            if fit['text'] and fit['text'] not in program.get('compromises', []):
+                program['compromises'] = [fit['text'], *program.get('compromises', [])]
+        return program
+
+    # Stretch: the track's phases laid on the athlete's days, over more weeks
+    # (src/schedule_fit.py). The goal the rest of this run reads is the
+    # stretched one — entries, a regenerate's replay, the tests' weeks.
+    stretch_cost = None
+    if fit_mode == 'stretch' and not goal.get('training_contract') \
+            and schedule_fit.can_stretch(goal.get('phase_sequence') or []):
+        written_seq = goal['phase_sequence']
+        now_days = constraints.get('days_per_week', 5)
+        stretched_seq, stretch_cost = schedule_fit.stretch_phases(written_seq, now_days)
+        if stretch_cost and phase_schedule:
+            # Only when something would be stretched: on the days the source
+            # trains, a stored fit beside an event date changes nothing.
+            from . import refusals
+            return {'weeks': [], 'compromises': [], 'validation_errors': [refusals.reason(
+                'STRETCH_WITH_EVENT_DATE',
+                'A stretched program ends later than it is written to, so it cannot be aimed at an event date.',
+                cause='days', fix='Remove the event date, or compress the program instead.',
+                alternatives=[schedule_fit.compress_fix(constraints.get('days_per_week', 0))])]}
+        was_days = schedule_fit.counted_days(constraints)
+        if was_days and was_days != now_days and not phase_schedule:
+            # A rebuild of a stretched program's rest on other days: its weeks
+            # were counted on the old days. The same training days, on the new.
+            start_id = phases.resolve_start_phase(written_seq, constraints.get('start_phase'),
+                                                  constraints.get('training_phase'))
+            phase = next((p for p in written_seq if p.get('phase_id') == start_id), written_seq[0])
+            most = max((len([d for d in w if d != 'rest']) for w in phase.get('week_templates') or [[]]), default=1)
+            at, num_weeks = schedule_fit.rebase(constraints.get('periodization_week', 1) or 1, num_weeks,
+                                                min(was_days, most), min(now_days, most))
+            constraints = {**constraints, 'periodization_week': at}
+        if stretch_cost and not phase_schedule:
+            if not schedule_fit.counted_in_calendar_weeks(constraints):
+                # A first request counts the method's weeks; the program runs longer.
+                num_weeks = schedule_fit.stretched_weeks(
+                    written_seq, stretched_seq,
+                    phases.resolve_start_phase(written_seq, constraints.get('start_phase'),
+                                               constraints.get('training_phase')),
+                    num_weeks, constraints.get('days_per_week', 5))
+            goal = {**goal, 'phase_sequence': stretched_seq}
+
     # --- Build week entries --------------------------------------------------
     if phase_schedule:
         entries = phase_schedule
@@ -660,22 +738,190 @@ def generate(
     track_id = (goal.get('track') or {}).get('id')
     if goal.get('training_contract'):
         from . import training_contract
-        def _contract(with_constraints: dict, trace: bool = False) -> dict:
-            built = training_contract.generate(goal['training_contract'], entries, with_constraints,
+        def _contract(with_constraints: dict, trace: bool = False, contract: dict | None = None) -> dict:
+            built = training_contract.generate(contract or goal['training_contract'], entries, with_constraints,
                                                {**data, 'injury_flags': injury_flags_data}, policy,
                                                loader.load_all_frameworks(), trace)
             training_contract.verify_phase_rules(built, goal)
             return built
 
-        try:
-            program = _contract(constraints, include_trace)
-        except training_contract.ContractError as exc:
+        def _refused(exc) -> dict:
             from . import refusals
             _whole_refusal(exc, _contract, constraints, training_contract.ContractError)
+            if getattr(exc, 'cause', None) == 'days' and fit_mode != 'compress':
+                # Too few days has two ways out: more days, or the program compressed.
+                exc.alternatives = [schedule_fit.compress_fix(constraints.get('days_per_week', 0))]
             return {'weeks': [], 'compromises': [], 'validation_errors': [
                 refusals.from_exception(exc, 'TRAINING_CONTRACT_UNFULFILLED')],
                 'training_contract': {'status': 'unfulfilled'}}
+
+        # Stretch: the program built exactly as written (on the least days the
+        # track is written for), then its sessions laid in order on the
+        # athlete's days (schedule_fit.relay). Deloads, periods and volume
+        # ramps are the method's, by construction.
+        relaid = None
+        from .validator import written_days_floor
+        floor = written_days_floor(goal, constraints)
+        asked = constraints.get('days_per_week', 5)
+        was_days = schedule_fit.counted_days(constraints) if fit_mode == 'stretch' else None
+        if was_days and floor and was_days != asked and was_days < floor and not phase_schedule:
+            # A rebuild of a stretched program's rest on other days: its weeks
+            # were counted on the old days (so many sessions a week).
+            _start = phases.resolve_start_phase(goal['phase_sequence'], constraints.get('start_phase'),
+                                                constraints.get('training_phase'))
+            _per = schedule_fit.contract_sessions(goal['training_contract'], _start, floor,
+                                                  constraints.get('training_level'))
+            _at, num_weeks = schedule_fit.rebase(constraints.get('periodization_week', 1) or 1, num_weeks,
+                                                 was_days, asked if asked < floor else _per)
+            constraints = {**constraints, 'periodization_week': _at}
+            if asked >= floor:
+                # Enough days now: the rest runs as written, from that written week.
+                entries = _build_phase_entries(goal['phase_sequence'], _start, _at, num_weeks,
+                                               first_week_number=start_week_number or 1)
+        if fit_mode == 'stretch' and floor and asked < floor:
+            from . import refusals
+            if phase_schedule:
+                return {'weeks': [], 'compromises': [], 'validation_errors': [refusals.reason(
+                    'STRETCH_WITH_EVENT_DATE',
+                    'A stretched program ends later than it is written to, so it cannot be aimed at an event date.',
+                    cause='days', fix='Remove the event date, or compress the program instead.',
+                    alternatives=[schedule_fit.compress_fix(asked)])]}
+            contract, level = goal['training_contract'], constraints.get('training_level')
+            written_seq = goal['phase_sequence']
+            stretched_seq, estimate = schedule_fit.stretch_contract_phases(written_seq, contract, floor, asked, level)
+            calendar = schedule_fit.counted_in_calendar_weeks(constraints)
+            start_id = phases.resolve_start_phase(written_seq, constraints.get('start_phase'),
+                                                  constraints.get('training_phase'))
+            at = constraints.get('periodization_week', 1) or 1
+            if calendar:
+                # A rebuild of its rest: the method's clock starts in the written
+                # week this calendar week falls in, and builds enough to fill the weeks asked.
+                phase = next((p for p in written_seq if p.get('phase_id') == start_id), written_seq[0])
+                written_at = schedule_fit.written_position(contract, phase, floor, asked, at, level)
+                per_week = schedule_fit.contract_sessions(contract, start_id, floor, level)
+                written_count = -(-num_weeks * asked // per_week) + 1
+                # Never past the track's end: the rest of the track is then
+                # laid whole (it may run a week over what was asked for).
+                to_end, seen = 0, False
+                for p in written_seq:
+                    if p.get('phase_id') == start_id:
+                        seen = True
+                        to_end += int(p.get('weeks') or 1) - written_at + 1
+                    elif seen:
+                        to_end += int(p.get('weeks') or 1)
+                reaches_end = written_count >= to_end > 0
+                written_count = min(written_count, to_end) if to_end > 0 else written_count
+            else:
+                written_at, written_count, reaches_end = at, num_weeks, True
+            before = 0
+            for p in written_seq:
+                if p.get('phase_id') == start_id:
+                    break
+                before += int(p.get('weeks') or 1)
+            first_written = (before + written_at) if calendar else (start_week_number or 1)
+            entries = _build_phase_entries(written_seq, start_id, written_at, written_count,
+                                           first_week_number=first_written)
+            # The days it is laid on, and the shortest of them: every session
+            # must fit the day it lands on, as it must as written.
+            named = sorted(constraints.get('preferred_days') or [])
+            pool = named[:asked] if len(named) >= asked else list(schedule_fit._SPREAD[max(1, min(asked, 7))])
+            configs = constraints.get('day_configs') or {}
+            day_minutes = [configs[d].get('minutes', 0) for d in pool if d in configs]
+            as_written = {k: v for k, v in constraints.items()
+                          if k not in ('weekly_schedule', 'day_configs', 'preferred_days', 'forced_rest_days',
+                                       'weekday_session_minutes', 'weekend_session_minutes', 'allow_split_sessions')}
+            as_written['days_per_week'] = floor
+            if day_minutes:
+                as_written['session_time_minutes'] = min(day_minutes)
+            try:
+                built = _contract(as_written, include_trace)
+            except training_contract.ContractError as exc:
+                return _refused(exc)
+            relaid = schedule_fit.relay(built, asked, pool,
+                                        first_week_number=start_week_number or 1,
+                                        first_week_in_phase=at if calendar else 1)
+            if calendar and not reaches_end:
+                relaid['weeks'] = relaid['weeks'][:num_weeks]
+            # The phases as the program runs them: the weeks it took where a
+            # whole phase was built, the estimate for the rest.
+            ran = {}
+            for w in relaid['weeks']:
+                ran[w.get('phase_id')] = ran.get(w.get('phase_id'), 0) + 1
+            built_weeks = {}
+            for w in built['weeks']:
+                built_weeks[w.get('phase_id')] = built_weeks.get(w.get('phase_id'), 0) + 1
+            shown = [({**q, 'weeks': ran[p.get('phase_id')], 'written_weeks': int(p.get('weeks') or 1)}
+                      if not calendar and built_weeks.get(p.get('phase_id')) == int(p.get('weeks') or 1) else q)
+                     for p, q in zip(written_seq, stretched_seq)]
+            cost = {'written_weeks': sum(int(p.get('weeks') or 1) for p in written_seq),
+                    'weeks': sum(int(p.get('weeks') or 1) for p in shown),
+                    'phases': [{'phase_id': p.get('phase_id'), 'name': p.get('name') or p.get('phase_id'),
+                                'written_weeks': int(p.get('weeks') or 1), 'weeks': int(q.get('weeks') or 1)}
+                               for p, q in zip(written_seq, shown) if q is not p]}
+            text = schedule_fit.stretch_cost_text(cost, asked)
+            relaid['schedule_fit'] = {'mode': 'stretch', 'days': asked, 'written_days': floor,
+                                      'counted': 'calendar', **cost,
+                                      'costs': [{'kind': 'weeks_added', 'text': text}]}
+            relaid['compromises'] = [text, *[c for c in relaid.get('compromises') or [] if c != text]]
+            relaid['phase_sequence'] = shown
+        try:
+            program = relaid if relaid is not None else _contract(constraints, include_trace)
+        except training_contract.ContractError as exc:
+            if fit_mode != 'compress' or getattr(exc, 'cause', None) != 'days':
+                return _refused(exc)
+            # Compress: the ladder for one track (src/schedule_fit.py) — the
+            # contract cut as little as fits the days, each cut said.
+            days = constraints.get('days_per_week', 0)
+            try:
+                program, cuts = schedule_fit.compress_contract(
+                    goal['training_contract'], days,
+                    lambda c: _contract(constraints, include_trace, c), training_contract.ContractError)
+            except training_contract.ContractError as last:
+                # Nothing more can be cut (a session the track tests on, a rule
+                # of its own a cut would break): said as that, with the reason.
+                name = (goal.get('track') or {}).get('name') or 'This track'
+                # The fewest days it can be compressed into: the fix.
+                least = None
+                for more in range(days + 1, 8):
+                    wider = {**constraints, 'days_per_week': more}
+                    try:
+                        try:
+                            _contract(wider)
+                        except training_contract.ContractError as exc_more:
+                            if getattr(exc_more, 'cause', None) != 'days':
+                                raise
+                            schedule_fit.compress_contract(goal['training_contract'], more,
+                                                           lambda c, w=wider: _contract(w, False, c),
+                                                           training_contract.ContractError)
+                        least = more
+                        break
+                    except training_contract.ContractError:
+                        continue
+                final = training_contract.ContractError(
+                    f"{name} cannot be compressed into {days} training day{'' if days == 1 else 's'} "
+                    f"a week without breaking the method's own rules. {last}",
+                    cause='days', have={'days_per_week': days},
+                    needs={'days_per_week_min': least} if least else getattr(last, 'needs', None),
+                    fix=f'Train {least} days a week: the fewest it can be compressed into.' if least
+                    else 'Train on more days.',
+                    patch={'days_per_week': least} if least else None)
+                return _refused(final)
+            costs = schedule_fit.cut_costs(goal['training_contract'], cuts, days)
+            program['training_contract'] = {**program.get('training_contract', {}), 'days': days,
+                                            **({'cuts': cuts} if schedule_fit.has_cuts(cuts) else {})}
+            program['schedule_fit'] = {'mode': 'compress', 'days': days, 'costs': costs}
+            program['compromises'] = [c['text'] for c in costs] + list(program.get('compromises') or [])
+        if fit_mode == 'compress' and not program.get('schedule_fit') and \
+                any(i['code'] == 'DAYS_COMPRESSED' for i in validation.info):
+            # Fewer days than the method's least, and the contract placed it
+            # without a cut: its sessions share days.
+            text = (f"On {constraints.get('days_per_week')} training days the week's sessions share days "
+                    "where the method allows; nothing is cut.")
+            program['schedule_fit'] = {'mode': 'compress', 'days': constraints.get('days_per_week'),
+                                       'costs': [{'kind': 'merged', 'text': text}]}
+            program['compromises'] = [text, *(program.get('compromises') or [])]
         program['coverage_report'] = _build_coverage_report(program, policy)
+        _fitted(program)
         if output_format == 'dict':
             return program
         return format_program(program, goal, constraints, validation)
@@ -683,7 +929,7 @@ def generate(
     run.prime(entries)
     for week_index, entry in enumerate(entries):
         run.week(week_index, entry)
-    return run.finish(entries, output_format, validation)
+    return _fitted(run.finish(entries, output_format, validation))
 
 
 class ProgramRun(NamedTuple):

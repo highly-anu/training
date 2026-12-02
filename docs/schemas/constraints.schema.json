@@ -127,10 +127,18 @@
       "items": {
         "type": "string",
         "enum": [
-          "knee_meniscus_post_op", "shoulder_impingement", "shoulder_instability",
-          "lumbar_disc", "ankle_sprain", "wrist_injury",
-          "hip_flexor_strain", "tennis_elbow", "golfers_elbow", "neck_strain",
-          "achilles_tendinopathy", "patellar_tendinopathy"
+          "knee_meniscus_post_op",
+          "shoulder_impingement",
+          "shoulder_instability",
+          "lumbar_disc",
+          "ankle_sprain",
+          "wrist_injury",
+          "hip_flexor_strain",
+          "tennis_elbow",
+          "golfers_elbow",
+          "neck_strain",
+          "achilles_tendinopathy",
+          "patellar_tendinopathy"
         ]
       },
       "default": []
