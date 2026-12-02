@@ -139,6 +139,9 @@ struct ProgramPreviewView: View {
         }
         .sheet(isPresented: $adjusting) {
             PreviewAdjustSheet(constraints: request.constraints, edits: edits,
+                               // One track's effects; a composition's tracks each have their own.
+                               philosophyId: request.sourceIds.count == 1 ? request.sourceIds.first : nil,
+                               trackId: request.constraints.trackId ?? draft.weeks.first?.trackId,
                                onEditSchedule: onEditSchedule.map { action in { adjusting = false; action() } }) { c in
                 adjusting = false
                 Task { await repreview(c) }
@@ -690,11 +693,18 @@ private struct PreviewAdjustSheet: View {
     let edits: Int
     let onEditSchedule: (() -> Void)?
     let onApply: (GenerateConstraints) -> Void
+    let philosophyId: String?
+    let trackId: String?
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var appState: AppState
+    /// What each choice does to the draft's track (§6.65).
+    @State private var effects: ProfileEffects? = nil
 
-    init(constraints: GenerateConstraints, edits: Int, onEditSchedule: (() -> Void)?,
-         onApply: @escaping (GenerateConstraints) -> Void) {
+    init(constraints: GenerateConstraints, edits: Int, philosophyId: String? = nil, trackId: String? = nil,
+         onEditSchedule: (() -> Void)?, onApply: @escaping (GenerateConstraints) -> Void) {
         _constraints = State(initialValue: constraints)
+        self.philosophyId = philosophyId
+        self.trackId = trackId
         self.edits = edits
         self.onEditSchedule = onEditSchedule
         self.onApply = onApply
@@ -715,8 +725,8 @@ private struct PreviewAdjustSheet: View {
                 } footer: {
                     Text("Change what the program is built for and preview it again. Your profile stays as it is.")
                 }
-                EquipmentToggleSection(selection: $constraints.equipment)
-                InjuryToggleSection(selection: $constraints.injuryFlags)
+                EquipmentToggleSection(selection: $constraints.equipment, effects: effects)
+                InjuryToggleSection(selection: $constraints.injuryFlags, effects: effects)
                 if let onEditSchedule {
                     Section {
                         Button("Change the schedule", action: onEditSchedule)
@@ -731,6 +741,10 @@ private struct PreviewAdjustSheet: View {
                             .font(.footnote).foregroundStyle(AppColor.warning)
                     }
                 }
+            }
+            .task(id: constraints.trainingLevel) {
+                effects = await appState.profileEffects(philosophyId: philosophyId, trackId: trackId,
+                                                        level: constraints.trainingLevel)
             }
             .navigationTitle("Adjust")
             .navigationBarTitleDisplayMode(.inline)

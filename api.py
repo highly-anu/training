@@ -1037,6 +1037,24 @@ def philosophy_for_me(philosophy_id):
     return jsonify(out), status
 
 
+@app.get('/api/philosophies/<philosophy_id>/profile-effects')
+@static_json
+def philosophy_profile_effects(philosophy_id):
+    """How each profile choice bears on one track, before anything is
+    generated (src/profile_effects.py): every implement `essential | used |
+    unused`, every injury flag `blocks | changes | none`, the levels, the days
+    and minutes it is written for — each with the server's sentence. `?track=`
+    (else the primary track) and `?level=` (a contract's modules differ by
+    level). Static data, no user; tools/check_refusals.py holds it to what the
+    generator then does."""
+    from src import profile_effects
+    doc = profile_effects.effects(philosophy_id, request.args.get('track') or None,
+                                  request.args.get('level') or None)
+    if doc is None:
+        return jsonify({'error': f'Unknown philosophy or track: {philosophy_id}'}), 404
+    return jsonify(doc)
+
+
 @app.get('/api/philosophies/<philosophy_id>/describe')
 @static_json
 def describe_philosophy(philosophy_id):

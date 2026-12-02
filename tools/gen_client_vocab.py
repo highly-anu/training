@@ -342,6 +342,15 @@ KIND_ENUMS = (('constraints', '"training_phase": {'), ('philosophy', '"kind": {'
 
 INTENSITY_ENUMS = (('archetype', '"intensity": {'),)
 
+# The injury flags an athlete can mark (data/commons/constraints/injury_flags.yaml):
+# the constraints schema kept its own list, which a new flag had to be added to by hand.
+FLAG_ENUMS = (('constraints', '"injury_flags": {\n'),)
+
+
+def load_injury_flag_ids() -> list[str]:
+    with open(os.path.join(COMMONS, 'constraints', 'injury_flags.yaml'), encoding='utf-8') as fh:
+        return [f['id'] for f in yaml.safe_load(fh)['injury_flags']]
+
 
 def load_intensities() -> list[str]:
     """The intensities an author may write (data/commons/intensities.yaml)."""
@@ -390,7 +399,8 @@ def outputs() -> dict[str, str]:
             out[path] = render_schema(fh.read(), anchor, ids + (['none'] if with_none else []))
     levels = [lv['id'] for lv in load_levels()]
     kinds = [k for k, _ in phases]
-    for enums, values in ((LEVEL_ENUMS, levels), (KIND_ENUMS, kinds), (INTENSITY_ENUMS, load_intensities())):
+    for enums, values in ((LEVEL_ENUMS, levels), (KIND_ENUMS, kinds), (INTENSITY_ENUMS, load_intensities()),
+                          (FLAG_ENUMS, load_injury_flag_ids())):
         for name, anchor in enums:
             path = os.path.join(ROOT, 'docs', 'schemas', f'{name}.schema.json')
             if path not in out:

@@ -13,7 +13,11 @@ seven days, short sessions — and each answer is held to:
   * the fix is right: following the refusal's own fixes (constraint_impact.
     follow_fixes, what the preview's "what would let it build" runs) reaches a
     program. A refusal with nothing the athlete can change must say so by its
-    cause (`method`, `track`), and one that offers a fix that leads nowhere fails.
+    cause (`method`, `track`), and one that offers a fix that leads nowhere fails;
+  * what the track's profile effects say before anything is generated
+    (src/profile_effects.py) is what happens: an implement said `essential` is
+    refused for the equipment when it alone is taken away and no other is, and a
+    flag said to `block` is refused for the injury.
 
     SUPABASE_URL='' .venv/bin/python tools/check_refusals.py              # every track
     SUPABASE_URL='' .venv/bin/python tools/check_refusals.py crossfit     # one package
@@ -161,6 +165,10 @@ def check_track(job: tuple[str, str]) -> dict:
     body = {'philosophy_id': pid, 'track_id': tid, 'num_weeks': WEEKS}
     status, program = _post(client, {**body, 'constraints': base})
     failures, said, runs = [], [], 0
+    from src import profile_effects
+    document = profile_effects.effects(pid, tid, base['training_level'])
+    predicted = {'equipment': {e['id']: e['status'] for e in document['equipment']},
+                 'injuries': {f['id']: f['status'] for f in document['injuries']}} if document else None
     if status != 200 or not program.get('weeks'):
         failures.append(('the athlete it is written for', [f'does not generate: {program.get("detail")}']))
     for name, constraints in athletes(base, program if status == 200 else {}):
@@ -182,6 +190,24 @@ def check_track(job: tuple[str, str]) -> dict:
         found, reasons = problems_of(st, answer, follow)
         if found:
             failures.append((name, found))
+        # The static answer against the generated one.
+        kind, _, what = name.partition(' ')
+        def refused_for(got: dict, why: list) -> set:
+            return set() if got.get('weeks') else {r.get('cause') for r in why or []}
+
+        for word, table, stops, cause in (('without', 'equipment', 'essential', 'equipment'),
+                                          ('with', 'injuries', 'blocks', 'injury')):
+            if not predicted or kind != word or what not in predicted[table]:
+                continue
+            says, causes = predicted[table][what], refused_for(answer, reasons)
+            if (says == stops) != (cause in causes) and says != stops:
+                # Two weeks may hold only workouts the choice rules out while
+                # the track has others: judged on the whole track.
+                st2, whole = _post(client, {k: v for k, v in request.items() if k != 'num_weeks'})
+                causes = refused_for(whole, (whole.get('refusal') or {}).get('reasons'))
+            if (says == stops) != (cause in causes):
+                failures.append((name, [f"profile effects say {what}: {says}, and the program is "
+                                        + (f"refused for {', '.join(sorted(causes))}" if causes else 'built')]))
         if reasons:
             said.append((name, [(r.get('cause'), r.get('message'), (r.get('fix') or {}).get('text')) for r in reasons]))
     return {'track': f'{pid}/{tid}', 'failures': failures, 'said': said, 'runs': runs}

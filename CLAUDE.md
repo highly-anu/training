@@ -176,6 +176,7 @@ All prefixed `/api/`:
 | GET | `/analytics/specs` | every philosophy's analytics spec, described (`src/analytics/describe.py`) |
 | GET | `/explore/links` | Explore's lineage: the movements (patterns exercises declare) and every link between neighbouring levels — philosophy→framework (by track and phase), framework→modality, modality→archetype, archetype→exercise (the selector's slot rule: `exercise_ids`, else the pattern filter, within the package), exercise→movement, and the exercise progression (`requires` ∪ `unlocks`); `equipment` — what each exercise and archetype needs as the generator reads it (all of it, open space free), for Explore ▸ Equipment, pinned to `selector._equipment_ok` and the archetype filter by `test_explore_links.py` (`src/explore_links.py`); static, built once |
 | GET | `/philosophies/glance` | Every philosophy's comparable facts — weeks, days, minutes, levels, equipment, modality mix, intensity, what progress is and the standards, counts, and each track and phase in numbers (every phase's seven `days` as modalities: the source's week where it writes one, else one week generated as the app lays it out — `explore_philosophy.example_days`, marked `daysExample`) — the same keys for every philosophy (`explore_philosophy.glance`; `glance` on the describe document too): Explore's landing cards, the page's header and the comparison; static |
+| GET | `/philosophies/<id>/profile-effects?track=&level=` | How each profile choice bears on one track before anything is generated (`src/profile_effects.py`): every implement `essential · used · unused`, every injury flag `blocks · changes · none`, each level, the days and minutes it is written for, each with the server's sentence; 404 for an unknown philosophy or track; static |
 | GET | `/philosophies/<id>/describe` | Explore ▸ Philosophies' page as the package writes it (`src/explore_philosophy.py`): each track's phases with their words, tests and the week from what builds it — a training contract's modules, the phase's `week_templates` days, else the framework's sessions per week — the modality mix (a track's weighted by phase weeks), the rules, inventions and open questions of `fidelity.yaml`, every session grouped (template category, contract module, modality, tests) with each slot's exercises by the selector's rule (`explore_links.slot_exercises`), its `blocks` and its `icon`; static, built once per process. The web page (`components/explore/philosophy/`) only lays it out: a hero and four sections in the URL (`view=overview|program|sessions|method`, `session=<archetype id>`), Sessions being the session browser (`components/sessions/SessionBrowser.tsx`, frontend-design §13.7, §13.13) |
 | GET | `/philosophies/compare?ids=a,b[,c]` | Two or three philosophies side by side (`src/explore_compare.compare`): each glance with its method words, what every one shares, what only one has and (with three) what two hold — bias, equipment, standards (`testedBy` on a shared one) — which rows read alike (`same`, for "Only differences"), one track scale, and each pair's likeness (`similarity.philosophy_similarity`). 422 for fewer than two or more than three ids, 404 for an unknown one; static, built per request (no cache per id list) |
 | POST | `/philosophies/<id>/for-me` | The comparison's "for you": one track (`track_id`, else the primary) generated at its full length (≤ 30 weeks) on the stored profile (`src/profile_constraints.py` — level, equipment, injuries, weekly schedule as the builders copy them; what the profile lacks, and a contract's entry, assumed and named in `assumed`), never saved, summarised (`explore_compare.for_athlete`): feasible or why not, days · sessions · minutes a week, mix, intensity in the glance's bands, phases, held back, missing equipment and the sessions skipped for it, tests. A heavy run (429 while the athlete's last is in flight, kept 10 min); one philosophy a request, so both clients fill the columns one after another |
@@ -496,6 +497,25 @@ group's name.
 
 ## Key Engine Behaviors
 
+- **Each profile choice is answered before anything is generated** (`src/profile_effects.py`,
+  since 2026-12-02; roadmap 28.3). `GET /api/philosophies/<id>/profile-effects?track=&level=`
+  (static) says, for one track at one level, what every implement (`essential | used |
+  unused`), every injury flag (`blocks | changes | none`) and every level does to it, each
+  with the server's sentence. It iterates `equipment.items()`, `loader.load_injury_flags()`
+  and `levels.order()` — a new implement or flag is answered with no code — and generates
+  nothing: a track is its **units** (a contract's modules at that level, a templated
+  track's named workouts, the pools that only open or close a day left out), each with the
+  slots it must fill, and a choice is judged by which units it takes out. The rules are
+  the engines' own and must stay so: a contract's `optional` block and a module's
+  `drop_when_injured` are left out rather than refused; a slot whose own movement pattern
+  a flag excludes is skipped whatever it lists (`selector._slot_injury_blocked`); a flag's
+  `modified_exercises` substitute fills neither a contract's block nor a named workout; a
+  contract reads its package's own copy of an exercise. `tools/check_refusals.py` holds
+  the reading to the generator (an implement said `essential` is refused for the equipment
+  when it alone is taken away, and no other is; the same for a flag that `blocks`):
+  **change an engine's leave-out rule and that sweep says where this reading is now
+  wrong.** The phone draws the sentence under every equipment and injury toggle
+  (`ChoiceEffectRow`, design-system §6.65). `test_profile_effects.py`.
 - **Every refusal has a reason** (`src/refusals.py`, since 2026-12-02; roadmap 28). A
   program that is not built, and every warning beside one that is, is one shape:
   `{code, message, suggested_fix, severity, cause, needs?, have?, fix?: {text, patch}}`.
@@ -2039,6 +2059,7 @@ SUPABASE_URL='' .venv/bin/python test_selection.py       # what the generator pi
 SUPABASE_URL='' .venv/bin/python test_phase_summary.py   # Program ▸ Overview's phase_summary, served and never stored
 SUPABASE_URL='' .venv/bin/python test_devlab_trace.py    # the Dev Lab's recorded trace has the server's shape; --record after a trace change
 SUPABASE_URL='' .venv/bin/python test_constraint_impact.py  # what each constraint changes against the reference, and which (Dev Lab ▸ Impact)
+SUPABASE_URL='' .venv/bin/python test_profile_effects.py    # how each profile choice bears on a track, read from the package; --write re-records data/profile_effects_fixture.json
 SUPABASE_URL='' .venv/bin/python test_refusals.py           # the refusal shape, patches, follow_fixes, one refusal a cause through the routes; --write re-records data/refusal_fixture.json
 SUPABASE_URL='' .venv/bin/python tools/check_refusals.py [package id …] [-v]  # every track x a matrix of athletes: no refusal without the right reason; -v prints each
 SUPABASE_URL='' .venv/bin/python test_model_map.py       # Dev Lab ▸ Model Interactions' map (tools/model_map.json): each interaction anchored in the code; --write re-records the web's copy

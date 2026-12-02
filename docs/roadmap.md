@@ -2660,14 +2660,24 @@ finishing sooner is offered where the method's recovery rules allow; with an eve
    per-day minutes would change every phone-built program; it belongs with the Fit card);
    custom injuries are not sent (a phone-made one is a description with nothing it rules
    out, so the engine would read it as nothing).
-3. **Each profile choice shown against the selected program.** `src/profile_effects.py`,
-   static per track (`GET /api/philosophies/<id>/profile-effects?track=`): every implement
-   `essential | used | unused` with its sessions, every injury flag `blocks | changes |
-   none`, the levels, the days and minutes — iterating the commons' and the packages' own
-   vocabulary, so a new implement or flag appears with no code; the sweep cross-checks the
-   prediction against generation. One `ChoiceEffectRow` on the phone's equipment and
-   injury tiles (builder, preview Adjust, Profile). `gen_client_vocab.py` generates the
-   constraints schema's injury enum.
+3. **Each profile choice shown against the selected program — done 2026-12-02 (iOS
+   1.56.0).** `src/profile_effects.py`, static per track and level
+   (`GET /api/philosophies/<id>/profile-effects?track=&level=`): every implement
+   `essential | used | unused`, every injury flag `blocks | changes | none`, the levels,
+   the days and minutes — each with the server's sentence, iterating the commons' and the
+   packages' own vocabulary, so a new implement or flag is answered with no code. Nothing
+   is generated: a track is read as its units (a contract's modules at the level, a
+   templated track's named workouts) and a choice judged by which units it takes out, by
+   the engines' own rules (an `optional` block, `drop_when_injured`, the slot-level injury
+   rule; no substitute in a block or a named workout). `tools/check_refusals.py`
+   cross-checks it against generation for every implement a track uses and every flag.
+   `profile_effects.summary` turns it into reasons for one athlete. On the phone
+   `ChoiceEffectRow` (design-system §6.65) puts the sentence under every equipment and
+   injury toggle in the builder's Constraints step and the preview's Adjust, and marks a
+   choice that stops the track. `gen_client_vocab.py` generates the constraints schema's
+   injury enum. *Open:* Profile ▸ Equipment and the Athlete tab's injuries (tile grids of
+   their own) do not show the active program's effects yet; a composition shows none
+   (each track has its own); days and minutes are in the document but drawn in step 4.
 4. **Schedule fit: compress, and more days never refuse.** `constraints.schedule_fit:
    {mode: as_written | compress | stretch | condense}` (absent = today, the golden
    programs unchanged), a track's own `schedule_fit:` data (what may merge, what is never

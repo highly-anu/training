@@ -588,6 +588,18 @@ final class APIClient {
         return .serverErrorDetail(status, detail(from: data) ?? fallback)
     }
 
+    /// How each profile choice bears on one track
+    /// (`GET /philosophies/<id>/profile-effects`); static.
+    func fetchProfileEffects(philosophyId: String, trackId: String?, level: String?) async throws -> ProfileEffects {
+        var query = URLComponents()
+        query.queryItems = [trackId.map { URLQueryItem(name: "track", value: $0) },
+                            level.map { URLQueryItem(name: "level", value: $0) }].compactMap { $0 }
+        let id = philosophyId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? philosophyId
+        let suffix = (query.percentEncodedQuery ?? "").isEmpty ? "" : "?\(query.percentEncodedQuery ?? "")"
+        return try JSONDecoder().decode(ProfileEffects.self,
+                                        from: try await get("/philosophies/\(id)/profile-effects\(suffix)"))
+    }
+
     /// The heavy comparison routes answer 429 while another run is in flight.
     struct Busy: LocalizedError {
         var errorDescription: String? { "The server is still working on an earlier request. Try again in a moment." }

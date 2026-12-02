@@ -1,0 +1,418 @@
+{
+ "days": {
+  "max": 4,
+  "min": 3,
+  "written": 3
+ },
+ "engine": "contract",
+ "equipment": [
+  {
+   "id": "barbell",
+   "label": "Barbell",
+   "of": 1,
+   "out": 1,
+   "sessions": 1,
+   "status": "essential",
+   "text": "Needed: Linear Progression Program cannot run without barbell."
+  },
+  {
+   "id": "rack",
+   "label": "Rack",
+   "of": 1,
+   "out": 1,
+   "sessions": 1,
+   "status": "essential",
+   "text": "Needed: Linear Progression Program cannot run without rack."
+  },
+  {
+   "id": "plates",
+   "label": "Plates",
+   "of": 1,
+   "out": 1,
+   "sessions": 1,
+   "status": "essential",
+   "text": "Needed: Linear Progression Program cannot run without plates."
+  },
+  {
+   "id": "kettlebell",
+   "label": "Kettlebell",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "dumbbell",
+   "label": "Dumbbell",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "pull_up_bar",
+   "label": "Pull-up Bar",
+   "of": 1,
+   "out": 0,
+   "sessions": 1,
+   "status": "used",
+   "text": "Used by its session; without it that movement is left out or another takes its place."
+  },
+  {
+   "id": "rings",
+   "label": "Rings",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "parallettes",
+   "label": "Parallettes",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "hangboard",
+   "label": "Hangboard",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "rope",
+   "label": "Rope Climb",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "box",
+   "label": "Box",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "dip_belt",
+   "label": "Dip Belt",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "rower",
+   "label": "Rower",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "bike",
+   "label": "Assault Bike",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "ski_erg",
+   "label": "Ski Erg",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "pool",
+   "label": "Pool (Swimming)",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "ruck_pack",
+   "label": "Ruck Pack",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "sandbag",
+   "label": "Sandbag",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "jump_rope",
+   "label": "Jump Rope",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "resistance_band",
+   "label": "Resistance Band",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "ghd",
+   "label": "GHD",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "medicine_ball",
+   "label": "Medicine Ball",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "sled",
+   "label": "Sled",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "tire",
+   "label": "Tire",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "sledgehammer",
+   "label": "Sledgehammer",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "cable_machine",
+   "label": "Cable Machine",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "hurdles",
+   "label": "Hurdles",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "agility_ladder",
+   "label": "Agility Ladder",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  },
+  {
+   "id": "training_partner",
+   "label": "Training Partner",
+   "of": 1,
+   "out": 0,
+   "sessions": 0,
+   "status": "unused",
+   "text": "Not used by Linear Progression Program."
+  }
+ ],
+ "injuries": [
+  {
+   "id": "knee_meniscus_post_op",
+   "name": "Knee Meniscus Post-Op",
+   "of": 1,
+   "out": 1,
+   "sessions": 1,
+   "status": "blocks",
+   "text": "Linear Progression Program cannot run with Knee Meniscus Post-Op marked: it rules out a movement the track cannot leave out."
+  },
+  {
+   "id": "shoulder_impingement",
+   "name": "Shoulder Impingement",
+   "of": 1,
+   "out": 1,
+   "sessions": 1,
+   "status": "blocks",
+   "text": "Linear Progression Program cannot run with Shoulder Impingement marked: it rules out a movement the track cannot leave out."
+  },
+  {
+   "id": "shoulder_instability",
+   "name": "Shoulder Instability",
+   "of": 1,
+   "out": 1,
+   "sessions": 1,
+   "status": "blocks",
+   "text": "Linear Progression Program cannot run with Shoulder Instability marked: it rules out a movement the track cannot leave out."
+  },
+  {
+   "id": "lumbar_disc",
+   "name": "Lumbar Disc Injury",
+   "of": 1,
+   "out": 1,
+   "sessions": 1,
+   "status": "blocks",
+   "text": "Linear Progression Program cannot run with Lumbar Disc Injury marked: it rules out a movement the track cannot leave out."
+  },
+  {
+   "id": "ankle_sprain",
+   "name": "Ankle Sprain",
+   "of": 1,
+   "out": 1,
+   "sessions": 1,
+   "status": "blocks",
+   "text": "Linear Progression Program cannot run with Ankle Sprain marked: it rules out a movement the track cannot leave out."
+  },
+  {
+   "id": "wrist_injury",
+   "name": "Wrist Injury",
+   "of": 1,
+   "out": 1,
+   "sessions": 1,
+   "status": "blocks",
+   "text": "Linear Progression Program cannot run with Wrist Injury marked: it rules out a movement the track cannot leave out."
+  },
+  {
+   "id": "hip_flexor_strain",
+   "name": "Hip Flexor Strain",
+   "of": 1,
+   "out": 1,
+   "sessions": 1,
+   "status": "blocks",
+   "text": "Linear Progression Program cannot run with Hip Flexor Strain marked: it rules out a movement the track cannot leave out."
+  },
+  {
+   "id": "tennis_elbow",
+   "name": "Tennis Elbow (Lateral Epicondylitis)",
+   "of": 1,
+   "out": 1,
+   "sessions": 1,
+   "status": "blocks",
+   "text": "Linear Progression Program cannot run with Tennis Elbow (Lateral Epicondylitis) marked: it rules out a movement the track cannot leave out."
+  },
+  {
+   "id": "golfers_elbow",
+   "name": "Golfer's Elbow (Medial Epicondylitis)",
+   "of": 1,
+   "out": 1,
+   "sessions": 1,
+   "status": "blocks",
+   "text": "Linear Progression Program cannot run with Golfer's Elbow (Medial Epicondylitis) marked: it rules out a movement the track cannot leave out."
+  },
+  {
+   "id": "neck_strain",
+   "name": "Neck Strain",
+   "of": 1,
+   "out": 1,
+   "sessions": 1,
+   "status": "blocks",
+   "text": "Linear Progression Program cannot run with Neck Strain marked: it rules out a movement the track cannot leave out."
+  },
+  {
+   "id": "achilles_tendinopathy",
+   "name": "Achilles Tendinopathy",
+   "of": 1,
+   "out": 1,
+   "sessions": 1,
+   "status": "blocks",
+   "text": "Linear Progression Program cannot run with Achilles Tendinopathy marked: it rules out a movement the track cannot leave out."
+  },
+  {
+   "id": "patellar_tendinopathy",
+   "name": "Patellar Tendinopathy",
+   "of": 1,
+   "out": 1,
+   "sessions": 1,
+   "status": "blocks",
+   "text": "Linear Progression Program cannot run with Patellar Tendinopathy marked: it rules out a movement the track cannot leave out."
+  }
+ ],
+ "level": "novice",
+ "levels": [
+  {
+   "id": "novice",
+   "label": "Novice",
+   "status": "written",
+   "text": "Linear Progression Program is written for this level."
+  },
+  {
+   "id": "intermediate",
+   "label": "Intermediate",
+   "status": "other_track",
+   "text": "At this level Texas Method is the track for you.",
+   "track_id": "texas_method"
+  },
+  {
+   "id": "advanced",
+   "label": "Advanced",
+   "status": "not_written",
+   "text": "Linear Progression Program is not written for this level."
+  },
+  {
+   "id": "elite",
+   "label": "Elite",
+   "status": "not_written",
+   "text": "Linear Progression Program is not written for this level."
+  }
+ ],
+ "minutes": {
+  "long": null,
+  "min": 60,
+  "written": 75
+ },
+ "philosophy_id": "starting_strength",
+ "track_id": "linear_progression",
+ "track_name": "Linear Progression Program",
+ "units": 1
+}
