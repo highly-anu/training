@@ -25,6 +25,11 @@ final class BuilderState: ObservableObject {
     /// is applied once per track and never over the athlete's own choice.
     var lengthSetFor: String? = nil
     @Published var eventDate: Date? = nil
+    /// The track cannot be built as written on the days picked and no other
+    /// way is chosen yet (§6.66): the Schedule step holds Next until one is.
+    @Published var needsFitChoice = false
+    /// Raised when Next is pressed with no way chosen; the step scrolls to the choice.
+    @Published var fitChoiceNudge = 0
     @Published var startDate: Date = Date()
 
     // Step 3

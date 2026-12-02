@@ -20,7 +20,6 @@ import { useChartEntry } from '@/lib/chartMotion'
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useBuilderStore } from '@/store/builderStore'
-import { useProgramStore } from '@/store/programStore'
 
 // ── Category config (for backend volume summary bars — 4 fixed buckets) ───────
 
@@ -710,32 +709,18 @@ export function ProgramOverview({ program, segments }: ProgramOverviewProps) {
         </div>
       )}
 
-      <NewProgramButton program={program} />
+      <NewProgramButton />
     </div>
   )
 }
 
 /** The way to another program, where this one's overview ends: the builder,
- *  opened on this program's methodology, settings and length (blank when it
- *  names none). It replaces nothing itself — the builder previews, and the
+ *  on its first step with nothing picked. It replaces nothing itself — the builder previews, and the
  *  preview asks before this program goes to History. */
-function NewProgramButton({ program }: { program: GeneratedProgram }) {
+function NewProgramButton() {
   const navigate = useNavigate()
   function start() {
-    const { sourceGoalIds, sourceGoalWeights, eventDate } = useProgramStore.getState()
-    const ids = sourceGoalIds.filter((id) => id !== '_blended')
-    const builder = useBuilderStore.getState()
-    if (ids.length > 0) {
-      builder.loadFromProgram({
-        goalIds: ids,
-        goalWeights: sourceGoalWeights,
-        constraints: program.constraints ?? {},
-        numWeeks: program.weeks.length,
-        eventDate,
-      })
-    } else {
-      builder.reset()
-    }
+    useBuilderStore.getState().reset()
     navigate('/program/new')
   }
   return (
@@ -745,7 +730,7 @@ function NewProgramButton({ program }: { program: GeneratedProgram }) {
         Start a new program
       </Button>
       <p className="mt-2 text-xs text-muted-foreground">
-        Opens the builder on this program&apos;s settings. This one stays yours until you start the new one, and
+        Opens the builder with nothing picked. This one stays yours until you start the new one, and
         is kept in History after.
       </p>
     </div>

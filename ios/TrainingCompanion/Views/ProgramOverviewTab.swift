@@ -74,8 +74,8 @@ struct ProgramOverviewTab: View {
         // (the Simulator window is not scriptable).
         .task(id: appState.serverProgram != nil) {
             guard ProcessInfo.processInfo.environment["TC_NEW_PROGRAM"] != nil, building == nil,
-                  let program = appState.serverProgram else { return }
-            building = BuilderLaunch(start: BuilderStart(program: program))
+                  appState.serverProgram != nil else { return }
+            building = BuilderLaunch(start: nil)
         }
         #endif
         .onChange(of: router.pendingProgramPhase) { applyPendingPhase() }
@@ -195,14 +195,14 @@ struct ProgramOverviewTab: View {
     // MARK: - New program
 
     /// The way to another program, where the one the athlete is on ends: the
-    /// builder, opened on this program's tracks and length. It replaces
+    /// builder, on its first step with nothing picked. It replaces
     /// nothing by itself — the builder previews, and the preview asks before
     /// this program goes to History (§6.39). Not the action bar (§6.47):
     /// replacing the program is not what Overview is for.
     private var newProgramButton: some View {
         Button {
             AppHaptics.light()
-            building = BuilderLaunch(start: appState.serverProgram.flatMap { BuilderStart(program: $0) })
+            building = BuilderLaunch(start: nil)
         } label: {
             Label("Start a new program", systemImage: "plus")
                 .frame(maxWidth: .infinity)

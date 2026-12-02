@@ -91,24 +91,6 @@ final class SharedLinkTests: XCTestCase {
         XCTAssertEqual(start.numWeeks, program.weeks)
     }
 
-    // MARK: The current program into the builder (Program ▸ Overview's "Start a new program")
-
-    func testTheCurrentProgramOpensTheBuilderOnItsMethods() {
-        let blend = ServerProgram(currentProgram: nil, programStartDate: nil, eventDate: nil,
-                                  sourceGoalIds: ["_blended", "a", "b"], sourceGoalWeights: ["a": 3, "b": 1])
-        let start = BuilderStart(program: blend)
-        XCTAssertEqual(start?.lanes.map(\.philosophyId), ["a", "b"])
-        XCTAssertEqual(start?.lanes.map(\.weight), [75, 25])
-        let one = ServerProgram(currentProgram: nil, programStartDate: nil, eventDate: nil,
-                                sourceGoalIds: ["a"])
-        XCTAssertEqual(BuilderStart(program: one)?.lanes.map(\.philosophyId), ["a"])
-        // A new program opens on the methods, the current one picked.
-        XCTAssertEqual(BuilderStart(program: one)?.skipsMethodStep, false)
-        let none = ServerProgram(currentProgram: nil, programStartDate: nil, eventDate: nil,
-                                 sourceGoalIds: [])
-        XCTAssertNil(BuilderStart(program: none))
-    }
-
     // MARK: A recipe into the builder
 
     private func recipe(_ json: String) throws -> ShareRecipe {

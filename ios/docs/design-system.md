@@ -2073,7 +2073,7 @@ chart, and the Exercises section with its `ExerciseHistoryView` screen
 server's comparison (`GET /philosophies/compare`, `PhilosophyCompareModels.swift`) — the
 document the web's Explore ▸ Compare lays out (frontend-design §13.11). Pushed from the
 methodology sheet's **Compare with…** (§6.18; the builder's and Program's), presented from
-the builder's methodology step when two or three are picked (**Compare these 3**), and by
+the builder's methodology step when two or three are picked (**Compare**, under the cards so a pick moves none of them), and by
 `compare?ids=a,b[,c]`.
 
 - **Rows, not a grid**: each row is its label, then one cell per philosophy, equal widths,
@@ -2418,9 +2418,8 @@ from nowhere on completion, and a note could not be written beforehand.
   athlete's: Profile, where the offer card follows them (§6.17); the sheet says so and
   repeats no toggle. Overview ends with **Start a new program** (`.appButton(.secondary)`, in
   the content, not an action bar — replacing the program is not what Overview is for), which
-  opens the builder on its first step with the current program's tracks, weights and length
-  picked (`BuilderStart(program:)`; only a shared recipe skips to the schedule,
-  `skipsMethodStep`); the preview's confirmation is still what replaces (§6.39).
+  opens the builder on its first step with nothing picked — a new program is a new choice;
+  the preview's confirmation is still what replaces (§6.39).
   Until then the sheet did both, and its Preview from this week ignored the form. Debug
   builds open the sheet on launch with `SIMCTL_CHILD_TC_PROGRAM_SETTINGS=1`.
 
@@ -2759,9 +2758,14 @@ the server's sentence, and its note in `.caption` secondary.
 
 - **Shown only when there is a choice** — on the days the source trains there is one way
   and no section.
-- **As written may be the one that cannot be built** (under the track's least days): it
-  says so in the warning colour with its symbol, and stays selectable — the preview then
-  refuses with the same choices as buttons (§6.64). Nothing is chosen for the athlete.
+- **A way that cannot be built is said, never offered** (since 1.59.2). Under the track's
+  least days, as written is a notice — the warning symbol, the server's sentence, "Choose
+  one of the ways below." — with no circle and no tap, and until another way is picked the
+  action bar reads **Choose how to fit your days** and scrolls to the section instead of
+  moving on (`ProfileEffects.Fit.needsChoice`, `BuilderState.needsFitChoice`; debug builds
+  scroll there with `SIMCTL_CHILD_TC_BUILDER_FIT=1`). Nothing is
+  chosen for the athlete. Until then the refused row was ticked by default and the preview
+  refused.
 - **With more days than the method trains**, the server may offer *Finish sooner* (condense),
   only for a method that says it may be; the card shows whatever the server offers and
   hides it beside an event date, like stretch.
@@ -2800,6 +2804,17 @@ travelling with one kettlebell, resting a wrist. `Views/TemporaryChangeSheet.swi
   "· stand-in" after the minutes (`WatchListText.minutesLine`).
 - Debug builds: `SIMCTL_CHILD_TC_PROGRAM_SETTINGS=temporary` opens the form,
   `TC_TEMPORARY_PREVIEW=<equipment ids>` (empty for none) previews a week with only that.
+
+### 6.68 The Chosen Row
+
+**Where one row of a list is the choice, the others step back** (since 1.59.2).
+`.choiceDimmed(_:)` (`AppCard.swift`) draws a row that is not the chosen one at
+`AppColor.Opacity.muted` — still read, still a 44 pt target — beside the tick that already
+marks the choice (§1.6: never the only sign). Pass false while nothing is chosen, so a list
+waiting for its first answer reads in full. Used by the builder's track list, a blend's
+tracks and Fitting Your Days (§6.66). Not for lists that take several answers (the
+methodology cards, equipment): there every row is as live as the next. A new single-choice
+list takes the modifier rather than an opacity of its own.
 
 ## 7. Motion & Animation
 

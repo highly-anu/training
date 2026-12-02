@@ -78,13 +78,6 @@ interface BuilderStore {
   prefillFromFramework: (fw: Framework, phil: Philosophy, frameworks: Framework[]) => void
   /** A shared program's recipe (lib/shareRecipe.ts): a fresh draft at step 2 with its source, track and length. */
   loadFromRecipe: (state: Partial<ReturnType<typeof freshState>>) => void
-  loadFromProgram: (opts: {
-    goalIds: string[]
-    goalWeights: Record<string, number>
-    constraints: Partial<AthleteConstraints>
-    numWeeks: number
-    eventDate: string | null
-  }) => void
 }
 
 const defaultConstraints: Partial<AthleteConstraints> = {
@@ -209,21 +202,6 @@ export const useBuilderStore = create<BuilderStore>()(
         set(prefilled(phil, frameworks, hit?.track.id ?? null, hit?.phaseId ?? null))
       },
       loadFromRecipe: (state) => set({ ...freshState(), ...state, step: 2 }),
-      loadFromProgram: ({ goalIds, goalWeights, constraints, numWeeks, eventDate }) =>
-        set({
-          // The first step, with the program's methods picked: a new program
-          // may be another method, and skipping ahead hid that choice.
-          step: 1,
-          direction: 'forward',
-          selectedGoalIds: goalIds,
-          goalWeights,
-          constraints,
-          eventDate,
-          selectedTrackId: null,
-          startPhaseId: null,
-          priorityOverrides: null,
-          numWeeks,
-        }),
     }),
     {
       name: 'training-builder-v2',

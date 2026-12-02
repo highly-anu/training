@@ -36,6 +36,23 @@ struct BuilderStep1PhilosophyView: View {
     let columns = [GridItem(.flexible()), GridItem(.flexible())]
 
     var body: some View {
+        ScrollViewReader { proxy in
+            content
+                #if DEBUG
+                // `SIMCTL_CHILD_TC_BUILDER_COMPARE=1` scrolls to Compare (under the cards).
+                .task(id: builder.lanes.count) {
+                    guard ProcessInfo.processInfo.environment["TC_BUILDER_COMPARE"] != nil,
+                          (2...3).contains(builder.lanes.count) else { return }
+                    try? await Task.sleep(for: .milliseconds(600))
+                    proxy.scrollTo(Self.compareAnchor, anchor: .bottom)
+                }
+                #endif
+        }
+    }
+
+    private static let compareAnchor = "compare"
+
+    private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -56,17 +73,6 @@ struct BuilderStep1PhilosophyView: View {
                             .padding(.horizontal)
                     }
                 } else {
-                    // Two or three picked: set them side by side before choosing (§6.42).
-                    if (2...3).contains(builder.lanes.count) {
-                        Button {
-                            comparing = true
-                        } label: {
-                            Label("Compare these \(builder.lanes.count)", systemImage: "rectangle.split.3x1")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .appButton(.secondary)
-                        .padding(.horizontal)
-                    }
                     if showsMethods {
                         yourMethods
                         SectionLabel("Methodologies", inset: false).padding(.horizontal)
@@ -77,6 +83,19 @@ struct BuilderStep1PhilosophyView: View {
                         }
                     }
                     .padding(.horizontal)
+                    // Two or three picked: set them side by side before choosing
+                    // (§6.42). Under the cards, so picking one moves none of them.
+                    if (2...3).contains(builder.lanes.count) {
+                        Button {
+                            comparing = true
+                        } label: {
+                            Label("Compare", systemImage: "rectangle.split.3x1")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .appButton(.secondary)
+                        .padding(.horizontal)
+                        .id(Self.compareAnchor)
+                    }
                 }
             }
             .padding(.vertical)

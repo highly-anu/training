@@ -164,6 +164,14 @@ private struct AppButtonModifier: ViewModifier {
 }
 
 extension View {
+    /// In a list where one row is the choice, the rows that are not it step
+    /// back a little so the chosen one reads at a glance (design-system §6.68).
+    /// Pass false while nothing is chosen: then every row reads in full.
+    func choiceDimmed(_ dimmed: Bool) -> some View {
+        opacity(dimmed ? AppColor.Opacity.muted : 1)
+            .animation(AppAnimation.crossfade, value: dimmed)
+    }
+
     /// Styles a button as one of the app's kinds. See `AppButtonKind`.
     func appButton(_ kind: AppButtonKind) -> some View {
         modifier(AppButtonModifier(kind: kind))

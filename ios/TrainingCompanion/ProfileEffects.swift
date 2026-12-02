@@ -49,6 +49,15 @@ struct ProfileEffects: Decodable, Equatable {
             (byDays[String(days)] ?? []).filter { !(hasEventDate && ["stretch", "condense"].contains($0.mode)) }
         }
 
+        /// As written is refused on these days and another way is offered, so
+        /// one has to be picked before the program can be built.
+        func needsChoice(_ chosen: String?, days: Int, hasEventDate: Bool) -> Bool {
+            let ways = options(days: days, hasEventDate: hasEventDate)
+            guard ways.contains(where: { $0.mode == "as_written" && $0.refused == true }),
+                  ways.contains(where: { $0.refused != true }) else { return false }
+            return resolved(chosen, days: days, hasEventDate: hasEventDate) == nil
+        }
+
         /// The fit a request should carry for a choice: nil for as written,
         /// and for a choice these days no longer offer.
         func resolved(_ chosen: String?, days: Int, hasEventDate: Bool) -> String? {
