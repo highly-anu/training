@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Today's rest day can still take a session: "Add a session" opens the sheet
- * in add mode (an extra, counted once done).
+ * Today's rest day can still take a session: "Add a session" opens the Add Session
+ * sheet for today (an extra, counted once done).
  */
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
@@ -27,11 +27,11 @@ function wrap(p: GeneratedProgram) {
 }
 
 describe('TodaySession on a rest day', () => {
-  it('offers to add a session, and opens the sheet in add mode', async () => {
+  it('offers to add a session, and opens the Add Session sheet for today', async () => {
     wrap(program([]))
     expect(screen.getByText('Rest Day')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Add a session/ }))
-    expect(await screen.findByText(/an extra: it counts once you do it/)).toBeTruthy()
-    expect(screen.getByRole('radio', { name: 'Mobility', checked: true })).toBeTruthy()
+    expect(await screen.findByText(new RegExp(`${today} · an extra: it counts once you do it`))).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Add a session' })).toBeTruthy()
   })
 })

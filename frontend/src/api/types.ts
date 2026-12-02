@@ -509,7 +509,10 @@ export interface ComplementaryExercise {
 
 /** Which philosophy package a session's archetype actually came from. */
 export interface SessionProvenance {
-  package: string
+  /** None for a session written from the athlete's words (`generated`). */
+  package: string | null
+  /** Written from a description (POST /sessions/compose): no package owns it. */
+  generated?: boolean
   /** True when the package is one the philosophy declares in borrows_from. */
   borrowed: boolean
   label?: string
@@ -539,6 +542,8 @@ export interface Session {
   /** Added by the athlete on the fly (POST /sessions/generate `add`): an extra that
    *  counts only once done, and the only kind of session that can be removed. */
   added?: boolean
+  /** Written from the athlete's own words (src/session_composer.py): what they asked for, and the reason given. */
+  generated?: { description: string; why?: string }
   /** Written by a live temporary change (its id; src/temporary_change.py). */
   temporary?: string
   /** The planned session this one stands in for during a temporary change — the athlete's pick. */

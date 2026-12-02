@@ -152,7 +152,7 @@ class Library(unittest.TestCase):
         self.assertTrue(marked, 'some session loads the legs heavily')
         self.assertGreater(min(marked), 0)
         self.assertTrue(all(not s.get('why') for s in fitting[:min(marked)]))
-        self.assertEqual(session_add.day_loaded(near)['text'], 'The days around it load lower heavily.')
+        self.assertEqual(session_add.day_loaded(near)['text'], 'Heavy on the days around it: lower body.')
         self.assertIsNone(session_add.day_loaded([])['text'])
 
 

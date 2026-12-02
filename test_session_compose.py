@@ -110,13 +110,13 @@ class Composer(unittest.TestCase):
         script = Script(good)
         with mock.patch.object(sc, 'MODEL_TURN', script):
             sc.compose({'description': WORDS, 'intensity': 'easy'}, self.data, self.settings(), self.flags,
-                       'The days around it load lower heavily.')
+                       'Heavy on the days around it: lower body.')
         params = script.requests[0]
         text = params['messages'][0]['content']
         self.assertIn(f'<request>\n{WORDS}\n</request>', text)
         self.assertIn('Time available: 60 minutes.', text)
         self.assertIn('How hard they want it: easy.', text)
-        self.assertIn('The days around it load lower heavily.', text)
+        self.assertIn('Heavy on the days around it: lower body.', text)
         self.assertEqual(params['system'][0]['cache_control'], {'type': 'ephemeral'})
         self.assertNotIn(WORDS, params['system'][0]['text'], 'the system prompt is the same bytes every call')
         self.assertEqual([t['name'] for t in params['tools']], [sc.TOOL])

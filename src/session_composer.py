@@ -201,7 +201,7 @@ Writing a good session
 long is worse than one that is a little short.
 - Match what they asked for first: the focus, how hard, what to avoid. Then make it a sensible session \
 for their level: a novice gets fewer, simpler movements and more rest.
-- The request says what the days around this one load heavily. Unless the athlete asks for exactly \
+- The request says which body regions are heavy on the days around this one. Unless the athlete asks for exactly \
 that, do not load the same regions hard again; an extra session should leave the program's own sessions \
 doable.
 - `modality` is the kind of training the main work is, from the request's list.

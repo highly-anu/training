@@ -33,7 +33,7 @@ import { COMPLETION } from '@/lib/completionColors'
 import { moveTargets, type MoveWeekTargets } from '@/lib/programEdits'
 import { programDayDate } from '@/lib/programDates'
 import { Tip } from '@/components/shared/Tip'
-import { ReplaceSessionSheet } from '@/components/session/ReplaceSessionSheet'
+import { AddSessionSheet } from '@/components/session/add/AddSessionSheet'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const DAY_ABB = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
@@ -709,8 +709,8 @@ function WeekGrid({ weekData, weekIndex, selectedDay, onDaySelect }: WeekOvervie
       </div>
 
       {addDay && weekData && currentProgram && (
-        <ReplaceSessionSheet open mode="add" onOpenChange={(o) => !o && setAddDay(null)}
-          weekIndex={weekIndex} weekData={weekData} day={addDay} program={currentProgram} />
+        <AddSessionSheet open onOpenChange={(o) => !o && setAddDay(null)}
+          weekIndex={weekIndex} weekData={weekData} day={addDay} />
       )}
     </>
   )

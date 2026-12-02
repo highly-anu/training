@@ -183,7 +183,9 @@ def clash(arch: dict | None, data: dict, near: list | None) -> int:
 
 
 def _region_words(regions) -> list[str]:
-    return [str(r).replace('_', ' ') for r in regions]
+    """Regions as the commons names them ("Lower body (squat, hinge…)" → "lower body")."""
+    labels = recovery_regions.config().get('regions') or {}
+    return [str(labels.get(r) or str(r).replace('_', ' ')).split(' (')[0].lower() for r in regions]
 
 
 def day_loaded(near: list | None) -> dict:
@@ -191,7 +193,7 @@ def day_loaded(near: list | None) -> dict:
     line under the day and the composer's brief."""
     regions = sorted(set().union(*near)) if near else []
     names = _region_words(regions)
-    text = f'The days around it load {refusals.words(names)} heavily.' if names else None
+    text = f"Heavy on the days around it: {'; '.join(names)}." if names else None
     return {'regions': regions, 'text': text}
 
 

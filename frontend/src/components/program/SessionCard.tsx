@@ -90,7 +90,7 @@ export function SessionCard({ session, weekNumber, day, sessionIndex, className,
                 title={session.provenance.reason}
                 className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground"
               >
-                via {session.provenance.label ?? session.provenance.package.replace(/_/g, ' ')}
+                via {session.provenance.label ?? (session.provenance.package ?? '').replace(/_/g, ' ')}
               </span>
             )}
           </div>
