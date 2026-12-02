@@ -792,7 +792,7 @@ def _transform_program(raw: dict, goal: dict, constraints: dict, validation) -> 
         'held_back':      _blockers.held_back(weeks),
         'compromises':    raw.get('compromises', []),
         'coverage_report': raw.get('coverage_report'),
-        **{k: raw[k] for k in ('training_contract', 'module_state', 'composition') if k in raw},
+        **{k: raw[k] for k in ('training_contract', 'module_state', 'composition', 'schedule_fit') if k in raw},
     }
 
 

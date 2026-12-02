@@ -288,6 +288,19 @@ def _phase_frameworks(goal, constraints) -> list:
     return out
 
 
+def written_days_cap(goal, constraints) -> int | None:
+    """The most days a week the program is written for, when the athlete has
+    more: the start phase's framework's `applicable_when.days_per_week_max`
+    (the framework `_check_days` reads). None when they do not have more."""
+    try:
+        fw = _phase_frameworks(goal, constraints)[0][1]
+    except FrameworkResolutionError:
+        return None
+    most = (fw.get('applicable_when') or {}).get('days_per_week_max')
+    days = constraints.get('days_per_week', 5)
+    return most if most and days > most else None
+
+
 def _check_days(goal, constraints, result):
     try:
         checked = _phase_frameworks(goal, constraints)
@@ -327,14 +340,16 @@ def _check_days(goal, constraints, result):
             patch={'days_per_week': min_days},
         )
     elif days > max_days:
-        # Previously unenforced: over the max, cadence_options has no entry for the
-        # day count and the scheduler silently fell back to a generic spread.
-        result.add_error(
-            'EXCESSIVE_DAYS',
-            f"{fw['name']} is written for at most {max_days} training days a week; you have {days}.",
-            suggested_fix=f"Train {max_days} days a week.",
+        # More days than the method is written for is not a refusal (it was
+        # until 2026-12-02, so Starting Strength refused a five-day athlete):
+        # the program runs on its written days, the best spaced of the
+        # athlete's, and the others rest (`written_days_cap`, read by the
+        # generator).
+        result.add_info(
+            'EXTRA_DAYS_REST',
+            f"{fw['name']} is written for at most {max_days} training days a week; "
+            f"it runs as written on the best spaced of your {days} days, and the others stay rest days.",
             cause='days', needs={'days_per_week_max': max_days}, have={'days_per_week': days},
-            patch={'days_per_week': max_days},
         )
     elif days == min_days:
         result.add_warning(

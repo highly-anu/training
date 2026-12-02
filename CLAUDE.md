@@ -537,6 +537,12 @@ group's name.
   equipment, injury, movement, or only its minutes) and `template_refusal` answers one
   reason a cause, the one behind the most first. Words name things as the athlete reads
   them — a module's name, never its id; equipment by its label; a flag by its name.
+  **More days than a method is written for is not a refusal** (since 2026-12-02, roadmap
+  28.4; `EXCESSIVE_DAYS` is gone): `validator.written_days_cap` is the start framework's
+  `days_per_week_max` when the athlete has more, the generator plans on that many days
+  (each engine takes the best spaced of the athlete's own) and says so — the info
+  `EXTRA_DAYS_REST`, the program's first compromise and `schedule_fit: {mode: as_written,
+  written_days, days, text}`. The constraints the answer echoes stay the athlete's.
   `constraint_impact.follow_fixes` follows a refusal's own fixes until the program
   generates (one fix may only uncover the next: too few days, then the barbell), which is
   what `/programs/impact`'s `unblocked_by` leads with — each entry `{cause, kind, text,

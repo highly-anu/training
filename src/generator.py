@@ -642,6 +642,25 @@ def generate(
                     'validation_errors': list(validation.errors)}
         return format_program({'weeks': []}, goal, constraints, validation)
 
+    # More days than the method is written for: it runs on its written days
+    # (each engine takes the best spaced of the athlete's) and the rest stay
+    # rest days. Said once, and recorded on the program (`schedule_fit`).
+    from .validator import written_days_cap
+    fit = None
+    cap = written_days_cap(goal, constraints)
+    if cap:
+        asked = constraints.get('days_per_week', 5)
+        fit = {'mode': 'as_written', 'written_days': cap, 'days': asked,
+               'text': next((i['message'] for i in validation.info if i['code'] == 'EXTRA_DAYS_REST'), None)}
+        constraints = {**constraints, 'days_per_week': cap}
+
+    def _fitted(program):
+        if fit and isinstance(program, dict) and program.get('weeks'):
+            program['schedule_fit'] = fit
+            if fit['text'] and fit['text'] not in program.get('compromises', []):
+                program['compromises'] = [fit['text'], *program.get('compromises', [])]
+        return program
+
     # --- Build week entries --------------------------------------------------
     if phase_schedule:
         entries = phase_schedule
@@ -676,6 +695,7 @@ def generate(
                 refusals.from_exception(exc, 'TRAINING_CONTRACT_UNFULFILLED')],
                 'training_contract': {'status': 'unfulfilled'}}
         program['coverage_report'] = _build_coverage_report(program, policy)
+        _fitted(program)
         if output_format == 'dict':
             return program
         return format_program(program, goal, constraints, validation)
@@ -683,7 +703,7 @@ def generate(
     run.prime(entries)
     for week_index, entry in enumerate(entries):
         run.week(week_index, entry)
-    return run.finish(entries, output_format, validation)
+    return _fitted(run.finish(entries, output_format, validation))
 
 
 class ProgramRun(NamedTuple):

@@ -2678,6 +2678,11 @@ finishing sooner is offered where the method's recovery rules allow; with an eve
    injury enum. *Open:* Profile ▸ Equipment and the Athlete tab's injuries (tile grids of
    their own) do not show the active program's effects yet; a composition shows none
    (each track has its own); days and minutes are in the document but drawn in step 4.
+4a. **More days never refuse — done 2026-12-02.** `EXCESSIVE_DAYS` is the info
+   `EXTRA_DAYS_REST`: the generator plans on the written days (`validator.written_days_cap`),
+   the others rest, and the program says so (`schedule_fit`, its first compromise).
+   Starting Strength, Wildman, Marcus Filly and Horsemen build for an athlete with more
+   days than they are written for. A composition is unchanged (it never refused for this).
 4. **Schedule fit: compress, and more days never refuse.** `constraints.schedule_fit:
    {mode: as_written | compress | stretch | condense}` (absent = today, the golden
    programs unchanged), a track's own `schedule_fit:` data (what may merge, what is never
