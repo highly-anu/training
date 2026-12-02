@@ -81,6 +81,13 @@ private final class SettingsState: ObservableObject {
         var builtMinutes: Int? = nil
         if case .object(let saved)? = program.currentProgram?.extra["constraints"] {
             if case .int(let n)? = saved["days_per_week"] { builtDays = n }
+            // How the program was fitted to the days: a new one built from
+            // these settings runs the same fit, counting this program's own weeks.
+            if case .object(let fit)? = saved["schedule_fit"] {
+                c.scheduleFit = fit["mode"]?.stringValue
+                c.scheduleFitCounted = fit["counted"]?.stringValue
+                if case .int(let days)? = fit["days"] { c.scheduleFitDays = days }
+            }
             if case .int(let n)? = saved["session_time_minutes"] { builtMinutes = n }
         }
         c.daysPerWeek = max(

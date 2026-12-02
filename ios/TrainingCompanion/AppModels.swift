@@ -1115,6 +1115,17 @@ struct GenerateConstraints: Encodable {
     /// A track option's id → the athlete's choice (`TrackEntryRequirements.options`);
     /// an option left out takes its default.
     var contractOptions: [String: String] = [:]
+    /// How a method written for more days than the athlete trains is run
+    /// (the server's `src/schedule_fit.py`): nil is as written, "compress"
+    /// the same weeks on fewer days. Sent as `schedule_fit: {mode}`.
+    var scheduleFit: String? = nil
+    /// `calendar` once the program exists: a stretched program's weeks are its
+    /// own, and a rebuild of its rest counts them, not the method's
+    /// (`schedule_fit.counted`). Nil on a first request.
+    var scheduleFitCounted: String? = nil
+    /// The days a week those weeks were counted on (`schedule_fit.days`): a
+    /// rebuild on other days is re-counted from them by the server.
+    var scheduleFitDays: Int? = nil
 
     /// How many of the implement `key` names the athlete has said they have.
     func count(for key: String) -> Int {
@@ -1141,6 +1152,7 @@ struct GenerateConstraints: Encodable {
         case periodizationWeek = "periodization_week"
         case preferredDays = "preferred_days"
         case contractOptions = "contract_options"
+        case scheduleFit = "schedule_fit"
     }
 
     private struct ImplementKey: CodingKey {
@@ -1169,6 +1181,12 @@ struct GenerateConstraints: Encodable {
         try c.encodeIfPresent(periodizationWeek, forKey: .periodizationWeek)
         try c.encodeIfPresent(preferredDays, forKey: .preferredDays)
         if !contractOptions.isEmpty { try c.encode(contractOptions, forKey: .contractOptions) }
+        if let scheduleFit {
+            var fit: [String: JSONValue] = ["mode": .string(scheduleFit)]
+            if let scheduleFitCounted { fit["counted"] = .string(scheduleFitCounted) }
+            if let scheduleFitDays, scheduleFitCounted != nil { fit["days"] = .int(scheduleFitDays) }
+            try c.encode(fit, forKey: .scheduleFit)
+        }
         var extra = encoder.container(keyedBy: ImplementKey.self)
         for (key, n) in implementCounts where CodingKeys(rawValue: key) == nil {
             try extra.encode(n, forKey: ImplementKey(stringValue: key))
