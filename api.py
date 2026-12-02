@@ -3340,8 +3340,11 @@ def _add_profile_defaults(body: dict) -> dict:
         return body
     out = dict(body)
     out['constraints'] = {**settings['constraints'], **sent}
-    if 'injury_flags' not in sent and 'custom_injury_flags' not in body:
-        out['custom_injury_flags'] = settings['custom_injury_flags']
+    if 'custom_injury_flags' not in body:
+        # The profile's own custom injuries, for the flags this session keeps:
+        # a client that sends the ids (the phone) need not send what they mean.
+        kept = set(out['constraints'].get('injury_flags') or [])
+        out['custom_injury_flags'] = [f for f in settings['custom_injury_flags'] if f['id'] in kept]
     return out
 
 

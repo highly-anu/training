@@ -90,7 +90,7 @@ struct SessionActionSet {
         switch kind {
         case .add:
             if let api = appState.api {
-                ReplaceWorkoutSheet(api: api, weekIndex: weekIndex, dayName: dayName, mode: .add)
+                AddSessionSheet(api: api, weekIndex: weekIndex, dayName: dayName)
             }
         case .move(let i):
             let groups = appState.moveTargets(weekIndex: weekIndex, dayName: dayName, sessionIndex: i)
@@ -178,6 +178,8 @@ struct SessionActionsMenu: View {
                 if ProcessInfo.processInfo.environment["TC_MOVE"] == "\(weekIndex)-\(dayName)" {
                     sheet = .move(sessionIndex ?? 0)
                 }
+                // `SIMCTL_CHILD_TC_ADD=<week index>-<Day>[:describe|library|settings]` opens that day's Add Session sheet.
+                if AddSessionDebugLaunch.day == "\(weekIndex)-\(dayName)" { sheet = .add }
             }
             #endif
         }
@@ -212,6 +214,10 @@ struct SessionAddButton: View {
             .sheet(item: $sheet) { kind in
                 set.sheetView(kind).environmentObject(appState)
             }
+            #if DEBUG
+            // A rest day has no "…": `SIMCTL_CHILD_TC_ADD` opens its sheet from here.
+            .onAppear { if AddSessionDebugLaunch.day == "\(weekIndex)-\(dayName)" { sheet = .add } }
+            #endif
         }
     }
 }

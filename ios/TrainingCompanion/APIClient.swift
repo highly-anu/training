@@ -971,6 +971,38 @@ final class APIClient {
         return try JSONDecoder().decode(ProgramSession.self, from: data)
     }
 
+    /// What the athlete can add to a day, on which settings (`AddOptions`).
+    func addOptions(_ request: AddOptionsRequest) async throws -> AddOptions {
+        let (data, status) = try await postForStatus("/sessions/add-options", body: try JSONEncoder().encode(request))
+        guard (200..<300).contains(status) else {
+            throw APIError.serverErrorDetail(status, Self.detail(from: data) ?? "Could not load what you can add")
+        }
+        return try JSONDecoder().decode(AddOptions.self, from: data)
+    }
+
+    /// A session written from the athlete's words. A refusal is an answer, not
+    /// an error: only a request that never reached the server throws. The
+    /// model may take a while, so the request waits two minutes.
+    func composeSession(_ request: ComposeRequest) async throws -> ComposeOutcome {
+        let (data, status) = try await postForStatus("/sessions/compose", body: try JSONEncoder().encode(request),
+                                                     timeout: 120)
+        return AddSessionWords.outcome(status: status, body: data)
+    }
+
+    /// Keeps a written session in the athlete's own sessions (`POST
+    /// /manual/sessions`); answers why not when it is refused, nil when kept.
+    func keepSession(draft: JSONValue) async throws -> String? {
+        let (data, status) = try await postForStatus("/manual/sessions",
+                                                     body: try JSONEncoder().encode(["session": draft]))
+        if (200..<300).contains(status) { return nil }
+        struct Refused: Decodable {
+            struct Problem: Decodable { let message: String }
+            let detail: String?; let problems: [Problem]?
+        }
+        let refused = try? JSONDecoder().decode(Refused.self, from: data)
+        return refused?.problems?.first?.message ?? refused?.detail ?? "The session could not be kept. Try again."
+    }
+
     /// Thrown when the server rejects a program write as based on a stale read.
     struct StaleProgramRevision: Error {
         /// The server refused the save because it rewrote a day behind the
@@ -1097,9 +1129,10 @@ final class APIClient {
 
     /// Like `postRaw`, but returns the status instead of throwing on it, for
     /// endpoints whose non-2xx answers carry meaning (409 stale, 422 nothing fits).
-    private func postForStatus(_ path: String, body: Data) async throws -> (Data, Int) {
+    private func postForStatus(_ path: String, body: Data, timeout: TimeInterval? = nil) async throws -> (Data, Int) {
         let url = URL(string: APIClient.baseURL + path)!
         var request = URLRequest(url: url)
+        if let timeout { request.timeoutInterval = timeout }
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         try await addAuth(to: &request)

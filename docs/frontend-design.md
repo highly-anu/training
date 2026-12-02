@@ -663,22 +663,45 @@ The primary surface for contextual detail panels (replace session, day workout, 
 
 #### 7.6.1 Adding a session; searching and previewing
 
-`ReplaceSessionSheet` with `mode="add"`: a session added on the fly to today or a later day.
-Opened from Today's rest card (and "All done today") — "Add a session" — and from the
-Program calendar's rest cells from today on ("+ Add"; under today's sessions too). The
-header names the day and says what it is ("an extra: it counts once you do it, and you can
-remove it"), then the kind as chips (Mobility first, Movement / Skill, Aerobic Base,
-Durability, Rehab) in their modality colours.
+**Adding** is `components/session/add/AddSessionSheet.tsx` (since 2026-12-02): a session added
+on the fly to today or a later day, opened from Today's rest card (and "All done today"), the
+"+" in every day's header from today on and the Program calendar's cells ("+ Add"). The header
+names the day, says what it is ("an extra: it counts once you do it, and you can remove it")
+and, where the stored program has them, what is heavy on the days around it. Everything the
+sheet shows is one answer, `POST /sessions/add-options` (`api/sessions.ts`), asked again
+whenever this session's settings change; pure logic is `lib/addSession.ts`.
 
-Both modes have two tabs: **Browse** lists every archetype to pick by hand; **Search** (the
-first tab when adding) finds a fitting session from the library — found, never invented —
-with one full-width **Search** button. Either way the session opens in full before anything
-is saved (`SessionPreviewPanel`): Back, its kind, name, minutes, exercise count and source
-("via Kelly Starrett / Built to Move"), every exercise with its prescription (`formatLoad`)
-and load note, then **Add session** / **Replace session** and, for a searched one, **Search
-again** (another of the kind). An added session carries a dashed "Added" badge on its card,
-and the session panel offers "Remove" while it is undone. A refusal shows the server's
-sentence.
+- **For this session** (`SessionSettings.tsx`) is one line — "45 min · Intermediate ·
+  Kettlebell, rings · Knee", marked *From your profile* or *Changed for this session* — that
+  opens to length, level, how the athlete feels, `EquipmentPicker` and `InjuryPicker` (custom
+  injuries too) and **Reset to profile**. It never writes the profile; what the profile does
+  not say is listed as *Assumed*, in the server's words.
+- **Describe** (first, where the server offers it): what the athlete wants in their own words,
+  three examples written from the day, *How hard*, and **Write the session**
+  (`POST /sessions/compose`) with how many are left today. A model writes it from the exercises
+  those settings allow and the engine checks and loads it. Where describing is not turned on
+  the tab is not drawn; where it is but cannot run now (today's used, no model) the reason is
+  said and the button is off. Words too short are said under the field only after the first try.
+- **Library**: every session of every method in view. A search field, *Kind* and *Method*
+  selects with counts (This program · Your methods · each method), and **Only what fits** (on).
+  Off, the rest is listed with the server's reason ("Needs sandbag", "Written for advanced",
+  "Ruled out by Knee Meniscus Post-Op") and, for missing equipment only, its fix as a button
+  ("Add sandbag for this session") that changes this session's settings. The order is the
+  server's: what fits first, a session that loads what the days around load after the others.
+  **Surprise me** picks one of the sessions shown.
+
+Either way the session opens in full before anything is saved (`SessionPreviewPanel`, shared
+with replacing): Back, its kind, name, minutes, exercise count and where it comes from ("via
+Kelly Starrett / Built to Move", or "Written from your words" with the writer's reason), its
+exercises in their blocks (§13.12) with each prescription, then **Add session** and
+**Another**. A written session also has **Change it** (a sentence; the last draft goes back
+with it) and, where the account may build sessions, **Keep in My sessions** (the draft posted
+to `/manual/sessions`). An added session carries a dashed "Added" badge on its card, and the
+session panel offers "Remove" while it is undone. A refusal shows the server's sentence.
+
+**Replacing** stays `ReplaceSessionSheet`: **Browse** lists every archetype to pick by hand,
+**Search** finds another of the session's kind, and the same preview ends in **Replace
+session** / **Search again**.
 
 ### 7.7 Dialog
 

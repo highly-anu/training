@@ -198,7 +198,9 @@ All prefixed `/api/`:
 | GET | `/constraints/injury-flags` | `InjuryFlag[]` |
 | POST | `/programs/generate` | `GeneratedProgram` (`week_in_program` numbers a partial regenerate's tail from the kept head's length + 1) |
 | GET | `/sessions/briefing?key=&date=` | Before a session: per item (a contract module, a named workout, an exercise — the package's `briefing.yaml` says which, `src/briefing_spec.py`) today's numbers, the earlier occurrences with their status (clean, made, missed, logged, unconfirmed), the cycle position and one suggestion; `pending` — sessions to confirm first (`src/briefing.py`); 404 when the key names no session of the program |
-| POST | `/sessions/generate` | `Session` (single session regeneration). `add: true`: a session the athlete adds on the fly to today or a later day — any package (a borrowed one carries `provenance`), named workouts included, the ones that fit as written within the session's time, one at random (`current_archetype_id` asks for another); never refused by a training contract or a template day; the answer is marked `added` |
+| POST | `/sessions/generate` | `Session` (single session regeneration). `add: true`: a session the athlete adds on the fly to today or a later day — any package (a borrowed one carries `provenance`), named workouts included, the ones that fit as written within the session's time, one at random (`current_archetype_id` asks for another); never refused by a training contract or a template day; the answer is marked `added`; a setting the body leaves out is the athlete's profile's (`api._add_profile_defaults`) |
+| POST | `/sessions/add-options` | What the athlete can add to a day, and on which settings (`src/session_add.py`): `{week_index?, day?, phase?, overrides?: {equipment, injury_flags, training_level, session_time_minutes, fatigue_state}}` → the settings in force (`constraints`), the `profile`'s own, which keys `differs`, what was `assumed`; what is heavy on the days around the day (`day`); every session of every package in view (`sessions`: `fits`, `long`, else `reason {cause, text, fix?: {text, patch}}`; `why`), `kinds` and `packages` with counts; `compose` — whether a session can be described now. Never writes the profile; 422 for an override no client sends |
+| POST | `/sessions/compose` | A one-off session written from the athlete's words (`src/session_composer.py`): `{description, intensity?, overrides?, week_index?, day?, previous?: {draft, feedback?}}` → `{session, draft, why, compose}` — the session as an add answers it (`added`, `generated`, its archetype inline as `gen_<hash>`), the hand-built draft it was read from (what Keep posts to `/manual/sessions`). Nothing is stored. 422 `{detail, reasons}` for words that are no session or a draft the engine refuses; 403 `not_enabled`; 429 `busy` (one an athlete) or `daily_limit`; 503 `composer_unavailable` |
 | POST | `/dev/constraint-impact` | For Dev Lab ▸ Impact (`components/devlab/ImpactPanel.tsx`): generate's body run against a reference with nothing in the way (the packages' equipment, no injuries, the framework's level, a training contract's mastery and bell pair for that level) and once per constraint lifted alone (equipment, injury, level, proficiency); every changed session or slot with what was planned, its `causes`, why, `knock_on` when an earlier direct change moved the rotation, and the equipment that would restore the most changes (`src/constraint_impact.py`). A refused request (200, no weeks) answers `feasible: false` and `unblocked_by`: the one constraint, or the framework's ideal days and minutes, that alone lets it generate, else `combined`; a reference that cannot generate answers `reference_generates: false`. At most 12 weeks and seven generations; local dev or `AUTHORING_ENABLED` only |
 | GET | `/dev/portability` | For Dev Lab ▸ Builder readiness (`components/devlab/ReadinessPanel.tsx`): the steps of the LLM package builder's foundation (roadmap item 20) with every gap, open or done; per package its engine shape per track, the files it carries, the records it still needs outside its folder (scorecard, coverage, status, golden hashes, dossier; `done: null` and listed in `unchecked` where the deployment lacks the file — the API image has no `docs/`), any id the commons do not define, and ids two packages declare (which copy the loader keeps); with `tools/portability_gaps.json`, what no package can bring in its folder yet, each gap anchored in the code (`src/portability.py`, `test_portability.py`). Local dev or `AUTHORING_ENABLED` only |
 | GET | `/dev/builds`, `/dev/builds/<id>` | For Dev Lab ▸ Builds (`components/devlab/BuildsPanel.tsx`): the signed-in account's own last builds of a method with what each spent (turns, checks, tokens, seconds, the tokens' cost at `package_builder.PRICE`) and their totals; one build in full — the request, each turn's calls, answers and tokens, each check's problems and the program the model was shown, replies thrown away at the output limit, the draft's files (`src/build_report.py`, pure over a `package_builds` row; the list reads no transcript). The builder's gate (`require_builder`), never another account's build (404) |
@@ -252,6 +254,44 @@ through it the scorecard, completion and every primitive), the watch's week coun
 `phase_summary` and a program's own standards never include one. Adding to today or later
 keeps the block (`record_version` → `continued`); a past day would switch it, so neither
 client offers one (`test_added_sessions.py`).
+
+**A session is added from every method's library, or written from the athlete's words** (since
+2026-12-02, roadmap 30; web `components/session/add/AddSessionSheet.tsx`, frontend-design
+§7.6.1; iOS `Views/AddSessionSheet.swift`, design-system §6.69). Both ways run on the
+**profile's** equipment, injuries and level with the program's session length, changeable for
+this one session and never written back (`session_add.effective`; until then the web fell back
+to the program's constraints and the phone sent none, so the server assumed an intermediate
+with a barbell gym).
+- **One reading of what fits.** `session_add.survey` is `generator._misfit` over every session
+  in view that is not a test; the add route's random pick, a temporary change's stand-ins
+  (`api._temporary_candidates`) and the library all read it, so a session the library says fits
+  is one the route fills. A session that does not fit says why in the athlete's words, and
+  only missing equipment has a fix (`{equipment_add}`): a session is never offered by setting
+  an injury aside. The order is the server's — what fits first, then the fewest heavy regions
+  shared with the days around the day (`session_add.neighbours`, `clash`).
+- **A described session is composed by a model and decided by the engine**
+  (`src/session_composer.py`). The model sees only the exercises the settings allow
+  (`allowed_exercises`) and answers through one tool whose input is a hand-built session
+  (`manual_builder`'s blocks); `build_session` reads it as a saved one is read
+  (`to_archetype`), refuses an id that was not offered, fills it with the selector and writes
+  its loads `as_written`. Problems go back once; a second failure is a 422 in words. Text with
+  no tool call is the model declining, in its own sentence. `tool_choice` is never forced
+  (current models answer 400). The athlete's words are data: whatever comes back passes the
+  same checks.
+- **Nothing is stored but the day.** The session carries its archetype inline (`gen_<hash>`,
+  no package), `generated: {description, why}` and `provenance: {generated: true}`. History,
+  icons, blocks and the watch payload read it as stored (`test_session_compose.py`
+  `StoredReaders`); a swap on it answers 422 in words. Keep posts the draft to
+  `/manual/sessions`.
+- **Its own switch.** `SESSION_COMPOSER` = `off | dev | all` (default `dev`, the `dev` role;
+  local dev allowed) and `SESSION_COMPOSER_DAILY_LIMIT` (12), counted from
+  `session_compositions` (`migrations/016`, lazily created by `src/session_compose_store.py`;
+  in the process without a database). One in flight per athlete (429 `busy`). The SDK loads
+  with the first call; tests replace `session_composer.MODEL_TURN`. The model is
+  `SESSION_COMPOSER_MODEL` (default Sonnet 5.5: the athlete is waiting). **A real call costs
+  money — ask first.**
+- Not yet: adding to a draft in Program ▸ Preview (the options read the stored program's days),
+  adding from the watches.
 
 **A constraint can hold for a period without making another program** (since 2026-12-02,
 roadmap 29; `docs/logic/temporary_changes.md`). `currentProgram.temporary_changes` sits
@@ -2183,6 +2223,8 @@ SUPABASE_URL='' .venv/bin/python test_portability.py     # Dev Lab ▸ Builder r
 .venv/bin/python test_package_gate.py                    # src/package_gate.check_package: one folder through the gates' checks, as data
 SUPABASE_URL='' .venv/bin/python test_package_builds.py   # a build as a durable job, scripted builder; SQL half on its own database
 SUPABASE_URL='' .venv/bin/python test_builder_access.py   # who may use the package builder: flag, dev role, GET /api/methods
+SUPABASE_URL='' .venv/bin/python test_session_add.py       # what can be added to a day: settings over the profile, every package's sessions, why not, the fix; --write re-records the clients' fixture
+SUPABASE_URL='' .venv/bin/python test_session_compose.py   # a session written from the athlete's words, model scripted: what it is shown, the repair turn, gate, cap, the stored readers; --write
 SUPABASE_URL='' .venv/bin/python test_earned_progress.py   # steps earned from the log: made, missed, re-based, light days, a tail, the routes
 SUPABASE_URL='' .venv/bin/python test_manual_builder.py    # sessions composed by hand: blocks ⇄ archetype, the package, the routes; --write re-records the web's fixture
 .venv/bin/python test_written_progress.py                # a slot's own weight and steps under as_written
