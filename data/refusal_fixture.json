@@ -88,7 +88,7 @@
        "shoulder_impingement"
       ]
      },
-     "text": "This track cannot run with Shoulder Impingement marked."
+     "text": "Build it without Shoulder Impingement marked, only if that no longer applies to you."
     },
     "have": {
      "injury_flags": [
@@ -102,7 +102,7 @@
      ]
     },
     "severity": "error",
-    "suggested_fix": "This track cannot run with Shoulder Impingement marked."
+    "suggested_fix": "Build it without Shoulder Impingement marked, only if that no longer applies to you."
    }
   ],
   "status": 200

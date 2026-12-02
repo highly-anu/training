@@ -95,10 +95,14 @@ final class RefusalTests: XCTestCase {
 
     func testAStretchedProgramsRebuildCountsItsOwnWeeks() throws {
         let program: [String: JSONValue] = ["days_per_week": .int(3),
-            "schedule_fit": .object(["mode": .string("stretch"), "counted": .string("calendar")])]
+            "schedule_fit": .object(["mode": .string("stretch"), "counted": .string("calendar"), "days": .int(3)])]
         let c = ProgramConstraintsDiff.merged(program: program, profile: .default, weekInPhase: 5, phase: "base")
         let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(c)) as? [String: Any]
-        XCTAssertEqual(sent?["schedule_fit"] as? [String: String], ["mode": "stretch", "counted": "calendar"])
+        let fit = sent?["schedule_fit"] as? [String: Any]
+        // Whole: the mode, that its weeks are its own, and the days they were counted on.
+        XCTAssertEqual(fit?["mode"] as? String, "stretch")
+        XCTAssertEqual(fit?["counted"] as? String, "calendar")
+        XCTAssertEqual(fit?["days"] as? Int, 3)
         // A first request (the refusal's "Stretch it" pressed) says only the mode.
         let first = try decode(RefusalPatch.self, #"{"schedule_fit": {"mode": "stretch"}}"#).applied(to: GenerateConstraints())
         let asked = try JSONSerialization.jsonObject(with: JSONEncoder().encode(first)) as? [String: Any]

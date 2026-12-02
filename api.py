@@ -1679,6 +1679,8 @@ def _whole_number(value, name: str, default=None):
     from src import refusals
     if value is None:
         return default
+    if value == 0 and default is not None:
+        return default          # as it always was: no length is the track's own
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value != int(value) or value < 1:
         raise refusals.Refusal(f'{name} must be a whole number of at least 1.', cause='request')
     return int(value)
@@ -1705,6 +1707,13 @@ def _generate_program_checked(body):
         return _refused('philosophy_id, philosophy_ids or lanes is required', 400)
 
     constraints = body.get('constraints', {})
+    # A list of names is a list of names: an entry that is not one (an object,
+    # a list) used to reach a set() deep in the engine and leave as a 500.
+    from src import refusals as _r
+    for key in ('equipment', 'injury_flags'):
+        value = constraints.get(key)
+        if value is not None and (not isinstance(value, list) or not all(isinstance(v, str) for v in value)):
+            raise _r.Refusal(f'{key} must be a list of ids.', cause='request')
 
     # Normalize weekly_schedule into scheduler-compatible constraints (BEFORE defaults)
     constraints = _normalize_schedule_constraints(constraints)
@@ -1782,8 +1791,11 @@ def _generate_program_checked(body):
     priority_overrides = body.get('priority_overrides')
     if priority_overrides:
         from src import refusals as _refusals
-        if not isinstance(priority_overrides, dict) or any(
-                isinstance(v, bool) or not isinstance(v, (int, float)) for v in priority_overrides.values()):
+        try:
+            if not isinstance(priority_overrides, dict):
+                raise ValueError
+            [float(v) for v in priority_overrides.values()]
+        except (TypeError, ValueError):
             raise _refusals.Refusal('priority_overrides must map modalities to numbers.', cause='request')
         total = sum(float(v) for v in priority_overrides.values()) or 1.0
         normalised = {k: float(v) / total for k, v in priority_overrides.items()}
@@ -1912,9 +1924,15 @@ def _generate_program_checked(body):
     if (raw.get('schedule_fit') or {}).get('mode') == 'stretch':
         # The program speaks its own (calendar) weeks from here on: a rebuild
         # of its rest sends them back, and the phases shown are the stretched ones.
-        constraints['schedule_fit'] = {'mode': 'stretch', 'counted': 'calendar'}
+        constraints['schedule_fit'] = {'mode': 'stretch', 'counted': 'calendar',
+                                       'days': raw['schedule_fit'].get('days')}
         if raw.get('phase_sequence'):
             goal = {**goal, 'phase_sequence': raw.pop('phase_sequence')}
+    elif raw.get('weeks') and isinstance(constraints.get('schedule_fit'), dict) \
+            and constraints['schedule_fit'].get('counted'):
+        # Asked to stretch and nothing was (the days are enough now): the
+        # program's weeks are the method's again.
+        constraints['schedule_fit'] = {'mode': constraints['schedule_fit'].get('mode')}
     if raw.get('validation_errors'):
         for error in raw['validation_errors']:
             validation.add(error)
@@ -3103,6 +3121,14 @@ def _constraint_impact(body: dict) -> tuple[dict, int]:
     followed = constraint_impact.follow_fixes(actual, _with_patch) if refused else None
 
     athlete = actual['constraints']
+    # The comparison runs count weeks as the request did: a stretched answer's
+    # constraints say `counted: calendar`, and read with the request's own
+    # `num_weeks` they would build a program half as long and call the rest "added".
+    asked_fit = (body.get('constraints') or {}).get('schedule_fit')
+    if asked_fit is None:
+        athlete = {k: v for k, v in athlete.items() if k != 'schedule_fit'}
+    else:
+        athlete = {**athlete, 'schedule_fit': asked_fit}
     goal = actual['goal']
     data = loader.load_all_data()
     lib = provenance.scope(data, provenance.resolve_source_policy(goal))

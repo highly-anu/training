@@ -95,8 +95,9 @@ struct BuilderStep2ScheduleView: View {
             if builder.isComposed { builder.applyLength(ofLanes: appState.philosophies) }
             else { builder.applyLength(of: builder.track(in: philosophy)) }
         }
-        .task(id: "\(builder.selectedPhilosophyId ?? "")|\(builder.selectedTrackId ?? "")|\(builder.constraints.trainingLevel)") {
-            guard !builder.isComposed else { effects = nil; return }
+        .task(id: "\(builder.selectedPhilosophyId ?? "")|\(builder.selectedTrackId ?? "")|\(builder.constraints.trainingLevel)|\(builder.isComposed)") {
+            // Several tracks share the week by their own rules: no fit to carry over.
+            guard !builder.isComposed else { effects = nil; builder.constraints.scheduleFit = nil; return }
             effects = await appState.profileEffects(philosophyId: builder.selectedPhilosophyId,
                                                     trackId: builder.track(in: philosophy)?.id ?? builder.selectedTrackId,
                                                     level: builder.constraints.trainingLevel)

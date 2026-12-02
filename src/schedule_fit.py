@@ -258,7 +258,22 @@ def _training(week: list) -> list:
 def can_stretch(phase_sequence: list, contract: dict | None = None) -> bool:
     """Whether the track can be stretched: every phase written week by week
     (laid out before it is built), or a training contract (re-laid after)."""
-    return bool(phase_sequence) and (bool(contract) or all(p.get('week_templates') for p in phase_sequence))
+    if not phase_sequence:
+        return False
+    if contract:
+        return True
+    if not all(p.get('week_templates') for p in phase_sequence):
+        return False
+    # A week laid out by hand runs on its own days, and its steps and lighter
+    # weeks count the weeks as laid (`fixed_days`): never re-laid.
+    from . import loader
+    for p in phase_sequence:
+        try:
+            if loader.load_framework(p.get('framework_id')).get('fixed_days'):
+                return False
+        except (FileNotFoundError, TypeError):
+            continue
+    return True
 
 
 def stretch_phase(phase: dict, days: int) -> dict:
@@ -498,3 +513,26 @@ def as_written_view(program: dict) -> dict:
                         {k: v for k, v in session.items() if k != 'written'})
     weeks = [w for w in (by_number[m['week_number']] for m in meta) if w['schedule']]
     return {**{k: v for k, v in program.items() if k != 'written_weeks'}, 'weeks': weeks}
+
+
+# ── A rebuild on other days ──────────────────────────────────────────────────
+
+def counted_days(constraints: dict | None) -> int | None:
+    """The days a week a stretched program's own weeks were counted on (its
+    stored `schedule_fit.days`), when the request speaks those weeks."""
+    fit = (constraints or {}).get('schedule_fit')
+    if counted_in_calendar_weeks(constraints) and isinstance(fit.get('days'), int):
+        return fit['days']
+    return None
+
+
+def rebase(week: int, num_weeks: int, was: int, now: int) -> tuple[int, int]:
+    """A position and a length in a program stretched onto `was` sessions a
+    week, as the same sessions on `now` a week: (the week that holds the first
+    session not yet reached, the weeks the rest takes). What a rebuild of a
+    stretched program's rest needs when the athlete's days have changed — its
+    weeks were counted on the old days."""
+    was, now = max(1, int(was)), max(1, int(now))
+    done = max(0, int(week) - 1) * was
+    left = max(1, int(num_weeks)) * was
+    return done // now + 1, max(1, -(-left // now))

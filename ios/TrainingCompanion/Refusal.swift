@@ -122,7 +122,9 @@ struct RefusalPatch: Decodable, Equatable {
         if let startPhase { c.startPhase = startPhase; c.trainingPhase = nil }
         if let mode = scheduleFit?["mode"] {
             c.scheduleFit = mode == "as_written" ? nil : mode
-            c.scheduleFitCounted = scheduleFit?["counted"]
+            // A fit chosen afresh counts the method's weeks again.
+            c.scheduleFitCounted = nil
+            c.scheduleFitDays = nil
         }
         for (key, value) in confirm ?? [:] {
             if key == "mastered_exercises", case .array(let items) = value {

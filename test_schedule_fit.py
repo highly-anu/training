@@ -223,7 +223,7 @@ def test_stretch_routes():
           fit['mode'] == 'stretch' and (fit['written_weeks'], fit['weeks']) == (4, 6)
           and '6 weeks instead of 4' in stretched['compromises'][0]
           and stretched['goal']['phase_sequence'][0]['weeks'] == 6
-          and stretched['constraints']['schedule_fit'] == {'mode': 'stretch', 'counted': 'calendar'}, fit)
+          and stretched['constraints']['schedule_fit'] == {'mode': 'stretch', 'counted': 'calendar', 'days': 4}, fit)
 
     # A rebuild of its rest, as a client sends it: the program's own constraints
     # (counted in calendar weeks), from its fourth week.
@@ -318,7 +318,7 @@ def test_stretch_contract_routes():
     fit = stretched['schedule_fit']
     check('and says so, counting its own weeks from here on',
           fit['mode'] == 'stretch' and fit['written_days'] == 3 and '18 weeks instead of 12' in stretched['compromises'][0]
-          and stretched['constraints']['schedule_fit'] == {'mode': 'stretch', 'counted': 'calendar'}
+          and stretched['constraints']['schedule_fit'] == {'mode': 'stretch', 'counted': 'calendar', 'days': 2}
           and stretched['goal']['phase_sequence'][0]['weeks'] == 18, fit)
 
     # The engine's own program: it verifies as written, and progress is read off it in order.
@@ -434,6 +434,90 @@ def test_routes():
           and not any('leaves out' in c for c in five['compromises']), five['compromises'][:3])
 
 
+def test_review_fixes():
+    """What the review of the stack found (2026-12-02), each pinned."""
+    print('what the review found')
+    check('a position and a length on other days: the same sessions, re-counted',
+          schedule_fit.rebase(4, 3, 4, 6) == (3, 2) and schedule_fit.rebase(6, 4, 3, 2) == (8, 6)
+          and schedule_fit.rebase(1, 5, 3, 3) == (1, 5))
+    check('the days a stretched program was counted on are read only from a program that says so',
+          schedule_fit.counted_days({'schedule_fit': {'mode': 'stretch', 'counted': 'calendar', 'days': 3}}) == 3
+          and schedule_fit.counted_days({'schedule_fit': {'mode': 'stretch', 'days': 3}}) is None
+          and schedule_fit.counted_days({}) is None)
+
+    with patch('src.db._get_pg_conn', return_value=None):
+        import api
+    client = api.app.test_client()
+    gym = ['barbell', 'rack', 'plates', 'kettlebell', 'dumbbell', 'pull_up_bar', 'rings', 'rower', 'box', 'ghd',
+           'medicine_ball', 'rope', 'jump_rope', 'open_space', 'sandbag', 'sled', 'tire']
+
+    def post(body, path='/api/programs/generate'):
+        with patch('src.db.get_user_program', return_value=None), patch('src.db.save_user_program'):
+            return client.post(path, json={**body, 'persist': False}).get_json()
+
+    base = {'equipment': gym, 'session_time_minutes': 240, 'injury_flags': []}
+    gj = {'philosophy_id': 'gym_jones', 'track_id': 'operator_fitness'}
+    stretch = {'schedule_fit': {'mode': 'stretch'}}
+
+    impact = post({**gj, 'num_weeks': 4, 'constraints': {**base, 'days_per_week': 4, **stretch}},
+                  '/api/programs/impact')
+    # (The reference, with nothing in the way, also fits the long day this
+    # athlete's level leaves out: six weeks of four against six of at most four.)
+    check('Held back on a stretched draft compares programs of the same length',
+          impact.get('feasible') is True and impact['sessions']['reference'] == 24
+          and impact['sessions']['total'] == 24, impact.get('sessions'))
+
+    stretched = post({**gj, 'num_weeks': 4, 'constraints': {**base, 'days_per_week': 4, **stretch}})
+    check('the program says the days its weeks were counted on',
+          stretched['constraints']['schedule_fit'] == {'mode': 'stretch', 'counted': 'calendar', 'days': 4})
+    # Its rest from week 4, after the athlete went up to the six days it is written for:
+    # three weeks of four are twelve days done — written week 3 — and twelve left: two weeks.
+    more = post({**gj, 'num_weeks': 3, 'week_in_program': 4,
+                 'constraints': {**stretched['constraints'], 'days_per_week': 6, 'start_phase': 'foundation',
+                                 'periodization_week': 4}})
+    check('a rebuild on more days starts where the sessions stand, and counts the method\'s weeks again',
+          [w['week_in_phase'] for w in more['weeks']] == [3, 4] and more['constraints']['schedule_fit'] == {'mode': 'stretch'}
+          and 'schedule_fit' not in more, ([w['week_in_phase'] for w in more['weeks']], more['constraints'].get('schedule_fit')))
+    fewer = post({**gj, 'num_weeks': 3, 'week_in_program': 4,
+                  'constraints': {**stretched['constraints'], 'days_per_week': 3, 'start_phase': 'foundation',
+                                  'periodization_week': 4}})
+    check('and on fewer: twelve days done is week 5 of three, twelve left is four weeks',
+          [w['week_in_phase'] for w in fewer['weeks']] == [5, 6, 7, 8]
+          and fewer['constraints']['schedule_fit']['days'] == 3, [w['week_in_phase'] for w in fewer['weeks']])
+
+    dated = post({**gj, 'event_date': '2027-06-01', 'constraints': {**base, 'days_per_week': 6, **stretch}})
+    check('a stored fit beside an event date refuses nothing when the days are the source\'s',
+          bool(dated['weeks']), dated.get('detail'))
+
+    day = {'session1': 'rest', 'session2': 'rest', 'session3': 'rest', 'session4': 'rest'}
+    week = {d: dict(day) for d in ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')}
+    week['Tuesday']['session1'], week['Saturday']['session1'] = 'long', 'short'
+    short = post({'philosophy_id': 'starting_strength', 'track_id': 'linear_progression', 'num_weeks': 2,
+                  'constraints': {'equipment': gym, 'training_level': 'novice', 'weekly_schedule': week, **stretch}})
+    why = (short.get('refusal') or {}).get('reasons') or [{}]
+    check('a stretched contract\'s sessions must fit the shortest day they land on',
+          short['weeks'] == [] and why[0].get('cause') == 'minutes', why[0])
+
+    hurt = post({'philosophy_id': 'starting_strength', 'track_id': 'linear_progression', 'num_weeks': 2,
+                 'constraints': {'equipment': gym, 'training_level': 'novice', 'days_per_week': 3,
+                                 'injury_flags': ['shoulder_impingement']}})
+    fix = hurt['refusal']['reasons'][0]['fix']
+    check('an injury\'s fix says what pressing it does, and when',
+          fix['text'].startswith('Build it without Shoulder Impingement') and 'no longer applies' in fix['text']
+          and fix['patch'] == {'injury_flags_remove': ['shoulder_impingement']}, fix)
+
+    odd = client.post('/api/programs/generate', json={
+        'philosophy_id': 'crossfit', 'num_weeks': 1, 'persist': False,
+        'constraints': {'days_per_week': 5, 'equipment': [{'a': 1}]}})
+    check('an implement that is not even a name is a 422 with a reason, not a 500', odd.status_code == 422
+          and odd.get_json()['reasons'][0]['cause'] == 'request', odd.status_code)
+
+    from src import sharing
+    recipe = sharing.program_recipe({'sourceGoalIds': ['gym_jones'], 'currentProgram': {
+        'weeks': stretched['weeks'], 'goal': stretched['goal'], 'schedule_fit': stretched['schedule_fit']}})
+    check('a shared stretched program\'s recipe speaks the method\'s weeks', recipe['num_weeks'] == 4, recipe)
+
+
 if __name__ == '__main__':
     test_mode()
     test_fold()
@@ -443,5 +527,6 @@ if __name__ == '__main__':
     test_stretch_routes()
     test_relay()
     test_stretch_contract_routes()
+    test_review_fixes()
     print(f'\n{_failed} failed' if _failed else '\nall passed')
     sys.exit(1 if _failed else 0)

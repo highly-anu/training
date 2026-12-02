@@ -119,13 +119,14 @@ def _check_request(constraints, injury_flags_data, result):
     implement served no exercise, without a word.'''
     from . import equipment as _equipment
     known = set(_equipment.ids())
-    unknown = sorted(str(e) for e in constraints.get('equipment') or [] if e not in known)
+    unknown = sorted(str(e) for e in constraints.get('equipment') or [] if not isinstance(e, str) or e not in known)
     if unknown:
         result.add_warning(
             'UNKNOWN_EQUIPMENT',
             f"The equipment list names {refusals.words(unknown)}, which the app does not know; "
             f"no exercise can use it.", cause='request', have={'equipment': unknown})
-    flags = sorted(str(f) for f in constraints.get('injury_flags') or [] if f not in injury_flags_data)
+    flags = sorted(str(f) for f in constraints.get('injury_flags') or []
+                   if not isinstance(f, str) or f not in injury_flags_data)
     if flags:
         result.add_warning(
             'UNKNOWN_INJURY_FLAG',
