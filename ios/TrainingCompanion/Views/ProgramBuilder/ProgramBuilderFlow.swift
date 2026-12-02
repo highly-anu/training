@@ -40,7 +40,7 @@ struct ProgramBuilderFlow: View {
                 appliedStart = true
                 await appState.loadPhilosophiesIfNeeded()
                 builder.apply(start, philosophies: appState.philosophies)
-                if builder.isStep1Valid { step = 2 }
+                if start.skipsMethodStep, builder.isStep1Valid { step = 2 }
             }
             #if DEBUG
             .task {
