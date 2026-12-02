@@ -32,6 +32,8 @@ enum APIError: LocalizedError {
     case unauthenticated
     case serverError(Int)
     case serverErrorDetail(Int, String)
+    /// The server refused and said why (`{detail, reasons}`, src/refusals.py).
+    case refused([Refusal], Int)
     case decodingError
 
     var errorDescription: String? {
@@ -39,6 +41,8 @@ enum APIError: LocalizedError {
         case .unauthenticated:              return "Not signed in."
         case .serverError(let c):           return "Server error \(c)."
         case .serverErrorDetail(let c, let body): return "Error \(c): \(body)"
+        case .refused(let reasons, let c):
+            return reasons.isEmpty ? "Server error \(c)." : reasons.map(\.message).joined(separator: "\n")
         case .decodingError:                return "Failed to decode response."
         }
     }
@@ -570,12 +574,24 @@ final class APIClient {
         var preview = request
         preview.persist = false
         let body = try JSONEncoder().encode(preview)
-        let data = try await postRaw("/programs/generate", body: body)
+        // A refusal answered with a status says why (`reasons`); it used to
+        // reach the athlete as "Generation failed. Please try again.".
+        let (data, status) = try await postForStatus("/programs/generate", body: body)
+        guard (200..<300).contains(status) else { throw Self.refusal(status, data, "Could not build the program") }
         return try JSONDecoder().decode(GeneratedProgram.self, from: data)
     }
 
+    /// What a non-2xx answer says: its reasons, else its `detail`, else its status.
+    static func refusal(_ status: Int, _ data: Data, _ fallback: String) -> APIError {
+        let reasons = Refusal.reasons(in: data)
+        if !reasons.isEmpty { return .refused(reasons, status) }
+        return .serverErrorDetail(status, detail(from: data) ?? fallback)
+    }
+
     /// The heavy comparison routes answer 429 while another run is in flight.
-    struct Busy: Error {}
+    struct Busy: LocalizedError {
+        var errorDescription: String? { "The server is still working on an earlier request. Try again in a moment." }
+    }
 
     /// Two or three philosophies side by side (`GET /philosophies/compare`); static.
     func fetchPhilosophyCompare(ids: [String]) async throws -> PhilosophyCompare {
@@ -603,7 +619,7 @@ final class APIClient {
         let (data, status) = try await postForStatus("/programs/impact", body: try JSONEncoder().encode(body))
         if status == 429 { throw Busy() }
         guard (200..<300).contains(status) else {
-            throw APIError.serverErrorDetail(status, Self.detail(from: data) ?? "Could not compare the program")
+            throw Self.refusal(status, data, "Could not compare the program")
         }
         return try JSONDecoder().decode(ConstraintImpact.self, from: data)
     }
@@ -624,7 +640,7 @@ final class APIClient {
                                                      body: try JSONSerialization.data(withJSONObject: json))
         if status == 429 { throw Busy() }
         guard (200..<300).contains(status) else {
-            throw APIError.serverErrorDetail(status, Self.detail(from: data) ?? "Could not check the program")
+            throw Self.refusal(status, data, "Could not check the program")
         }
         return try JSONDecoder().decode(ConstraintChangeResult.self, from: data)
     }

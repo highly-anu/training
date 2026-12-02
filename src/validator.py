@@ -39,11 +39,6 @@ class ValidationResult:
 
 
 
-def _set_text(items) -> str:
-    """A set as Python prints one, in sorted order: a set's own order changes
-    with the process's hash seed, and so did these messages."""
-    return '{' + ', '.join(repr(x) for x in sorted(items)) + '}'
-
 def validate(
     goal: dict,
     constraints: dict,
@@ -217,33 +212,47 @@ def _check_forced_framework(goal, constraints, result):
 
 
 def _check_equipment(goal, constraints, archetypes, result):
+    """Sessions of the top modalities that need equipment the athlete lacks:
+    one entry for each set of missing implements, naming the sessions — it
+    used to be one a session, dozens for a method read without a barbell."""
     available = set(constraints.get('equipment', []))
     priorities = goal.get('priorities', {})
     top_mods = {m for m, _ in sorted(priorities.items(), key=lambda x: x[1], reverse=True)[:3]}
 
+    scaled: dict = {}
+    missing_for: dict = {}
     for arch in archetypes:
         if arch.get('modality') not in top_mods:
             continue
         required = set(arch.get('required_equipment', [])) - {'open_space'}
-        missing = required - available
+        missing = tuple(sorted(required - available))
         if not missing:
             continue
-        if arch.get('scaling', {}).get('equipment_limited'):
-            result.add_info(
-                'EQUIPMENT_SCALED',
-                f"'{arch['name']}' will use equipment-limited scaling (missing: {_set_text(missing)}).",
-                cause='equipment', needs={'equipment': sorted(missing)},
-            )
-        else:
-            names = refusals.words(refusals.equipment_names(sorted(missing)))
-            result.add_warning(
-                'EQUIPMENT_MISSING',
-                f"'{arch['name']}' needs {names}, which is not in your equipment. "
-                f"It is passed over while another session fits, and held back where none does.",
-                f"Add {names} to your equipment.",
-                cause='equipment', needs={'equipment': sorted(missing)},
-                patch={'equipment_add': sorted(missing)},
-            )
+        into = scaled if arch.get('scaling', {}).get('equipment_limited') else missing_for
+        into.setdefault(missing, []).append(arch['name'])
+
+    def said(names: list) -> str:
+        shown = [f"'{n}'" for n in names[:3]]
+        return refusals.words(shown + ([f'{len(names) - 3} more'] if len(names) > 3 else []))
+
+    for missing, names in scaled.items():
+        result.add_info(
+            'EQUIPMENT_SCALED',
+            f"{said(names)} {'runs' if len(names) == 1 else 'run'} in the limited-equipment version "
+            f"without {refusals.words(refusals.equipment_names(missing))}.",
+            cause='equipment', needs={'equipment': list(missing)},
+        )
+    for missing, names in missing_for.items():
+        gear = refusals.words(refusals.equipment_names(missing))
+        result.add_warning(
+            'EQUIPMENT_MISSING',
+            f"{said(names)} {'needs' if len(names) == 1 else 'need'} {gear}, which is not in your equipment. "
+            f"{'It is' if len(names) == 1 else 'They are'} passed over while another session fits, "
+            f"and held back where none does.",
+            f"Add {gear} to your equipment.",
+            cause='equipment', needs={'equipment': list(missing), 'sessions': len(names)},
+            patch={'equipment_add': list(missing)},
+        )
 
 
 def _phase_frameworks(goal, constraints) -> list:
@@ -408,11 +417,15 @@ def _check_injury_conflicts(goal, constraints, modalities, injury_flags_data, re
         flag = injury_flags_data.get(flag_id, {})
         excl_patterns.update(flag.get('excluded_movement_patterns', []))
 
+    names = refusals.words([(injury_flags_data.get(f) or {}).get('name') or str(f).replace('_', ' ')
+                            for f in flags])
+    patterns = refusals.words([p.replace('_', ' ') for p in sorted(excl_patterns)])
     result.add_info(
         'INJURY_ACTIVE',
-        f"Injury flag(s) {flags} active — exercises using movement patterns "
-        f"{sorted(excl_patterns)} will be excluded from selection.",
+        f"With {names} marked, exercises are chosen around "
+        + (f"these movements: {patterns}." if patterns else "the movements it rules out."),
         cause='injury', have={'injury_flags': list(flags)},
+        needs={'movement_patterns': sorted(excl_patterns)},
     )
 
 

@@ -2646,13 +2646,20 @@ finishing sooner is offered where the method's recovery rules allow; with an eve
    templated day left out of a week that otherwise fills still says "(equipment, injuries
    or N minutes)" in its compromise: the per-workout cause is known (`template_misfits`)
    and not yet said there.
-2. **The phone on step 1.** `APIClient` keeps a non-2xx body's `reasons`; one `RefusalView`
-   (the reason, needs vs has, a button per `fix.patch`) replaces the preview's cause switch,
-   the builder's generic line, the offer card's refused state and the settings sheet's two;
-   the builder prefills and sends the profile's weekly schedule and custom injuries,
-   confirms an empty equipment list as bodyweight only, clears a stale start phase on a
-   track change; Held back lists warnings by `cause`. `data/refusal_fixture.json` is what
-   its tests decode.
+2. **The phone on step 1 — done 2026-12-02 (iOS 1.55.0).** `APIClient` keeps a non-2xx
+   body's `reasons` (`APIError.refused`); `Refusal` + `RefusalRows` (design-system §6.64)
+   draw the server's reason with its fix as a button that applies the patch and previews
+   again, in the preview's refused draft, Held back ▸ Also noted (the warnings that were
+   dropped) and the regenerate offer; the builder and the settings sheet say the server's
+   reason instead of "Generation failed". The builder starts at the profile schedule's
+   days, drops a start phase its track does not have and says what an empty equipment
+   list means; the settings sheet reads the program's own days and minutes. On the server
+   the equipment warnings are one for each set of missing implements (they were one a
+   session) and the injury note names flags and movements. *Left for step 4:* the builder
+   still sends days and minutes as two numbers, not the profile's weekly schedule (its
+   per-day minutes would change every phone-built program; it belongs with the Fit card);
+   custom injuries are not sent (a phone-made one is a description with nothing it rules
+   out, so the engine would read it as nothing).
 3. **Each profile choice shown against the selected program.** `src/profile_effects.py`,
    static per track (`GET /api/philosophies/<id>/profile-effects?track=`): every implement
    `essential | used | unused` with its sessions, every injury flag `blocks | changes |

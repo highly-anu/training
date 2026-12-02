@@ -138,8 +138,11 @@ struct RegenerateOfferCard: View {
                     .font(.caption)
                 }
             }
-            if refused, let message = tail?.validation?.errors.first?.message {
-                Text(message).font(.caption).foregroundStyle(.secondary)
+            if refused {
+                // Why, in the server's words, with what would lift it; the
+                // preview ("See why") is where a fix is applied.
+                let reasons = (result?.reasons.isEmpty == false ? result?.reasons : tail?.refusals) ?? []
+                RefusalRows(reasons: Array(reasons.prefix(2)))
             }
             // Side by side when they fit, stacked on a narrow phone, never truncated.
             ViewThatFits(in: .horizontal) {

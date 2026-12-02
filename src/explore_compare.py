@@ -222,7 +222,11 @@ def for_athlete(program: dict, glance: dict, track: dict, assumed: list[dict],
         'mix': [{'modality': m, 'perWeek': round(v, 1)} for m, v in sorted(mix.items(), key=lambda kv: -kv[1])],
         'heldBack': program.get('held_back') or {'slots': 0, 'sessions': 0},
         # Each of these is one of the package's sessions the selector passed over.
-        'skippedForEquipment': len({w.get('message') for w in warnings if w.get('code') == 'EQUIPMENT_MISSING'}),
+        # One warning for each set of missing implements, counting its sessions
+        # (an entry from before the count is one session).
+        'skippedForEquipment': sum(n for _, n in {
+            (w.get('message'), (w.get('needs') or {}).get('sessions', 1))
+            for w in warnings if w.get('code') == 'EQUIPMENT_MISSING'}),
         'sessionCount': (glance.get('counts') or {}).get('sessions'),
         'gaps': {'sessions': len(coverage.get('unfilled_sessions') or []),
                  'slots': len(coverage.get('unfilled_slots') or []),

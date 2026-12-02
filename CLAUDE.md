@@ -529,6 +529,14 @@ group's name.
   fails on a status other than 200/422, a refusal with no known cause, an id or key in its
   words, or a fix that does not reach a program. A refusal reworded or re-caused moves the
   golden hashes (they hash the whole answer): compare the programs first, then `--record`.
+  **The phone draws it** (since 1.55.0): `Refusal.swift`, `Views/RefusalView.swift`
+  (design-system §6.64) — the reason, its cause and its fix as a button that applies
+  `RefusalPatch.applied(to:)` (the phone's `apply_patch`: change both) and previews again;
+  `APIError.refused` carries a non-2xx body's reasons, and `RefusalWords.message` is what
+  any failed generate says. `RefusalTests` decodes `data/refusal_fixture.json`. Debug
+  builds reach a refusal of every cause with `TC_PREVIEW=<philosophy id>` and
+  `TC_PREVIEW_EQUIPMENT` (empty for none) / `_INJURIES` / `_LEVEL` / `_DAYS` / `_MINUTES` /
+  `_TRACK`.
 - **Levels: written for one, done by all** (`docs/logic/levels.md`, since 2026-11-07;
   roadmap 23). A track opts in with `authored_level`; below it a `scaling_eligible`
   archetype's session is done at a share of what is written (`src/level_scaling.py`, called

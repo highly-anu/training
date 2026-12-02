@@ -24,7 +24,7 @@ The visual language, interaction patterns, and implementation decisions for the 
 | Navigation | 6.8 sub-tabs · 6.9 cross-tab routes · 6.13 tab structure · 6.48 sheets, pushes and zoom · 6.49 pager · 6.50 week strip |
 | Actions | 6.43 session actions · 6.51 row actions · 6.24 filter menu · 6.38 constraint toggles · 6.52 tips |
 | Sessions and the player | 6.1 session card · 6.2 modality badge · 6.5 load text · 6.14 exercise detail · 6.16 logging · 6.40 session icon · 6.44 player · 6.45 start and resume · 6.54 after the session · 6.61 briefing · 6.62 workout blocks · 6.63 shared links |
-| Today and Program | 6.53 Today · 6.17 regenerate offer · 6.18 methodology · 6.22 tracks and phases · 6.26 phase changes · 6.28 header card · 6.36 phase bar · 6.39 preview · 6.55 builder · 6.60 your methods and the method builder |
+| Today and Program | 6.53 Today · 6.17 regenerate offer · 6.18 methodology · 6.22 tracks and phases · 6.26 phase changes · 6.28 header card · 6.36 phase bar · 6.39 preview · 6.64 refusals · 6.55 builder · 6.60 your methods and the method builder |
 | Analytics | 6.11 period filter · 6.20 Blocks · 6.21 readiness · 6.25 score · 6.35 zone plan · 6.41 progress chart |
 | Log and workouts | 6.10 route and charts · 6.12 activity icons · 6.19 Log · 6.23 workout row · 6.30 Workout complete |
 | Standards | 6.31 ladder · 6.32 detail · 6.33 test badge · 6.34 suggestion |
@@ -2670,6 +2670,36 @@ and opened after the sign-in (`DeepLink.survivesSignIn`); every other link is st
 - Every sentence is `ShareWords` (the web's `lib/shareRefusal.ts` and `MethodsNeeded`: change
   both). `SharedLinkTests` decodes the server's recorded documents
   (`frontend/src/mocks/fixtures/shares.json`).
+
+### 6.64 Refusals
+
+**A program that was not built says why, in the server's words, with the server's fix.**
+`Refusal` (`Refusal.swift`) is one reason as `src/refusals.py` writes it — `message`, the
+`cause` it is filed under, `fixText` and a `RefusalPatch`; `RefusalRows`
+(`Views/RefusalView.swift`) draws them, one row a reason: the cause as a small caps label
+in secondary, the sentence in `.subheadline`, and the fix as one `.secondary` button
+labelled with the fix's own sentence (without its full stop). The phone words none of it.
+
+- **Pressing a fix applies its patch to the draft's constraints and previews again**
+  (`RefusalPatch.applied(to:)`, the phone's reading of `refusals.apply_patch`: change both).
+  A fix may only uncover the next reason — too few days, then the barbell — and the next
+  refusal is shown the same way. A fix that asks the athlete to vouch for something
+  (movements learned, a pair of bells) is applied only by their tap.
+- **Where a fix cannot be applied** (the regenerate offer, §6.17) the rows take no `onFix`
+  and say the fix as a caption; the preview is where it is pressed.
+- **The preview's refused draft** (§6.39) is: *Can't build as asked* (the rows), then
+  *What would let it build* only for what the rows do not already offer — several fixes
+  together ("Do all of it and preview") — then Adjust, and Change schedule when a reason
+  is about days or minutes. The comparison failing is said, with Try again; it used to
+  draw nothing.
+- **Held back ▸ Also noted** lists what the server warned of on a draft it did build, by
+  cause, with the same rows (the schedule's notes stay in Schedule).
+- **A request that failed** — the builder's last step, the settings sheet — says
+  `RefusalWords.message(for:fallback:)`: the server's reason when it gave one, a sentence
+  about the connection when there is none, never "Generation failed".
+- Debug builds reach every cause without a tap: `TC_PREVIEW=<philosophy id>` with
+  `TC_PREVIEW_EQUIPMENT` (empty for none), `_INJURIES`, `_LEVEL`, `_DAYS`, `_MINUTES`,
+  `_TRACK`. `RefusalTests` decodes `data/refusal_fixture.json` (`test_refusals.py --write`).
 
 ## 7. Motion & Animation
 

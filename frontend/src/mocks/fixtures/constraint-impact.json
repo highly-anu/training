@@ -14,7 +14,8 @@
      "needs": {
       "equipment": [
        "rower"
-      ]
+      ],
+      "sessions": 1
      },
      "fix": {
       "text": "Add rower to your equipment.",
@@ -29,7 +30,7 @@
    "info": [
     {
      "code": "EQUIPMENT_SCALED",
-     "message": "'Gym Jones Operator Circuit' will use equipment-limited scaling (missing: {'barbell', 'plates', 'pull_up_bar', 'rower'}).",
+     "message": "'Gym Jones Operator Circuit' runs in the limited-equipment version without barbell, plates, pull-up bar and rower.",
      "suggested_fix": null,
      "severity": "info",
      "cause": "equipment",
@@ -44,7 +45,7 @@
     },
     {
      "code": "EQUIPMENT_SCALED",
-     "message": "'Barbell Power Complex (Olympic Lift Derivatives)' will use equipment-limited scaling (missing: {'barbell', 'plates'}).",
+     "message": "'Barbell Power Complex (Olympic Lift Derivatives)' runs in the limited-equipment version without barbell and plates.",
      "suggested_fix": null,
      "severity": "info",
      "cause": "equipment",
@@ -57,7 +58,7 @@
     },
     {
      "code": "EQUIPMENT_SCALED",
-     "message": "'EMOM Strength Wave (10×1)' will use equipment-limited scaling (missing: {'barbell', 'plates', 'rack'}).",
+     "message": "'EMOM Strength Wave (10×1)' runs in the limited-equipment version without barbell, plates and rack.",
      "suggested_fix": null,
      "severity": "info",
      "cause": "equipment",
@@ -71,10 +72,20 @@
     },
     {
      "code": "INJURY_ACTIVE",
-     "message": "Injury flag(s) ['lumbar_disc'] active — exercises using movement patterns ['ballistic', 'hip_hinge', 'loaded_carry', 'olympic_lift', 'rotation', 'scratch_shouldering'] will be excluded from selection.",
+     "message": "With Lumbar Disc Injury marked, exercises are chosen around these movements: ballistic, hip hinge, loaded carry, olympic lift, rotation and scratch shouldering.",
      "suggested_fix": null,
      "severity": "info",
      "cause": "injury",
+     "needs": {
+      "movement_patterns": [
+       "ballistic",
+       "hip_hinge",
+       "loaded_carry",
+       "olympic_lift",
+       "rotation",
+       "scratch_shouldering"
+      ]
+     },
      "have": {
       "injury_flags": [
        "lumbar_disc"
@@ -944,7 +955,8 @@
       "needs": {
        "equipment": [
         "rower"
-       ]
+       ],
+       "sessions": 1
       },
       "fix": {
        "text": "Add rower to your equipment.",
@@ -959,7 +971,7 @@
     "info": [
      {
       "code": "EQUIPMENT_SCALED",
-      "message": "'Gym Jones Operator Circuit' will use equipment-limited scaling (missing: {'barbell', 'plates', 'pull_up_bar', 'rower'}).",
+      "message": "'Gym Jones Operator Circuit' runs in the limited-equipment version without barbell, plates, pull-up bar and rower.",
       "suggested_fix": null,
       "severity": "info",
       "cause": "equipment",
@@ -974,7 +986,7 @@
      },
      {
       "code": "EQUIPMENT_SCALED",
-      "message": "'Barbell Power Complex (Olympic Lift Derivatives)' will use equipment-limited scaling (missing: {'barbell', 'plates'}).",
+      "message": "'Barbell Power Complex (Olympic Lift Derivatives)' runs in the limited-equipment version without barbell and plates.",
       "suggested_fix": null,
       "severity": "info",
       "cause": "equipment",
@@ -987,7 +999,7 @@
      },
      {
       "code": "EQUIPMENT_SCALED",
-      "message": "'EMOM Strength Wave (10×1)' will use equipment-limited scaling (missing: {'barbell', 'plates', 'rack'}).",
+      "message": "'EMOM Strength Wave (10×1)' runs in the limited-equipment version without barbell, plates and rack.",
       "suggested_fix": null,
       "severity": "info",
       "cause": "equipment",

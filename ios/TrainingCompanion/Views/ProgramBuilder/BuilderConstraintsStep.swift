@@ -26,6 +26,15 @@ struct BuilderStep3ConstraintsView: View {
             }
 
             EquipmentToggleSection(selection: $builder.constraints.equipment)
+            if builder.constraints.equipment.isEmpty {
+                // Said before generating: an empty list is read as "nothing
+                // but the floor", and most methods then refuse or thin out.
+                Section {
+                    Label("No equipment chosen. The program is built from bodyweight movements only, and a method that needs equipment will say what it is missing.",
+                          systemImage: "info.circle")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
             InjuryToggleSection(selection: $builder.constraints.injuryFlags)
 
             if builder.isComposed {
