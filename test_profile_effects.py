@@ -68,8 +68,9 @@ def test_document():
     check('on the days the source trains there is nothing to choose',
           [o['mode'] for o in cf['by_days']['6']] == ['as_written'] and cf['written_days'] == 6)
     ss = profile_effects.effects('starting_strength', 'linear_progression')['fit']
-    check('a contract offers compress, not stretch, under its least; more days rest',
-          [o['mode'] for o in ss['by_days']['2']] == ['as_written', 'compress']
+    two = {o['mode']: o for o in ss['by_days']['2']}
+    check('a contract offers both under its least (three sessions a week on two days: 18 weeks for 12); more days rest',
+          list(two) == ['as_written', 'compress', 'stretch'] and '18 weeks instead of 12' in two['stretch']['text']
           and 'rest days' in ss['by_days']['6'][0]['text'], ss['by_days']['2'])
 
     print('a templated track')

@@ -735,6 +735,9 @@ def _transform_program(raw: dict, goal: dict, constraints: dict, validation) -> 
                     # A test of the phase's standards, put in place of a
                     # session of `in_place_of` (src/generator._plan_week_tests).
                     **({'test': session['test']} if session.get('test') else {}),
+                    # A stretched contract program's session: the written week
+                    # and day it was built for (src/schedule_fit.relay).
+                    **({'written': session['written']} if session.get('written') else {}),
                     # A templated day (src/week_template.py): its category, the
                     # named workouts it does and the warm-up that opens it.
                     **{k: session[k] for k in ('category', 'category_name', 'pieces', 'warm_up', 'cool_down', 'light')
@@ -792,7 +795,7 @@ def _transform_program(raw: dict, goal: dict, constraints: dict, validation) -> 
         'held_back':      _blockers.held_back(weeks),
         'compromises':    raw.get('compromises', []),
         'coverage_report': raw.get('coverage_report'),
-        **{k: raw[k] for k in ('training_contract', 'module_state', 'composition', 'schedule_fit') if k in raw},
+        **{k: raw[k] for k in ('training_contract', 'module_state', 'composition', 'schedule_fit', 'written_weeks') if k in raw},
     }
 
 

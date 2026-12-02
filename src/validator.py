@@ -288,6 +288,16 @@ def _phase_frameworks(goal, constraints) -> list:
     return out
 
 
+def written_days_floor(goal, constraints) -> int | None:
+    """The fewest days a week the program is written for (the start phase's
+    framework's `days_per_week_min`, what `_check_days` refuses under)."""
+    try:
+        fw = _phase_frameworks(goal, constraints)[0][1]
+    except FrameworkResolutionError:
+        return None
+    return (fw.get('applicable_when') or {}).get('days_per_week_min')
+
+
 def written_days_cap(goal, constraints) -> int | None:
     """The most days a week the program is written for, when the athlete has
     more: the start phase's framework's `applicable_when.days_per_week_max`
@@ -332,8 +342,11 @@ def _check_days(goal, constraints, result):
     max_days = applicable.get('days_per_week_max', 7)
 
     seq = goal.get('phase_sequence') or []
-    if days < min_days and schedule_fit.mode(constraints) == 'stretch' and schedule_fit.can_stretch(seq):
-        _, cost = schedule_fit.stretch_phases(seq, days)
+    contract = goal.get('training_contract')
+    level = constraints.get('training_level')
+    if days < min_days and schedule_fit.mode(constraints) == 'stretch' and schedule_fit.can_stretch(seq, contract):
+        _, cost = (schedule_fit.stretch_contract_phases(seq, contract, min_days, days, level) if contract
+                   else schedule_fit.stretch_phases(seq, days))
         result.add_info(
             'DAYS_STRETCHED',
             f"{fw['name']} is written for at least {min_days} training days a week; on your {days} it is "
@@ -356,7 +369,8 @@ def _check_days(goal, constraints, result):
             suggested_fix=f"Train {min_days} days a week.",
             cause='days', needs={'days_per_week_min': min_days}, have={'days_per_week': days},
             patch={'days_per_week': min_days},
-            alternatives=[a for a in (schedule_fit.compress_fix(days), schedule_fit.stretch_fix(seq, days)) if a],
+            alternatives=[a for a in (schedule_fit.compress_fix(days),
+                                      schedule_fit.stretch_fix(seq, days, contract, min_days, level)) if a],
         )
     elif days > max_days:
         # More days than the method is written for is not a refusal (it was
@@ -534,7 +548,8 @@ def _check_schedule(goal, constraints, result):
 
     # Validate days
     if days_available < min_days and (schedule_fit.mode(constraints) == 'compress' or (
-            schedule_fit.mode(constraints) == 'stretch' and schedule_fit.can_stretch(goal.get('phase_sequence') or []))):
+            schedule_fit.mode(constraints) == 'stretch'
+            and schedule_fit.can_stretch(goal.get('phase_sequence') or [], goal.get('training_contract')))):
         pass   # _check_days has said it is compressed or stretched
     elif days_available < min_days:
         result.add_error(
@@ -545,7 +560,9 @@ def _check_schedule(goal, constraints, result):
             cause='days', needs={'days_per_week_min': min_days}, have={'days_per_week': days_available},
             patch={'days_per_week': min_days},
             alternatives=[a for a in (schedule_fit.compress_fix(days_available),
-                                      schedule_fit.stretch_fix(goal.get('phase_sequence') or [], days_available)) if a],
+                                      schedule_fit.stretch_fix(goal.get('phase_sequence') or [], days_available,
+                                                               goal.get('training_contract'), min_days,
+                                                               constraints.get('training_level'))) if a],
         )
     elif days_available < ideal_days:
         result.add_warning(

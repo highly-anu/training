@@ -2723,11 +2723,23 @@ finishing sooner is offered where the method's recovery rules allow; with an eve
    stretch beside compress. *Open:* what the source's week loses when its days are re-laid
    (hard and easy days no longer where it put them) is not said beyond "in order"; a
    stretched phase's deload cadence (no templated framework deloads on a schedule today).
-5b. **Stretch, contract tracks.** Not built: a contract's deloads, `periods`, volume ramps
-   and `written_progress` count calendar weeks, so a stretched contract needs a
-   written-week clock through `start` / `week` / `verify`. Until then a contract track
-   offers compress only, and asked to stretch it refuses for the days as it would as
-   written. Every contract track read with `print_package.py` before it merges.
+5b. **Stretch, contract tracks — done 2026-12-02.** A contract is stretched *after* it
+   is built: the program is generated exactly as written, on the least days the track is
+   written for, and its sessions are laid in order on the athlete's days
+   (`schedule_fit.relay`). So every session is the written one — loads, deload, cycle and
+   ramp position — and nothing in the contract engine counts weeks differently. Each
+   session keeps `written: {week, day}` and the program `written_weeks`;
+   `as_written_view` reads it back, which is how fidelity verifies it against its
+   contract. Confirmed progress reads it in order as before. A rebuild of its rest starts
+   the method's clock in the written week the calendar week falls in
+   (`written_position`), so it can re-lay up to a week's sessions it already laid; cursors
+   and loads follow the confirmed state, so nothing done is prescribed again. The length
+   shown before building is an estimate (`stretch_contract_phases`: optional work can add
+   a session); phases built whole show the weeks they took. The sweep holds every
+   stretched contract athlete to the as-written program, session for session and load for
+   load. *Open:* a session longer than the day it lands on (a weekly schedule with unequal
+   days) is not said; the recovery spacing a contract places by is the athlete's days'
+   now, not the method's.
 6. **Condense.** The same machinery the other way, only where `min_spacing_days`, the
    recovery windows and the track's `condense.max_days` allow; otherwise the option says why.
 

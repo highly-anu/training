@@ -280,6 +280,11 @@
      "mode": "compress",
      "note": "Sessions share a day where they can, and what cannot fit is left out; the preview says which.",
      "text": "Compress it into your 1 day."
+    },
+    {
+     "mode": "stretch",
+     "note": "Every session is kept, in order, on your 1 day a week; the program ends later.",
+     "text": "Stretch it over 36 weeks instead of 12."
     }
    ],
    "2": [
@@ -292,6 +297,11 @@
      "mode": "compress",
      "note": "Sessions share a day where they can, and what cannot fit is left out; the preview says which.",
      "text": "Compress it into your 2 days."
+    },
+    {
+     "mode": "stretch",
+     "note": "Every session is kept, in order, on your 2 days a week; the program ends later.",
+     "text": "Stretch it over 18 weeks instead of 12."
     }
    ],
    "3": [
