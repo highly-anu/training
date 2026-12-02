@@ -262,7 +262,7 @@ def check_program(program: dict, philosophy: dict, track: dict, constraints: dic
             # back in their written weeks, on the days it was written for.
             fit = program.get('schedule_fit') or {}
             checked, on = program, constraints
-            if fit.get('mode') == 'stretch' and program.get('written_weeks'):
+            if fit.get('mode') in ('stretch', 'condense') and program.get('written_weeks'):
                 checked = schedule_fit.as_written_view(program)
                 on = {**constraints, 'days_per_week': fit.get('written_days') or constraints.get('days_per_week')}
             training_contract.verify(checked, contract, on)

@@ -60,6 +60,14 @@ final class ProfileEffectsTests: XCTestCase {
         XCTAssertNil(fit.resolved("stretch", days: 3, hasEventDate: true))
         XCTAssertEqual(fit.resolved("stretch", days: 3, hasEventDate: false), "stretch")
         XCTAssertTrue(fit.options(days: 6, hasEventDate: false).isEmpty)
+        // Finishing sooner is the server's to offer, and never beside an event date either.
+        let more = try JSONDecoder().decode(ProfileEffects.Fit.self, from: Data("""
+        {"by_days": {"5": [{"mode": "as_written", "text": "Runs as written."},
+          {"mode": "condense", "text": "Finish sooner: 3 weeks instead of 4.", "note": "The method allows it."}]}}
+        """.utf8))
+        XCTAssertEqual(more.options(days: 5, hasEventDate: false).map(\.mode), ["as_written", "condense"])
+        XCTAssertEqual(more.options(days: 5, hasEventDate: true).map(\.mode), ["as_written"])
+        XCTAssertEqual(more.resolved("condense", days: 5, hasEventDate: false), "condense")
     }
 
     func testTheEssentialsAnAthleteLacksAreNamed() throws {

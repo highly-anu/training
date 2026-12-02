@@ -2635,7 +2635,7 @@ production; iOS 1.58.0 holds the phone's side and is not released yet. The desig
 regression for a request without `schedule_fit`; what it found in stretch was fixed in the
 same stack (`test_schedule_fit.test_review_fixes`), with one limit left standing: a
 same-days rebuild of a stretched contract program can lay again up to a week of sessions.
-**Left:** step 6 (condense); each package's merge rules (every compress merge is the
+**Left:** each package's merge rules and whether its source allows condensing (every compress merge is the
 engine's default today — record it as an invention per package or replace it with what the
 source says); the phone's effect lines on Profile ▸ Equipment and the Athlete tab; any
 web UI for an alternative or a fit; the open points listed under each step.
@@ -2752,8 +2752,17 @@ web UI for an alternative or a fit; the open points listed under each step.
    load. *Open:* a session longer than the day it lands on (a weekly schedule with unequal
    days) is not said; the recovery spacing a contract places by is the athlete's days'
    now, not the method's.
-6. **Condense.** The same machinery the other way, only where `min_spacing_days`, the
-   recovery windows and the track's `condense.max_days` allow; otherwise the option says why.
+6. **Condense — done 2026-12-02.** `schedule_fit: {mode: condense}`: every written
+   session, in order, on more days a week, so the program ends sooner. Decided with the
+   owner: **only where the method says so** — a framework declares
+   `schedule_fit.condense: {max_days}`, a track is condensed only when every phase's
+   framework does, and the engine infers nothing from spacing or the source's densest week.
+   No shipped package declares it, so today a request to condense runs as written with the
+   note `CONDENSE_NOT_OFFERED`; `profile-effects`' `fit` offers it per day count where it
+   is declared, and the phone's Fit card shows whatever the server offers. The laying is
+   stretch's the other way (templates before the build, contracts after), the weeks are
+   counted the same way, and it is never applied beside an event date. *Open:* which
+   methods' sources allow it, each a rule in that package's `fidelity.yaml`.
 
 Supersedes 15.2 (week templates say which check failed: done in step 1) and takes 15.8 and
 21.9 (`MINIMAL_DAYS` misleads) into step 4.

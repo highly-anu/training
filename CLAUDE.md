@@ -540,6 +540,14 @@ group's name.
   the program's `schedule_fit` into a rebuild of its rest (iOS `ProgramConstraintsDiff.merged`).
   `test_schedule_fit.py`; the refusal sweep runs every track at every day count below its
   written days, compressed.
+- **A program is condensed only where its method says it may be** (`schedule_fit: {mode:
+  condense}`, since 2026-12-02; roadmap 28.6). `schedule_fit.condense_limit` reads
+  `schedule_fit.condense.max_days` off a framework and `condense_days` takes the least over
+  a track's phases, None when any is silent — **the engine infers nothing**, no shipped
+  package declares it, and asked to condense such a track runs as written with the note
+  `CONDENSE_NOT_OFFERED`. Declared, it is stretch the other way (`stretch_phase(…,
+  condense=True)` for templates, `relay` for contracts), stamped `counted: calendar` the
+  same, never beside an event date. Tests patch `schedule_fit.condense_limit`.
 - **Schedule fit is one document:** `docs/logic/schedule_fit.md` (the four cases, compress,
   stretch, how weeks are counted, the known limits). The entries below are its rules.
 - **A templated track can be stretched over more weeks** (`schedule_fit: {mode: stretch}`,

@@ -646,15 +646,24 @@ def generate(
     # (each engine takes the best spaced of the athlete's) and the rest stay
     # rest days. Said once, and recorded on the program (`schedule_fit`).
     from .validator import written_days_cap
+    from . import schedule_fit
     fit = None
+    # Condense: only where the method says how many days it may be done on, and
+    # never beside an event date (it would end before it).
+    asked_days = constraints.get('days_per_week', 5)
+    condense_to = (schedule_fit.condense_days(goal.get('phase_sequence') or [], asked_days)
+                   if schedule_fit.mode(constraints) == 'condense' and not phase_schedule else None)
     cap = written_days_cap(goal, constraints)
+    if condense_to and not goal.get('training_contract'):
+        # A templated track is laid on those days: no cap to its written days.
+        cap = None
+        constraints = {**constraints, 'days_per_week': condense_to}
     if cap:
         asked = constraints.get('days_per_week', 5)
         fit = {'mode': 'as_written', 'written_days': cap, 'days': asked,
                'text': next((i['message'] for i in validation.info if i['code'] == 'EXTRA_DAYS_REST'), None)}
         constraints = {**constraints, 'days_per_week': cap}
 
-    from . import schedule_fit
     fit_mode = schedule_fit.mode(constraints)
 
     def _fitted(program):
@@ -669,13 +678,14 @@ def generate(
                                                       'text': c} for c in folded]}
         if stretch_cost and isinstance(program, dict) and program.get('weeks'):
             days = constraints.get('days_per_week', 5)
-            text = schedule_fit.stretch_cost_text(stretch_cost, days)
-            program['schedule_fit'] = {'mode': 'stretch', 'days': days, 'counted': 'calendar', **stretch_cost,
-                                       'costs': [{'kind': 'weeks_added', 'text': text}]}
+            text = schedule_fit.fit_cost_text(fit_mode, stretch_cost, days)
+            program['schedule_fit'] = {'mode': fit_mode, 'days': days, 'counted': 'calendar', **stretch_cost,
+                                       'costs': [{'kind': 'weeks_saved' if fit_mode == 'condense'
+                                                  else 'weeks_added', 'text': text}]}
             program['compromises'] = [text, *[c for c in program.get('compromises', []) if c != text]]
             # The phases as this program runs them, for whoever shows or stores its goal.
             program['phase_sequence'] = goal['phase_sequence']
-        if fit and isinstance(program, dict) and program.get('weeks'):
+        if fit and isinstance(program, dict) and program.get('weeks') and not program.get('schedule_fit'):
             program['schedule_fit'] = fit
             if fit['text'] and fit['text'] not in program.get('compromises', []):
                 program['compromises'] = [fit['text'], *program.get('compromises', [])]
@@ -685,11 +695,12 @@ def generate(
     # (src/schedule_fit.py). The goal the rest of this run reads is the
     # stretched one — entries, a regenerate's replay, the tests' weeks.
     stretch_cost = None
-    if fit_mode == 'stretch' and not goal.get('training_contract') \
+    if (fit_mode == 'stretch' or (fit_mode == 'condense' and condense_to)) and not goal.get('training_contract') \
             and schedule_fit.can_stretch(goal.get('phase_sequence') or []):
         written_seq = goal['phase_sequence']
         now_days = constraints.get('days_per_week', 5)
-        stretched_seq, stretch_cost = schedule_fit.stretch_phases(written_seq, now_days)
+        stretched_seq, stretch_cost = schedule_fit.stretch_phases(written_seq, now_days,
+                                                                  condense=fit_mode == 'condense')
         if stretch_cost and phase_schedule:
             # Only when something would be stretched: on the days the source
             # trains, a stored fit beside an event date changes nothing.
@@ -764,6 +775,27 @@ def generate(
         floor = written_days_floor(goal, constraints)
         asked = constraints.get('days_per_week', 5)
         was_days = schedule_fit.counted_days(constraints) if fit_mode == 'stretch' else None
+        # Condense: built as written on the days in hand, laid on the days the
+        # method allows — when that is more than a written week's sessions.
+        relay_to = built_on = None
+        if fit_mode == 'stretch' and floor and asked < floor:
+            relay_to, built_on = asked, floor
+        elif condense_to:
+            _start = phases.resolve_start_phase(goal['phase_sequence'], constraints.get('start_phase'),
+                                                constraints.get('training_phase'))
+            _per = schedule_fit.contract_sessions(goal['training_contract'], _start, asked,
+                                                  constraints.get('training_level'))
+            was = schedule_fit.counted_days(constraints)
+            if condense_to > _per:
+                relay_to, built_on = condense_to, asked
+            if was and was != (relay_to or _per):
+                # A rebuild of a condensed program's rest on other days.
+                _at, num_weeks = schedule_fit.rebase(constraints.get('periodization_week', 1) or 1, num_weeks,
+                                                     was, relay_to or _per)
+                constraints = {**constraints, 'periodization_week': _at}
+                if not relay_to:
+                    entries = _build_phase_entries(goal['phase_sequence'], _start, _at, num_weeks,
+                                                   first_week_number=start_week_number or 1)
         if was_days and floor and was_days != asked and was_days < floor and not phase_schedule:
             # A rebuild of a stretched program's rest on other days: its weeks
             # were counted on the old days (so many sessions a week).
@@ -778,8 +810,9 @@ def generate(
                 # Enough days now: the rest runs as written, from that written week.
                 entries = _build_phase_entries(goal['phase_sequence'], _start, _at, num_weeks,
                                                first_week_number=start_week_number or 1)
-        if fit_mode == 'stretch' and floor and asked < floor:
+        if relay_to:
             from . import refusals
+            condensing = fit_mode == 'condense'
             if phase_schedule:
                 return {'weeks': [], 'compromises': [], 'validation_errors': [refusals.reason(
                     'STRETCH_WITH_EVENT_DATE',
@@ -788,7 +821,8 @@ def generate(
                     alternatives=[schedule_fit.compress_fix(asked)])]}
             contract, level = goal['training_contract'], constraints.get('training_level')
             written_seq = goal['phase_sequence']
-            stretched_seq, estimate = schedule_fit.stretch_contract_phases(written_seq, contract, floor, asked, level)
+            stretched_seq, estimate = schedule_fit.stretch_contract_phases(written_seq, contract, built_on, relay_to,
+                                                                           level, condense=condensing)
             calendar = schedule_fit.counted_in_calendar_weeks(constraints)
             start_id = phases.resolve_start_phase(written_seq, constraints.get('start_phase'),
                                                   constraints.get('training_phase'))
@@ -797,9 +831,9 @@ def generate(
                 # A rebuild of its rest: the method's clock starts in the written
                 # week this calendar week falls in, and builds enough to fill the weeks asked.
                 phase = next((p for p in written_seq if p.get('phase_id') == start_id), written_seq[0])
-                written_at = schedule_fit.written_position(contract, phase, floor, asked, at, level)
-                per_week = schedule_fit.contract_sessions(contract, start_id, floor, level)
-                written_count = -(-num_weeks * asked // per_week) + 1
+                written_at = schedule_fit.written_position(contract, phase, built_on, relay_to, at, level)
+                per_week = schedule_fit.contract_sessions(contract, start_id, built_on, level)
+                written_count = -(-num_weeks * relay_to // per_week) + 1
                 # Never past the track's end: the rest of the track is then
                 # laid whole (it may run a week over what was asked for).
                 to_end, seen = 0, False
@@ -824,20 +858,20 @@ def generate(
             # The days it is laid on, and the shortest of them: every session
             # must fit the day it lands on, as it must as written.
             named = sorted(constraints.get('preferred_days') or [])
-            pool = named[:asked] if len(named) >= asked else list(schedule_fit._SPREAD[max(1, min(asked, 7))])
+            pool = named[:relay_to] if len(named) >= relay_to else list(schedule_fit._SPREAD[max(1, min(relay_to, 7))])
             configs = constraints.get('day_configs') or {}
             day_minutes = [configs[d].get('minutes', 0) for d in pool if d in configs]
             as_written = {k: v for k, v in constraints.items()
                           if k not in ('weekly_schedule', 'day_configs', 'preferred_days', 'forced_rest_days',
                                        'weekday_session_minutes', 'weekend_session_minutes', 'allow_split_sessions')}
-            as_written['days_per_week'] = floor
+            as_written['days_per_week'] = built_on
             if day_minutes:
                 as_written['session_time_minutes'] = min(day_minutes)
             try:
                 built = _contract(as_written, include_trace)
             except training_contract.ContractError as exc:
                 return _refused(exc)
-            relaid = schedule_fit.relay(built, asked, pool,
+            relaid = schedule_fit.relay(built, relay_to, pool,
                                         first_week_number=start_week_number or 1,
                                         first_week_in_phase=at if calendar else 1)
             if calendar and not reaches_end:
@@ -858,10 +892,11 @@ def generate(
                     'phases': [{'phase_id': p.get('phase_id'), 'name': p.get('name') or p.get('phase_id'),
                                 'written_weeks': int(p.get('weeks') or 1), 'weeks': int(q.get('weeks') or 1)}
                                for p, q in zip(written_seq, shown) if q is not p]}
-            text = schedule_fit.stretch_cost_text(cost, asked)
-            relaid['schedule_fit'] = {'mode': 'stretch', 'days': asked, 'written_days': floor,
+            text = schedule_fit.fit_cost_text(fit_mode, cost, relay_to)
+            relaid['schedule_fit'] = {'mode': fit_mode, 'days': relay_to, 'written_days': built_on,
                                       'counted': 'calendar', **cost,
-                                      'costs': [{'kind': 'weeks_added', 'text': text}]}
+                                      'costs': [{'kind': 'weeks_saved' if condensing else 'weeks_added',
+                                                 'text': text}]}
             relaid['compromises'] = [text, *[c for c in relaid.get('compromises') or [] if c != text]]
             relaid['phase_sequence'] = shown
         try:

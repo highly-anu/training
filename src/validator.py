@@ -373,6 +373,15 @@ def _check_days(goal, constraints, result):
             alternatives=[a for a in (schedule_fit.compress_fix(days),
                                       schedule_fit.stretch_fix(seq, days, contract, min_days, level)) if a],
         )
+    elif days > max_days and schedule_fit.mode(constraints) == 'condense' \
+            and (schedule_fit.condense_days(seq, days) or 0) > max_days:
+        # Condensed, as the method allows: the generator lays it on those days.
+        result.add_info(
+            'DAYS_CONDENSED',
+            f"{fw['name']} is written for at most {max_days} training days a week and may be done on "
+            f"{schedule_fit.condense_days(seq, days)}: it is condensed, and ends sooner.",
+            cause='days', needs={'days_per_week_max': max_days}, have={'days_per_week': days},
+        )
     elif days > max_days:
         # More days than the method is written for is not a refusal (it was
         # until 2026-12-02, so Starting Strength refused a five-day athlete):
@@ -391,6 +400,14 @@ def _check_days(goal, constraints, result):
             f"Running at minimum {min_days} day(s)/week — "
             f"lower-priority modalities will be dropped.",
             cause='days', needs={'days_per_week_min': min_days}, have={'days_per_week': days},
+        )
+
+    if schedule_fit.mode(constraints) == 'condense' and schedule_fit.condense_days(seq, days) is None:
+        # Asked for and not the method's to give: said, and it runs as written.
+        result.add_info(
+            'CONDENSE_NOT_OFFERED',
+            f"{fw['name']} does not say it may be done on more days a week, so it runs as written.",
+            cause='method',
         )
 
     levels = applicable.get('training_level') or []

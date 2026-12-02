@@ -518,6 +518,92 @@ def test_review_fixes():
     check('a shared stretched program\'s recipe speaks the method\'s weeks', recipe['num_weeks'] == 4, recipe)
 
 
+def test_condense():
+    print('condense: only where the method says so')
+    R = 'rest'
+    phase = {'phase_id': 'p', 'weeks': 4, 'framework_id': 'fw', 'week_templates': [['a', R, 'b', R, 'c', R, R]],
+             'tests': [{'archetype': 't', 'week': 2}]}
+    out = schedule_fit.stretch_phase(phase, 5, condense=True)
+    check('four weeks of three days on five are three weeks, every day kept in order',
+          out['weeks'] == 3 and out['written_weeks'] == 4
+          and [d for w in out['week_templates'] for d in w if d != R] == ['a', 'b', 'c'] * 4
+          and out['tests'] == [{'archetype': 't', 'week': 2}], out['week_templates'])
+    check('on the days it trains, or fewer, nothing is condensed',
+          schedule_fit.stretch_phase(phase, 3, condense=True) is phase
+          and schedule_fit.stretch_phase(phase, 2, condense=True) is phase)
+    check('and stretching is still the other way only', schedule_fit.stretch_phase(phase, 5) is phase)
+    with patch.object(schedule_fit, 'condense_limit', lambda fid: None):
+        check('a method that does not say is not condensed',
+              schedule_fit.condense_days([phase], 6) is None and schedule_fit.condense_fix([phase], 6) is None)
+    with patch.object(schedule_fit, 'condense_limit', lambda fid: 5):
+        check('the athlete\'s days, up to what the method allows',
+              schedule_fit.condense_days([phase], 7) == 5 and schedule_fit.condense_days([phase], 4) == 4)
+        fix = schedule_fit.condense_fix([phase], 7)
+        check('the option says the weeks', '3 weeks instead of 4' in fix['text']
+              and fix['patch'] == {'schedule_fit': {'mode': 'condense'}}, fix)
+        check('no option where it would not be shorter', schedule_fit.condense_fix([phase], 3) is None)
+    check('a real framework declares nothing today',
+          schedule_fit.condense_limit('linear_progression') is None and schedule_fit.condense_limit(None) is None)
+
+    with patch('src.db._get_pg_conn', return_value=None):
+        import api
+    client = api.app.test_client()
+    gym = ['barbell', 'rack', 'plates', 'kettlebell', 'dumbbell', 'pull_up_bar', 'rings', 'rower', 'box', 'ghd',
+           'medicine_ball', 'rope', 'jump_rope', 'open_space', 'sandbag', 'sled', 'tire', 'resistance_band',
+           'slant_board', 'bench']
+
+    def post(body):
+        with patch('src.db.get_user_program', return_value=None), patch('src.db.save_user_program'):
+            return client.post('/api/programs/generate', json={**body, 'persist': False}).get_json()
+
+    def sessions(program):
+        return [(s['archetype']['name'], [(e['exercise']['id'], e['load'].get('weight_kg'), e['load'].get('sets'),
+                                           e['load'].get('reps')) for e in s['exercises'] if e.get('exercise')])
+                for w in program['weeks']
+                for day in ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
+                for s in w['schedule'].get(day, [])]
+
+    condense = {'schedule_fit': {'mode': 'condense'}}
+    ss = {'philosophy_id': 'starting_strength', 'track_id': 'linear_progression', 'num_weeks': 4}
+    base = {'equipment': gym, 'session_time_minutes': 120, 'training_level': 'novice', 'injury_flags': []}
+    written = post({**ss, 'constraints': {**base, 'days_per_week': 3}})
+
+    plain = post({**ss, 'constraints': {**base, 'days_per_week': 5, **condense}})
+    check('asked of a method that does not allow it: it runs as written, and says why',
+          sessions(plain) == sessions(written) and len(plain['weeks']) == 4
+          and (plain.get('schedule_fit') or {}).get('mode') == 'as_written'
+          and any(i['code'] == 'CONDENSE_NOT_OFFERED' for i in plain['validation']['info']),
+          (len(plain['weeks']), plain.get('schedule_fit')))
+
+    with patch.object(schedule_fit, 'condense_limit', lambda fid: 5):
+        sooner = post({**ss, 'constraints': {**base, 'days_per_week': 6, **condense}})
+        fit = sooner.get('schedule_fit') or {}
+        check('a contract that allows five days: twelve sessions in three weeks, the written ones in order',
+              len(sooner['weeks']) == 3 and [sum(1 for v in w['schedule'].values() if v) for w in sooner['weeks']] == [5, 5, 2]
+              and sessions(sooner) == sessions(written), [sum(1 for v in w['schedule'].values() if v) for w in sooner['weeks']])
+        check('and says so, counting its own weeks from here on',
+              fit.get('mode') == 'condense' and fit.get('days') == 5 and fit['costs'][0]['kind'] == 'weeks_saved'
+              and 'as the method allows' in sooner['compromises'][0]
+              and sooner['constraints']['schedule_fit'] == {'mode': 'condense', 'counted': 'calendar', 'days': 5}
+              and any(i['code'] == 'DAYS_CONDENSED' for i in sooner['validation']['info'])
+              and not any(i['code'] == 'EXTRA_DAYS_REST' for i in sooner['validation']['info']), fit)
+        dated = post({**ss, 'event_date': '2027-06-01', 'constraints': {**base, 'days_per_week': 6, **condense}})
+        check('never beside an event date: it runs as written to the date',
+              bool(dated['weeks']) and (dated.get('schedule_fit') or {}).get('mode') != 'condense')
+
+        atg = {'philosophy_id': 'atg', 'track_id': 'zero', 'num_weeks': 4}
+        easy = {'equipment': gym, 'session_time_minutes': 120, 'injury_flags': []}
+        three = post({**atg, 'constraints': {**easy, 'days_per_week': 3}})
+        five = post({**atg, 'constraints': {**easy, 'days_per_week': 5, **condense}})
+        check('a templated track that allows five: four weeks of three days in three weeks, the same workouts',
+              len(three['weeks']) == 4 and len(five['weeks']) == 3
+              and [n for n, _ in sessions(five)] == [n for n, _ in sessions(three)]
+              and (five.get('schedule_fit') or {}).get('mode') == 'condense', (len(five['weeks']), five.get('schedule_fit')))
+        effects = client.get('/api/philosophies/atg/profile-effects?track=zero&cache=condense').get_json()
+        modes = [o['mode'] for o in effects['fit']['by_days']['5']]
+        check('the fit options offer it on those days', 'condense' in modes, modes)
+
+
 if __name__ == '__main__':
     test_mode()
     test_fold()
@@ -528,5 +614,6 @@ if __name__ == '__main__':
     test_relay()
     test_stretch_contract_routes()
     test_review_fixes()
+    test_condense()
     print(f'\n{_failed} failed' if _failed else '\nall passed')
     sys.exit(1 if _failed else 0)

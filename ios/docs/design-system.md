@@ -2746,6 +2746,9 @@ the server's sentence, and its note in `.caption` secondary.
 - **As written may be the one that cannot be built** (under the track's least days): it
   says so in the warning colour with its symbol, and stays selectable — the preview then
   refuses with the same choices as buttons (§6.64). Nothing is chosen for the athlete.
+- **With more days than the method trains**, the server may offer *Finish sooner* (condense),
+  only for a method that says it may be; the card shows whatever the server offers and
+  hides it beside an event date, like stretch.
 - **Stretch is never offered with an event date**; when the days would offer it, the
   footer says why it is missing.
 - The choice is `GenerateConstraints.scheduleFit` (nil for as written). A choice the days

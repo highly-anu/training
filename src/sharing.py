@@ -126,7 +126,7 @@ def program_recipe(envelope: dict) -> dict | None:
     recipe: dict = {'num_weeks': len(weeks)} if weeks else {}
     # A stretched program's weeks are its own; a recipe speaks the method's.
     fit = program.get('schedule_fit') or {}
-    if weeks and fit.get('mode') == 'stretch' and fit.get('weeks') and fit.get('written_weeks'):
+    if weeks and fit.get('mode') in ('stretch', 'condense') and fit.get('weeks') and fit.get('written_weeks'):
         recipe['num_weeks'] = max(1, round(len(weeks) * fit['written_weeks'] / fit['weeks']))
     lanes = (program.get('composition') or {}).get('lanes') or []
     if len(lanes) > 1:

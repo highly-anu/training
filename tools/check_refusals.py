@@ -132,6 +132,8 @@ def athletes(base: dict, program: dict) -> list[tuple[str, dict | None]]:
     for days in range(1, base['days_per_week']):
         out.append((f'{days} days compressed', {**base, 'days_per_week': days, 'schedule_fit': {'mode': 'compress'}}))
         out.append((f'{days} days stretched', {**base, 'days_per_week': days, 'schedule_fit': {'mode': 'stretch'}}))
+    # No shipped method says it may be condensed: asked for, it runs as written.
+    out.append(('7 days condensed', {**base, 'days_per_week': 7, 'schedule_fit': {'mode': 'condense'}}))
     bare = {k: v for k, v in base.items() if k != 'mastered_exercises' and not k.endswith('_count')}
     out.append(('nothing confirmed', bare))
     return out
@@ -256,6 +258,9 @@ def check_track(job: tuple[str, str]) -> dict:
                     'days_per_week': fit['written_days']}})
                 if _sessions(answer) != _sessions(as_written):
                     failures.append((name, ['its sessions are not the written program\'s, in order']))
+        if name.endswith('condensed') and answer.get('weeks') and \
+                (answer.get('schedule_fit') or {}).get('mode') == 'condense':
+            failures.append((name, ['condensed, though no shipped method says it may be']))
         if reasons:
             said.append((name, [(r.get('cause'), r.get('message'), (r.get('fix') or {}).get('text')) for r in reasons]))
     return {'track': f'{pid}/{tid}', 'failures': failures, 'said': said, 'runs': runs}
