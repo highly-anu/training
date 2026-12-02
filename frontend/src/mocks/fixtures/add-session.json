@@ -1,0 +1,1044 @@
+{
+ "options": {
+  "constraints": {
+   "training_level": "intermediate",
+   "equipment": [
+    "kettlebell",
+    "pull_up_bar"
+   ],
+   "injury_flags": [
+    "knee_meniscus_post_op",
+    "custom_wrist"
+   ],
+   "session_time_minutes": 60,
+   "fatigue_state": "normal"
+  },
+  "profile": {
+   "training_level": "intermediate",
+   "equipment": [
+    "kettlebell",
+    "pull_up_bar"
+   ],
+   "injury_flags": [
+    "knee_meniscus_post_op",
+    "custom_wrist"
+   ],
+   "session_time_minutes": 60,
+   "fatigue_state": "normal"
+  },
+  "differs": [],
+  "assumed": [],
+  "customInjuryFlags": [
+   {
+    "id": "custom_wrist",
+    "description": "Sore left wrist"
+   }
+  ],
+  "day": {
+   "regions": [],
+   "text": null
+  },
+  "sessions": [
+   {
+    "archetype_id": "hm_100_get_ups",
+    "name": "100 Get-Ups",
+    "modality": "strength_endurance",
+    "category": "gpp_durability",
+    "minutes": 20,
+    "package": "horsemen_gpp",
+    "packageName": "Horsemen GPP / SOF-Style Training",
+    "icon": "kettlebell",
+    "yours": false,
+    "inProgram": false,
+    "fits": true,
+    "long": false
+   },
+   {
+    "archetype_id": "cf_100_l_pull_ups",
+    "name": "100 L-Pull-Ups",
+    "modality": "movement_skill",
+    "category": "conditioning",
+    "minutes": 20,
+    "package": "crossfit",
+    "packageName": "CrossFit (Glassman)",
+    "icon": null,
+    "yours": false,
+    "inProgram": false,
+    "fits": true,
+    "long": false
+   },
+   {
+    "archetype_id": "btm_d02",
+    "name": "Built to Move — Day 2: Breathe Easy",
+    "modality": "mobility",
+    "category": "recovery",
+    "minutes": 20,
+    "package": "kelly_starrett",
+    "packageName": "Kelly Starrett / Built to Move",
+    "icon": "mat",
+    "yours": false,
+    "inProgram": false,
+    "fits": true,
+    "long": false
+   },
+   {
+    "archetype_id": "btm_d03",
+    "name": "Built to Move — Day 3: Extend Your Hips",
+    "modality": "mobility",
+    "category": "recovery",
+    "minutes": 15,
+    "package": "kelly_starrett",
+    "packageName": "Kelly Starrett / Built to Move",
+    "icon": "mat",
+    "yours": false,
+    "inProgram": false,
+    "fits": true,
+    "long": false
+   },
+   {
+    "archetype_id": "btm_d04",
+    "name": "Built to Move — Day 4: Walk This Way",
+    "modality": "mobility",
+    "category": "recovery",
+    "minutes": 15,
+    "package": "kelly_starrett",
+    "packageName": "Kelly Starrett / Built to Move",
+    "icon": "mat",
+    "yours": false,
+    "inProgram": false,
+    "fits": true,
+    "long": false
+   },
+   {
+    "archetype_id": "btm_d05",
+    "name": "Built to Move — Day 5: Future-Proof Your Neck and Shoulders",
+    "modality": "mobility",
+    "category": "recovery",
+    "minutes": 25,
+    "package": "kelly_starrett",
+    "packageName": "Kelly Starrett / Built to Move",
+    "icon": "mat",
+    "yours": false,
+    "inProgram": false,
+    "fits": true,
+    "long": false
+   },
+   {
+    "archetype_id": "hm_1_mile_heavy_bag_carry",
+    "name": "1 Mile Heavy Bag Carry",
+    "modality": "strength_endurance",
+    "category": "gpp_durability",
+    "minutes": 25,
+    "package": "horsemen_gpp",
+    "packageName": "Horsemen GPP / SOF-Style Training",
+    "icon": null,
+    "yours": false,
+    "inProgram": false,
+    "fits": false,
+    "long": false,
+    "reason": {
+     "cause": "equipment",
+     "text": "Needs sandbag",
+     "fix": {
+      "text": "Add sandbag for this session",
+      "patch": {
+       "equipment_add": [
+        "sandbag"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "archetype_id": "hm_one_mile_tire_drag",
+    "name": "1-Mile Tire Drag",
+    "modality": "mixed_modal_conditioning",
+    "category": "conditioning",
+    "minutes": 20,
+    "package": "horsemen_gpp",
+    "packageName": "Horsemen GPP / SOF-Style Training",
+    "icon": null,
+    "yours": false,
+    "inProgram": false,
+    "fits": false,
+    "long": false,
+    "reason": {
+     "cause": "equipment",
+     "text": "Needs tire",
+     "fix": {
+      "text": "Add tire for this session",
+      "patch": {
+       "equipment_add": [
+        "tire"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "archetype_id": "hm_ten_rounds_pull_dip_push",
+    "name": "10 Rounds: Pull-ups, Dips, Push-ups",
+    "modality": "mixed_modal_conditioning",
+    "category": "conditioning",
+    "minutes": 30,
+    "package": "horsemen_gpp",
+    "packageName": "Horsemen GPP / SOF-Style Training",
+    "icon": null,
+    "yours": false,
+    "inProgram": false,
+    "fits": false,
+    "long": false,
+    "reason": {
+     "cause": "equipment",
+     "text": "Needs parallettes",
+     "fix": {
+      "text": "Add parallettes for this session",
+      "patch": {
+       "equipment_add": [
+        "parallettes"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "archetype_id": "hm_ten_minute_kettlebell_complex",
+    "name": "10-Minute Kettlebell Complex",
+    "modality": "mixed_modal_conditioning",
+    "category": "conditioning",
+    "minutes": 10,
+    "package": "horsemen_gpp",
+    "packageName": "Horsemen GPP / SOF-Style Training",
+    "icon": "kettlebell",
+    "yours": false,
+    "inProgram": false,
+    "fits": false,
+    "long": false,
+    "reason": {
+     "cause": "injury",
+     "text": "Ruled out by Knee Meniscus Post-Op"
+    }
+   },
+   {
+    "archetype_id": "hm_ten_minute_step_ups",
+    "name": "10-Minute Step-ups",
+    "modality": "mixed_modal_conditioning",
+    "category": "conditioning",
+    "minutes": 10,
+    "package": "horsemen_gpp",
+    "packageName": "Horsemen GPP / SOF-Style Training",
+    "icon": "barbell",
+    "yours": false,
+    "inProgram": false,
+    "fits": false,
+    "long": false,
+    "reason": {
+     "cause": "equipment",
+     "text": "Needs box and dumbbell",
+     "fix": {
+      "text": "Add box and dumbbell for this session",
+      "patch": {
+       "equipment_add": [
+        "box",
+        "dumbbell"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "archetype_id": "hm_ten_to_one_grind_ladder",
+    "name": "10-to-1 Grind Ladder: Swings, Push-ups, Sit-ups, Dips, Pull-ups",
+    "modality": "mixed_modal_conditioning",
+    "category": "conditioning",
+    "minutes": 30,
+    "package": "horsemen_gpp",
+    "packageName": "Horsemen GPP / SOF-Style Training",
+    "icon": "kettlebell",
+    "yours": false,
+    "inProgram": false,
+    "fits": false,
+    "long": false,
+    "reason": {
+     "cause": "equipment",
+     "text": "Needs box and parallettes",
+     "fix": {
+      "text": "Add box and parallettes for this session",
+      "patch": {
+       "equipment_add": [
+        "box",
+        "parallettes"
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "kinds": [
+   {
+    "modality": "mobility",
+    "count": 5
+   },
+   {
+    "modality": "movement_skill",
+    "count": 3
+   },
+   {
+    "modality": "strength_endurance",
+    "count": 2
+   },
+   {
+    "modality": "combat_sport",
+    "count": 1
+   },
+   {
+    "modality": "max_strength",
+    "count": 1
+   },
+   {
+    "modality": "mixed_modal_conditioning",
+    "count": 1
+   },
+   {
+    "modality": "relative_strength",
+    "count": 1
+   },
+   {
+    "modality": "aerobic_base",
+    "count": 0
+   },
+   {
+    "modality": "anaerobic_intervals",
+    "count": 0
+   },
+   {
+    "modality": "durability",
+    "count": 0
+   },
+   {
+    "modality": "power",
+    "count": 0
+   }
+  ],
+  "packages": [
+   {
+    "id": "wildman_kettlebell",
+    "name": "Mark Wildman Kettlebell",
+    "count": 2,
+    "yours": false,
+    "inProgram": true
+   },
+   {
+    "id": "atg",
+    "name": "ATG / Knees Over Toes Guy (Ben Patrick)",
+    "count": 0,
+    "yours": false,
+    "inProgram": false
+   },
+   {
+    "id": "bjj",
+    "name": "BJJ / Brazilian Jiu-Jitsu (Combat Sport Modality)",
+    "count": 1,
+    "yours": false,
+    "inProgram": false
+   },
+   {
+    "id": "crossfit",
+    "name": "CrossFit (Glassman)",
+    "count": 2,
+    "yours": false,
+    "inProgram": false
+   },
+   {
+    "id": "gym_jones",
+    "name": "Gym Jones / Mark Twight",
+    "count": 0,
+    "yours": false,
+    "inProgram": false
+   },
+   {
+    "id": "horsemen_gpp",
+    "name": "Horsemen GPP / SOF-Style Training",
+    "count": 4,
+    "yours": false,
+    "inProgram": false
+   },
+   {
+    "id": "ido_portal",
+    "name": "Ido Portal / Movement Culture",
+    "count": 0,
+    "yours": false,
+    "inProgram": false
+   },
+   {
+    "id": "kelly_starrett",
+    "name": "Kelly Starrett / Built to Move",
+    "count": 5,
+    "yours": false,
+    "inProgram": false
+   },
+   {
+    "id": "marcus_filly",
+    "name": "Marcus Filly / Functional Bodybuilding",
+    "count": 0,
+    "yours": false,
+    "inProgram": false
+   },
+   {
+    "id": "starting_strength",
+    "name": "Starting Strength / Mark Rippetoe",
+    "count": 0,
+    "yours": false,
+    "inProgram": false
+   },
+   {
+    "id": "uphill_athlete",
+    "name": "Uphill Athlete — Steve House & Scott Johnston",
+    "count": 0,
+    "yours": false,
+    "inProgram": false
+   }
+  ],
+  "compose": {
+   "available": false,
+   "reason": "no_model_key",
+   "daily": 12,
+   "remaining": 0
+  }
+ },
+ "composed": {
+  "session": {
+   "modality": "mobility",
+   "archetype": {
+    "id": "gen_cb57ba2b27f7",
+    "name": "Hips, shoulders and swings",
+    "modality": "mobility",
+    "category": "recovery",
+    "duration_estimate_minutes": 30,
+    "pool_only": true,
+    "required_equipment": [
+     "pull_up_bar"
+    ],
+    "slots": [
+     {
+      "role": "b1",
+      "slot_type": "skill_practice",
+      "exercise_filter": {
+       "exercise_ids": [
+        "air_baby_extensions"
+       ],
+       "ordered": true
+      },
+      "stage": "prep",
+      "duration_minutes": 5
+     },
+     {
+      "role": "b2_1",
+      "slot_type": "sets_reps",
+      "exercise_filter": {
+       "exercise_ids": [
+        "airport_scanner_test"
+       ],
+       "ordered": true
+      },
+      "stage": "main",
+      "sets": 3,
+      "reps": 8,
+      "group": {
+       "id": "b2",
+       "kind": "superset"
+      }
+     },
+     {
+      "role": "b2_2",
+      "slot_type": "sets_reps",
+      "exercise_filter": {
+       "exercise_ids": [
+        "ankles_to_bar"
+       ],
+       "ordered": true
+      },
+      "stage": "main",
+      "sets": 3,
+      "reps": "5 each side",
+      "group": {
+       "id": "b2",
+       "kind": "superset"
+      },
+      "rest_sec": 60
+     },
+     {
+      "role": "b3",
+      "slot_type": "emom",
+      "exercise_filter": {
+       "exercise_ids": [
+        "handstand_swing_walk"
+       ],
+       "ordered": true
+      },
+      "stage": "finisher",
+      "start_kg": 16,
+      "reps_per_round": 10,
+      "duration_minutes": 6,
+      "intensity": "low"
+     },
+     {
+      "role": "b4",
+      "slot_type": "static_hold",
+      "exercise_filter": {
+       "exercise_ids": [
+        "atg_split_squat"
+       ],
+       "ordered": true
+      },
+      "stage": "cooldown",
+      "sets": 2,
+      "hold_seconds": 45,
+      "rest_sec": 15
+     }
+    ],
+    "sources": [
+     "Written for the athlete from their own words."
+    ]
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "stage": "prep",
+     "stageLabel": "Start",
+     "shape": "practice",
+     "title": "",
+     "headline": "5 min",
+     "repeat": null,
+     "rest": null,
+     "again": null,
+     "cap": null,
+     "load": null,
+     "intensity": null,
+     "rpe": null,
+     "note": null,
+     "standard": null,
+     "group": null,
+     "roles": [
+      "b1"
+     ],
+     "movements": [
+      {
+       "role": "b1",
+       "name": "Air Baby Extensions",
+       "count": null,
+       "perRound": null,
+       "eachSide": false,
+       "note": null,
+       "exercises": [],
+       "listed": false,
+       "more": 0
+      }
+     ]
+    },
+    {
+     "id": "b2_1",
+     "stage": "main",
+     "stageLabel": "Main work",
+     "shape": "sets",
+     "title": "",
+     "headline": "3 × 8",
+     "repeat": {
+      "sets": 3
+     },
+     "rest": null,
+     "again": null,
+     "cap": null,
+     "load": null,
+     "intensity": null,
+     "rpe": null,
+     "note": null,
+     "standard": null,
+     "group": {
+      "id": "b2",
+      "kind": "superset"
+     },
+     "roles": [
+      "b2_1"
+     ],
+     "movements": [
+      {
+       "role": "b2_1",
+       "name": "Airport Scanner Arms-Raise Test",
+       "count": null,
+       "perRound": null,
+       "eachSide": false,
+       "note": null,
+       "exercises": [],
+       "listed": false,
+       "more": 0
+      }
+     ]
+    },
+    {
+     "id": "b2_2",
+     "stage": "main",
+     "stageLabel": "Main work",
+     "shape": "sets",
+     "title": "",
+     "headline": "3 × 5 each side",
+     "repeat": {
+      "sets": 3
+     },
+     "rest": {
+      "seconds": 60,
+      "between": "sets",
+      "text": "1 min rest between sets"
+     },
+     "again": null,
+     "cap": null,
+     "load": null,
+     "intensity": null,
+     "rpe": null,
+     "note": null,
+     "standard": null,
+     "group": {
+      "id": "b2",
+      "kind": "superset"
+     },
+     "roles": [
+      "b2_2"
+     ],
+     "movements": [
+      {
+       "role": "b2_2",
+       "name": "Ankles to Bar",
+       "count": null,
+       "perRound": null,
+       "eachSide": true,
+       "note": null,
+       "exercises": [],
+       "listed": false,
+       "more": 0
+      }
+     ]
+    },
+    {
+     "id": "b3",
+     "stage": "finisher",
+     "stageLabel": "Finisher",
+     "shape": "emom",
+     "title": "",
+     "headline": "Every minute × 6",
+     "repeat": {
+      "everySec": 60,
+      "rounds": 6,
+      "minutes": 6
+     },
+     "rest": null,
+     "again": "Start again every minute",
+     "cap": null,
+     "load": null,
+     "intensity": "low",
+     "rpe": null,
+     "note": null,
+     "standard": null,
+     "group": null,
+     "roles": [
+      "b3"
+     ],
+     "movements": [
+      {
+       "role": "b3",
+       "name": "Walk While Swinging Into Handstand",
+       "count": "10",
+       "perRound": null,
+       "eachSide": false,
+       "note": null,
+       "exercises": [],
+       "listed": false,
+       "more": 0
+      }
+     ]
+    },
+    {
+     "id": "b4",
+     "stage": "cooldown",
+     "stageLabel": "Cool-down",
+     "shape": "hold",
+     "title": "",
+     "headline": "2 × 45 s hold",
+     "repeat": {
+      "sets": 2
+     },
+     "rest": {
+      "seconds": 15,
+      "between": "sets",
+      "text": "15 s rest between sets"
+     },
+     "again": null,
+     "cap": null,
+     "load": null,
+     "intensity": null,
+     "rpe": null,
+     "note": null,
+     "standard": null,
+     "group": null,
+     "roles": [
+      "b4"
+     ],
+     "movements": [
+      {
+       "role": "b4",
+       "name": "ATG Split Squat",
+       "count": null,
+       "perRound": null,
+       "eachSide": false,
+       "note": null,
+       "exercises": [],
+       "listed": false,
+       "more": 0
+      }
+     ]
+    }
+   ],
+   "added": true,
+   "generated": {
+    "description": "Thirty easy minutes for hips and shoulders, with a few swings",
+    "why": "Opens the hips and shoulders, then a few easy swings."
+   },
+   "provenance": {
+    "package": null,
+    "borrowed": false,
+    "generated": true
+   },
+   "is_deload": false,
+   "duration_min": 30,
+   "exercises": [
+    {
+     "exercise": {
+      "id": "air_baby_extensions",
+      "name": "Air Baby Extensions",
+      "category": "skill",
+      "modality": [
+       "movement_skill"
+      ],
+      "equipment": [],
+      "effort": "high",
+      "bilateral": true,
+      "movement_patterns": [
+       "isometric",
+       "rotation"
+      ],
+      "requires": [],
+      "unlocks": [],
+      "contraindicated_with": [],
+      "progressions": {
+       "complexity": "the_next_level_of_the_routine"
+      },
+      "scaling_down": [],
+      "sources": [
+       "Ido Portal, Floreio Routines"
+      ],
+      "notes": "From the air baby (a one-arm balance on the elbow), extending the legs, each side.",
+      "_package": "ido_portal",
+      "_packages": [
+       "ido_portal"
+      ]
+     },
+     "load": {
+      "duration_minutes": 5
+     },
+     "slot_role": "b1",
+     "slot_type": "skill_practice",
+     "rest_sec": null,
+     "meta": false,
+     "injury_skip": false,
+     "coverage_gap": false,
+     "equipment_gap": false,
+     "gap_reason": null,
+     "substituted_for": null,
+     "error": null,
+     "load_note": null,
+     "notes": null,
+     "parent_slot_role": null,
+     "skip_exercise": false
+    },
+    {
+     "exercise": {
+      "id": "airport_scanner_test",
+      "name": "Airport Scanner Arms-Raise Test",
+      "category": "mobility",
+      "modality": [
+       "mobility"
+      ],
+      "equipment": [],
+      "effort": "low",
+      "bilateral": true,
+      "movement_patterns": [
+       "shoulder_flexion"
+      ],
+      "requires": [],
+      "unlocks": [],
+      "contraindicated_with": [],
+      "progressions": {
+       "volume": "retest"
+      },
+      "scaling_down": [],
+      "typical_volume": {
+       "sets": 1,
+       "reps": 1
+      },
+      "sources": [
+       "Built to Move 21-Day Challenge, Day #5; Built to Move, Vital Sign 5"
+      ],
+      "notes": "Face down, arms overhead, a light dowel or broomstick in the hands; forehead and belly stay down while the arms lift as high as they can for five breaths, elbows straight. It measures shoulder flexion.\n",
+      "_package": "kelly_starrett",
+      "_packages": [
+       "kelly_starrett"
+      ]
+     },
+     "load": {
+      "sets": 3,
+      "reps": 8
+     },
+     "slot_role": "b2_1",
+     "slot_type": "sets_reps",
+     "rest_sec": null,
+     "meta": false,
+     "injury_skip": false,
+     "coverage_gap": false,
+     "equipment_gap": false,
+     "gap_reason": null,
+     "substituted_for": null,
+     "error": null,
+     "load_note": null,
+     "notes": null,
+     "parent_slot_role": null,
+     "skip_exercise": false
+    },
+    {
+     "exercise": {
+      "id": "ankles_to_bar",
+      "named_only": true,
+      "name": "Ankles to Bar",
+      "category": "bodyweight",
+      "modality": [
+       "strength_endurance"
+      ],
+      "equipment": [
+       "pull_up_bar"
+      ],
+      "effort": "medium",
+      "bilateral": true,
+      "movement_patterns": [
+       "hip_flexion"
+      ],
+      "requires": [],
+      "unlocks": [],
+      "contraindicated_with": [
+       "shoulder_impingement",
+       "hip_flexor_strain",
+       "lumbar_disc"
+      ],
+      "sources": [
+       "Horsemen"
+      ],
+      "notes": "Hanging from the bar, the straight legs are raised until the ankles touch it; from 5 to 25 a set across the source.",
+      "_package": "horsemen_gpp",
+      "_packages": [
+       "horsemen_gpp"
+      ]
+     },
+     "load": {
+      "sets": 3,
+      "reps": "5 each side"
+     },
+     "slot_role": "b2_2",
+     "slot_type": "sets_reps",
+     "rest_sec": 60,
+     "meta": false,
+     "injury_skip": false,
+     "coverage_gap": false,
+     "equipment_gap": false,
+     "gap_reason": null,
+     "substituted_for": null,
+     "error": null,
+     "load_note": null,
+     "notes": null,
+     "parent_slot_role": null,
+     "skip_exercise": false
+    },
+    {
+     "exercise": {
+      "id": "handstand_swing_walk",
+      "name": "Walk While Swinging Into Handstand",
+      "category": "skill",
+      "modality": [
+       "movement_skill"
+      ],
+      "equipment": [],
+      "effort": "medium",
+      "bilateral": true,
+      "movement_patterns": [
+       "locomotion",
+       "vertical_push"
+      ],
+      "requires": [],
+      "unlocks": [],
+      "contraindicated_with": [],
+      "progressions": {
+       "complexity": "the_next_level_of_the_routine"
+      },
+      "scaling_down": [],
+      "sources": [
+       "Ido Portal, Floreio Routines"
+      ],
+      "notes": "Walking forward, swinging up toward handstand at each step.",
+      "_package": "ido_portal",
+      "_packages": [
+       "ido_portal"
+      ]
+     },
+     "load": {
+      "time_minutes": 6,
+      "format": "EMOM",
+      "reps_per_round": 10,
+      "weight_kg": 16
+     },
+     "slot_role": "b3",
+     "slot_type": "emom",
+     "rest_sec": null,
+     "meta": false,
+     "injury_skip": false,
+     "coverage_gap": false,
+     "equipment_gap": false,
+     "gap_reason": null,
+     "substituted_for": null,
+     "error": null,
+     "load_note": null,
+     "notes": null,
+     "parent_slot_role": null,
+     "skip_exercise": false
+    },
+    {
+     "exercise": {
+      "id": "atg_split_squat",
+      "name": "ATG Split Squat",
+      "category": "mobility",
+      "modality": [
+       "mobility",
+       "durability"
+      ],
+      "equipment": [],
+      "effort": "medium",
+      "bilateral": false,
+      "movement_patterns": [
+       "squat",
+       "knee_extension",
+       "hip_flexion"
+      ],
+      "requires": [],
+      "unlocks": [],
+      "contraindicated_with": [],
+      "progressions": {
+       "intensity": "lower_front_foot",
+       "load": "hold_dumbbells"
+      },
+      "scaling_down": [],
+      "typical_volume": {
+       "sets": 3,
+       "reps": 10
+      },
+      "sources": [
+       "Ben Patrick, ATG Zero; ATG Program #1 & 2; Knee Ability Series 3 of 10"
+      ],
+      "notes": "Front knee travels past the toes, hamstring to calf at the bottom, back knee straight. Scales from assisted to unassisted to loaded, and from a higher front foot (a stair or chair) to a lower one; leverage makes it harder the deeper you go.\n",
+      "_package": "atg",
+      "_packages": [
+       "atg"
+      ]
+     },
+     "load": {
+      "sets": 2,
+      "hold_seconds": 45
+     },
+     "slot_role": "b4",
+     "slot_type": "static_hold",
+     "rest_sec": 15,
+     "meta": false,
+     "injury_skip": false,
+     "coverage_gap": false,
+     "equipment_gap": false,
+     "gap_reason": null,
+     "substituted_for": null,
+     "error": null,
+     "load_note": null,
+     "notes": null,
+     "parent_slot_role": null,
+     "skip_exercise": false
+    }
+   ]
+  },
+  "draft": {
+   "name": "Hips, shoulders and swings",
+   "modality": "mobility",
+   "minutes": 30,
+   "blocks": [
+    {
+     "kind": "practice",
+     "stage": "prep",
+     "minutes": 5,
+     "movements": [
+      {
+       "exercise_id": "air_baby_extensions"
+      }
+     ]
+    },
+    {
+     "kind": "superset",
+     "stage": "main",
+     "rounds": 3,
+     "rest_sec": 60,
+     "movements": [
+      {
+       "exercise_id": "airport_scanner_test",
+       "reps": 8
+      },
+      {
+       "exercise_id": "ankles_to_bar",
+       "reps": "5 each side"
+      }
+     ]
+    },
+    {
+     "kind": "emom",
+     "stage": "finisher",
+     "minutes": 6,
+     "intensity": "low",
+     "movements": [
+      {
+       "exercise_id": "handstand_swing_walk",
+       "reps": 10,
+       "start_kg": 16
+      }
+     ]
+    },
+    {
+     "kind": "hold",
+     "stage": "cooldown",
+     "rest_sec": 15,
+     "movements": [
+      {
+       "exercise_id": "atg_split_squat",
+       "hold_sec": 45,
+       "sets": 2
+      }
+     ]
+    }
+   ]
+  },
+  "why": "Opens the hips and shoulders, then a few easy swings.",
+  "compose": {
+   "available": true,
+   "reason": null,
+   "daily": 12,
+   "remaining": 11
+  }
+ }
+}
