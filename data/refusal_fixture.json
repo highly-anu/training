@@ -2,6 +2,17 @@
  "days": {
   "reasons": [
    {
+    "alternatives": [
+     {
+      "note": "Sessions share a day where they can, and what cannot fit is left out; the preview says which.",
+      "patch": {
+       "schedule_fit": {
+        "mode": "compress"
+       }
+      },
+      "text": "Compress it into your 3 days."
+     }
+    ],
     "cause": "days",
     "code": "INSUFFICIENT_DAYS",
     "fix": {

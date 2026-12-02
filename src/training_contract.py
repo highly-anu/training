@@ -34,6 +34,7 @@ class ContractError(ValueError):
                  patch: dict | None = None, needs: dict | None = None, have: dict | None = None):
         super().__init__(message)
         self.cause, self.fix, self.patch, self.needs, self.have = cause, fix, patch, needs, have
+        self.alternatives = None
 
 
 def resolve_model(framework: dict, modality: str, modalities: dict) -> str:

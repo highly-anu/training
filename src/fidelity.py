@@ -254,6 +254,10 @@ def check_program(program: dict, philosophy: dict, track: dict, constraints: dic
             contract = training_contract.load_contract(philosophy['id'], track['id'])
             if contract is None:
                 raise training_contract.ContractError('The generated program names no installed contract.')
+            # As the program ran it: a compressed program's cuts are its own
+            # (src/schedule_fit.py), recorded beside the contract's id.
+            from . import schedule_fit
+            contract = schedule_fit.contract_as_run(program, contract)
             training_contract.verify(program, contract, constraints)
             training_contract.verify_phase_rules(program, {'phase_sequence': phases_mod.phase_sequence_for(track)})
         except training_contract.ContractError as exc:

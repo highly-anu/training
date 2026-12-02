@@ -2683,16 +2683,29 @@ finishing sooner is offered where the method's recovery rules allow; with an eve
    the others rest, and the program says so (`schedule_fit`, its first compromise).
    Starting Strength, Wildman, Marcus Filly and Horsemen build for an athlete with more
    days than they are written for. A composition is unchanged (it never refused for this).
-4. **Schedule fit: compress, and more days never refuse.** `constraints.schedule_fit:
-   {mode: as_written | compress | stretch | condense}` (absent = today, the golden
-   programs unchanged), a track's own `schedule_fit:` data (what may merge, what is never
-   cut; the engine's defaults recorded as an invention where the source is silent),
-   `src/schedule_fit.options` with each option's costs in the server's words.
-   `EXCESSIVE_DAYS` becomes information (the extra days rest). Compress: a templated week
-   folds a dropped day into a kept one as extra pieces where the track allows, else leaves
-   it out by `drop_order`, recorded; a contract takes the composition's ladder for one
-   track (`derived_contract`, `_cut_options` extracted). The phone's Fit card in the
-   builder's schedule step; the offer card when Profile ▸ Schedule changes.
+4b. **Compress — done 2026-12-02 (iOS 1.57.0).** `constraints.schedule_fit: {mode:
+   compress}` (`src/schedule_fit.py`; absent is as written, and the golden programs are
+   unchanged). Too few days is still refused as written, and the refusal now offers two
+   ways out: its fix (more days) and `alternatives` — compress. A **templated** week folds
+   a day it would drop into a kept day as one more piece of that session
+   (`schedule_fit.fold`: the kept day with the fewest pieces, at most two of the week's own
+   workouts a day, never the same kind twice; a piece the day's minutes do not hold is left
+   out, as any piece is). A **contract** takes the composition's ladder for one track
+   (`compress_contract`): optional work, then a session of the module that runs most while
+   sessions outnumber the days, then the weekly volume; a cut that breaks the track's own
+   rules is undone and never made again; the cuts are recorded on the program
+   (`training_contract.cuts`) and every reader derives the contract it ran
+   (`contract_as_run`: fidelity, the progression review). A track that cannot be compressed
+   says so with the fewest days it can be. A framework may declare
+   `schedule_fit.compress: {merge, never}`; no shipped package does yet, so every merge
+   today is the engine's default — **the app's invention, to be recorded per package
+   (`fidelity.yaml`) or replaced by what each source says.** The sweep runs every track at
+   every day count below its written days, compressed. On the phone the refusal shows both
+   buttons and a compressed draft's costs are in Held back ▸ Schedule; a rebuild keeps the
+   program's fit. *Open:* the builder's Fit card (choosing before the first generate, with
+   stretch beside compress — step 5); `schedule_fit.options` with costs before generating;
+   a composition's tracks (they keep their own ladder); the web has no button for an
+   alternative (it shows the refusal's message and first fix as before).
 5. **Stretch.** Templates as one ordered run of training days laid N a week, the phase's
    weeks, tests and deloads following the written week; then contracts on a written-week
    clock (deload, `periods`, `weekly_volume`, `written_progress` count written weeks done).

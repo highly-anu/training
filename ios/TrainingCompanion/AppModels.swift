@@ -1115,6 +1115,10 @@ struct GenerateConstraints: Encodable {
     /// A track option's id → the athlete's choice (`TrackEntryRequirements.options`);
     /// an option left out takes its default.
     var contractOptions: [String: String] = [:]
+    /// How a method written for more days than the athlete trains is run
+    /// (the server's `src/schedule_fit.py`): nil is as written, "compress"
+    /// the same weeks on fewer days. Sent as `schedule_fit: {mode}`.
+    var scheduleFit: String? = nil
 
     /// How many of the implement `key` names the athlete has said they have.
     func count(for key: String) -> Int {
@@ -1141,6 +1145,7 @@ struct GenerateConstraints: Encodable {
         case periodizationWeek = "periodization_week"
         case preferredDays = "preferred_days"
         case contractOptions = "contract_options"
+        case scheduleFit = "schedule_fit"
     }
 
     private struct ImplementKey: CodingKey {
@@ -1169,6 +1174,7 @@ struct GenerateConstraints: Encodable {
         try c.encodeIfPresent(periodizationWeek, forKey: .periodizationWeek)
         try c.encodeIfPresent(preferredDays, forKey: .preferredDays)
         if !contractOptions.isEmpty { try c.encode(contractOptions, forKey: .contractOptions) }
+        if let scheduleFit { try c.encode(["mode": scheduleFit], forKey: .scheduleFit) }
         var extra = encoder.container(keyedBy: ImplementKey.self)
         for (key, n) in implementCounts where CodingKeys(rawValue: key) == nil {
             try extra.encode(n, forKey: ImplementKey(stringValue: key))

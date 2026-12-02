@@ -16,6 +16,17 @@ struct Refusal: Decodable, Identifiable, Equatable {
     let severity: String
     let fixText: String?
     let patch: RefusalPatch?
+    /// Other ways out, each a sentence and its patch (too few days: train
+    /// more, or compress the program into the days there are).
+    let alternatives: [Alternative]
+
+    struct Alternative: Decodable, Equatable, Identifiable {
+        let text: String
+        /// What choosing it means, said under its button.
+        let note: String?
+        let patch: RefusalPatch
+        var id: String { text }
+    }
 
     var id: String { code + message }
 
@@ -24,13 +35,16 @@ struct Refusal: Decodable, Identifiable, Equatable {
         ["equipment", "injury", "level", "proficiency", "days", "minutes", "phase"].contains(cause)
     }
 
-    private enum CodingKeys: String, CodingKey { case code, message, cause, severity, fix, suggestedFix = "suggested_fix" }
+    private enum CodingKeys: String, CodingKey {
+        case code, message, cause, severity, fix, alternatives, suggestedFix = "suggested_fix"
+    }
     private struct Fix: Decodable { let text: String?; let patch: RefusalPatch? }
 
     init(code: String, message: String, cause: String = "engine", severity: String = "error",
-         fixText: String? = nil, patch: RefusalPatch? = nil) {
+         fixText: String? = nil, patch: RefusalPatch? = nil, alternatives: [Alternative] = []) {
         self.code = code; self.message = message; self.cause = cause
         self.severity = severity; self.fixText = fixText; self.patch = patch
+        self.alternatives = alternatives
     }
 
     init(from decoder: Decoder) throws {
@@ -43,6 +57,7 @@ struct Refusal: Decodable, Identifiable, Equatable {
         let fix = try? c.decodeIfPresent(Fix.self, forKey: .fix)
         fixText = fix?.text ?? (try? c.decodeIfPresent(String.self, forKey: .suggestedFix))
         patch = fix?.patch
+        alternatives = (try? c.decodeIfPresent([Alternative].self, forKey: .alternatives)) ?? []
     }
 
     /// The reasons in a JSON value the program round-trips (`validation.errors`,
@@ -72,12 +87,14 @@ struct RefusalPatch: Decodable, Equatable {
     /// What the athlete says of themselves: movements learned, how many
     /// matching implements (by constraint key).
     var confirm: [String: JSONValue]?
+    /// `{mode}`: how the program is fitted to the athlete's days.
+    var scheduleFit: [String: String]?
 
     enum CodingKeys: String, CodingKey {
         case equipmentAdd = "equipment_add", injuryFlagsRemove = "injury_flags_remove"
         case trainingLevel = "training_level", daysPerWeek = "days_per_week"
         case sessionTimeMinutes = "session_time_minutes", startPhase = "start_phase"
-        case trackId = "track_id", confirm
+        case trackId = "track_id", confirm, scheduleFit = "schedule_fit"
     }
 
     /// A patch only the builder's schedule step can honour properly (the
@@ -103,6 +120,7 @@ struct RefusalPatch: Decodable, Equatable {
             c.periodizationWeek = nil
         }
         if let startPhase { c.startPhase = startPhase; c.trainingPhase = nil }
+        if let mode = scheduleFit?["mode"] { c.scheduleFit = mode == "as_written" ? nil : mode }
         for (key, value) in confirm ?? [:] {
             if key == "mastered_exercises", case .array(let items) = value {
                 for id in items.compactMap(\.stringValue) where !c.masteredExercises.contains(id) {

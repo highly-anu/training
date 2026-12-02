@@ -2685,6 +2685,11 @@ labelled with the fix's own sentence (without its full stop). The phone words no
   A fix may only uncover the next reason — too few days, then the barbell — and the next
   refusal is shown the same way. A fix that asks the athlete to vouch for something
   (movements learned, a pair of bells) is applied only by their tap.
+- **A reason may offer more than one way out** (`alternatives`): too few days is "Train 5
+  days a week" and, under it, "Compress it into your 3 days" with one caption line saying
+  what that means. Each is its own `.secondary` button, the primary fix first; choosing
+  compress sets `GenerateConstraints.scheduleFit` and previews again, and what the
+  compression cost is then read in Held back ▸ Schedule (the program's own compromises).
 - **Where a fix cannot be applied** (the regenerate offer, §6.17) the rows take no `onFix`
   and say the fix as a caption; the preview is where it is pressed.
 - **The preview's refused draft** (§6.39) is: *Can't build as asked* (the rows), then

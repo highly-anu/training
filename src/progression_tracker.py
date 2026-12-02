@@ -981,7 +981,8 @@ def compute_progression_review(
         package_track = identity.split('@')[0]
         package, track_id = package_track.split('/', 1)
         try:
-            contract = training_contract.load_contract(package, track_id)
+            from . import schedule_fit
+            contract = schedule_fit.contract_as_run(program, training_contract.load_contract(package, track_id))
             state = training_contract.confirmed_state(program, session_logs, contract) if contract else {}
         except training_contract.ContractError:
             state = {}  # a contract renamed or broken since: report no confirmed positions

@@ -76,6 +76,29 @@ final class RefusalTests: XCTestCase {
         XCTAssertEqual(c.equipment, ["kettlebell"], "the input is left alone")
     }
 
+    func testTooFewDaysOffersCompressingAsAnotherWayOut() throws {
+        let days = try XCTUnwrap(try fixture()["days"]?.reasons.first)
+        let other = try XCTUnwrap(days.alternatives.first)
+        XCTAssertEqual(other.patch.scheduleFit, ["mode": "compress"])
+        XCTAssertTrue(other.text.contains("Compress"))
+
+        var c = GenerateConstraints()
+        c.daysPerWeek = 3
+        let out = other.patch.applied(to: c)
+        XCTAssertEqual(out.scheduleFit, "compress")
+        XCTAssertEqual(out.daysPerWeek, 3, "the athlete's days stay theirs")
+        let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(out)) as? [String: Any]
+        XCTAssertEqual(sent?["schedule_fit"] as? [String: String], ["mode": "compress"])
+        let plain = try JSONSerialization.jsonObject(with: JSONEncoder().encode(c)) as? [String: Any]
+        XCTAssertNil(plain?["schedule_fit"], "as written sends nothing")
+    }
+
+    func testARebuildKeepsTheProgramsFit() {
+        let program: [String: JSONValue] = ["days_per_week": .int(3), "schedule_fit": .object(["mode": .string("compress")])]
+        let c = ProgramConstraintsDiff.merged(program: program, profile: .default, weekInPhase: 2, phase: "base")
+        XCTAssertEqual(c.scheduleFit, "compress")
+    }
+
     func testAnotherTrackStartsAtItsOwnFirstPhase() throws {
         var c = GenerateConstraints()
         c.trackId = "double_bell_practice"

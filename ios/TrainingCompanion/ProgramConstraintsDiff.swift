@@ -122,6 +122,9 @@ enum ProgramConstraintsDiff {
         for (key, value) in program where key.hasSuffix("_count") && key != "kettlebell_count" {
             if let count = int(value) { c.implementCounts[key] = count }
         }
+        // How the program was fitted to the days (compressed): a rebuild of
+        // its rest runs the same fit, or the tail would be refused for the days.
+        if case .object(let fit)? = program["schedule_fit"] { c.scheduleFit = string(fit["mode"]) }
         return c
     }
 

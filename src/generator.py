@@ -654,7 +654,19 @@ def generate(
                'text': next((i['message'] for i in validation.info if i['code'] == 'EXTRA_DAYS_REST'), None)}
         constraints = {**constraints, 'days_per_week': cap}
 
+    from . import schedule_fit
+    fit_mode = schedule_fit.mode(constraints)
+
     def _fitted(program):
+        if fit_mode == 'compress' and isinstance(program, dict) and program.get('weeks') \
+                and not program.get('schedule_fit'):
+            # A templated track: what each week folded or left out is in its
+            # compromises (week_template.plan_week); the program says it ran compressed.
+            folded = [c for c in program.get('compromises', []) if 'share a day' in c or 'leaves out' in c]
+            if folded:
+                program['schedule_fit'] = {'mode': 'compress', 'days': constraints.get('days_per_week'),
+                                           'costs': [{'kind': 'merged' if 'share a day' in c else 'left_out',
+                                                      'text': c} for c in folded]}
         if fit and isinstance(program, dict) and program.get('weeks'):
             program['schedule_fit'] = fit
             if fit['text'] and fit['text'] not in program.get('compromises', []):
@@ -679,21 +691,79 @@ def generate(
     track_id = (goal.get('track') or {}).get('id')
     if goal.get('training_contract'):
         from . import training_contract
-        def _contract(with_constraints: dict, trace: bool = False) -> dict:
-            built = training_contract.generate(goal['training_contract'], entries, with_constraints,
+        def _contract(with_constraints: dict, trace: bool = False, contract: dict | None = None) -> dict:
+            built = training_contract.generate(contract or goal['training_contract'], entries, with_constraints,
                                                {**data, 'injury_flags': injury_flags_data}, policy,
                                                loader.load_all_frameworks(), trace)
             training_contract.verify_phase_rules(built, goal)
             return built
 
-        try:
-            program = _contract(constraints, include_trace)
-        except training_contract.ContractError as exc:
+        def _refused(exc) -> dict:
             from . import refusals
             _whole_refusal(exc, _contract, constraints, training_contract.ContractError)
+            if getattr(exc, 'cause', None) == 'days' and fit_mode != 'compress':
+                # Too few days has two ways out: more days, or the program compressed.
+                exc.alternatives = [schedule_fit.compress_fix(constraints.get('days_per_week', 0))]
             return {'weeks': [], 'compromises': [], 'validation_errors': [
                 refusals.from_exception(exc, 'TRAINING_CONTRACT_UNFULFILLED')],
                 'training_contract': {'status': 'unfulfilled'}}
+
+        try:
+            program = _contract(constraints, include_trace)
+        except training_contract.ContractError as exc:
+            if fit_mode != 'compress' or getattr(exc, 'cause', None) != 'days':
+                return _refused(exc)
+            # Compress: the ladder for one track (src/schedule_fit.py) — the
+            # contract cut as little as fits the days, each cut said.
+            days = constraints.get('days_per_week', 0)
+            try:
+                program, cuts = schedule_fit.compress_contract(
+                    goal['training_contract'], days,
+                    lambda c: _contract(constraints, include_trace, c), training_contract.ContractError)
+            except training_contract.ContractError as last:
+                # Nothing more can be cut (a session the track tests on, a rule
+                # of its own a cut would break): said as that, with the reason.
+                name = (goal.get('track') or {}).get('name') or 'This track'
+                # The fewest days it can be compressed into: the fix.
+                least = None
+                for more in range(days + 1, 8):
+                    wider = {**constraints, 'days_per_week': more}
+                    try:
+                        try:
+                            _contract(wider)
+                        except training_contract.ContractError as exc_more:
+                            if getattr(exc_more, 'cause', None) != 'days':
+                                raise
+                            schedule_fit.compress_contract(goal['training_contract'], more,
+                                                           lambda c, w=wider: _contract(w, False, c),
+                                                           training_contract.ContractError)
+                        least = more
+                        break
+                    except training_contract.ContractError:
+                        continue
+                final = training_contract.ContractError(
+                    f"{name} cannot be compressed into {days} training day{'' if days == 1 else 's'} "
+                    f"a week without breaking the method's own rules. {last}",
+                    cause='days', have={'days_per_week': days},
+                    needs={'days_per_week_min': least} if least else getattr(last, 'needs', None),
+                    fix=f'Train {least} days a week: the fewest it can be compressed into.' if least
+                    else 'Train on more days.',
+                    patch={'days_per_week': least} if least else None)
+                return _refused(final)
+            costs = schedule_fit.cut_costs(goal['training_contract'], cuts, days)
+            program['training_contract'] = {**program.get('training_contract', {}), 'days': days,
+                                            **({'cuts': cuts} if schedule_fit.has_cuts(cuts) else {})}
+            program['schedule_fit'] = {'mode': 'compress', 'days': days, 'costs': costs}
+            program['compromises'] = [c['text'] for c in costs] + list(program.get('compromises') or [])
+        if fit_mode == 'compress' and not program.get('schedule_fit') and \
+                any(i['code'] == 'DAYS_COMPRESSED' for i in validation.info):
+            # Fewer days than the method's least, and the contract placed it
+            # without a cut: its sessions share days.
+            text = (f"On {constraints.get('days_per_week')} training days the week's sessions share days "
+                    "where the method allows; nothing is cut.")
+            program['schedule_fit'] = {'mode': 'compress', 'days': constraints.get('days_per_week'),
+                                       'costs': [{'kind': 'merged', 'text': text}]}
+            program['compromises'] = [text, *(program.get('compromises') or [])]
         program['coverage_report'] = _build_coverage_report(program, policy)
         _fitted(program)
         if output_format == 'dict':

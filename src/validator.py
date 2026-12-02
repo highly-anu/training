@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import List
 
-from . import levels as _levels, loader, phases, refusals
+from . import levels as _levels, loader, phases, refusals, schedule_fit
 from .goals import FrameworkResolutionError
 from .scheduler import select_framework
 
@@ -331,13 +331,23 @@ def _check_days(goal, constraints, result):
     min_days = applicable.get('days_per_week_min', 1)
     max_days = applicable.get('days_per_week_max', 7)
 
-    if days < min_days:
+    if days < min_days and schedule_fit.mode(constraints) == 'compress':
+        # Asked for: the engine fits it to the days (src/schedule_fit.py) and
+        # the program says what that cost, or refuses saying why it cannot.
+        result.add_info(
+            'DAYS_COMPRESSED',
+            f"{fw['name']} is written for at least {min_days} training days a week; it is compressed "
+            f"into your {days}.",
+            cause='days', needs={'days_per_week_min': min_days}, have={'days_per_week': days},
+        )
+    elif days < min_days:
         result.add_error(
             'INSUFFICIENT_DAYS',
             f"{fw['name']} needs at least {min_days} training days a week; you have {days}.",
             suggested_fix=f"Train {min_days} days a week.",
             cause='days', needs={'days_per_week_min': min_days}, have={'days_per_week': days},
             patch={'days_per_week': min_days},
+            alternatives=[schedule_fit.compress_fix(days)],
         )
     elif days > max_days:
         # More days than the method is written for is not a refusal (it was
@@ -514,7 +524,9 @@ def _check_schedule(goal, constraints, result):
     ideal_session_minutes = expectations.get('ideal_session_minutes', 60)
 
     # Validate days
-    if days_available < min_days:
+    if days_available < min_days and schedule_fit.mode(constraints) == 'compress':
+        pass   # _check_days has said it is compressed
+    elif days_available < min_days:
         result.add_error(
             'SCHEDULE_INSUFFICIENT_DAYS',
             f"Your schedule provides {days_available} training day(s) but this program "
@@ -522,6 +534,7 @@ def _check_schedule(goal, constraints, result):
             suggested_fix=f"Add {min_days - days_available} more training day(s) to your schedule.",
             cause='days', needs={'days_per_week_min': min_days}, have={'days_per_week': days_available},
             patch={'days_per_week': min_days},
+            alternatives=[schedule_fit.compress_fix(days_available)],
         )
     elif days_available < ideal_days:
         result.add_warning(
