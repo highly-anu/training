@@ -21,6 +21,9 @@ seven days, short sessions — and each answer is held to:
   * a program compressed into fewer days than it is written for
     (`schedule_fit: {mode: compress}`, src/schedule_fit.py) never trains more days
     than asked, and says what the compression cost — or is refused, with the reason.
+  * a program stretched over more weeks (`mode: stretch`, templated tracks) never
+    trains more days than asked and says how much longer it runs; a track that
+    cannot be stretched refuses for the days as it would as written.
 
     SUPABASE_URL='' .venv/bin/python tools/check_refusals.py              # every track
     SUPABASE_URL='' .venv/bin/python tools/check_refusals.py crossfit     # one package
@@ -127,6 +130,7 @@ def athletes(base: dict, program: dict) -> list[tuple[str, dict | None]]:
         out.append((f'{minutes} minutes', {**base, 'session_time_minutes': minutes}))
     for days in range(1, base['days_per_week']):
         out.append((f'{days} days compressed', {**base, 'days_per_week': days, 'schedule_fit': {'mode': 'compress'}}))
+        out.append((f'{days} days stretched', {**base, 'days_per_week': days, 'schedule_fit': {'mode': 'stretch'}}))
     bare = {k: v for k, v in base.items() if k != 'mastered_exercises' and not k.endswith('_count')}
     out.append(('nothing confirmed', bare))
     return out
@@ -223,6 +227,16 @@ def check_track(job: tuple[str, str]) -> dict:
             if any(i.get('code') == 'DAYS_COMPRESSED' for i in answer['validation']['info']) and \
                     (fit.get('mode') != 'compress' or not fit.get('costs')):
                 failures.append((name, ['compressed below the written days without saying what it cost']))
+        if name.endswith('stretched') and answer.get('weeks'):
+            # Stretched: never more days a week than asked, and it says how much longer it runs.
+            fit = answer.get('schedule_fit') or {}
+            asked = constraints['days_per_week']
+            trained = max(sum(1 for s in w['schedule'].values() if s) for w in answer['weeks'])
+            if trained > asked:
+                failures.append((name, [f'trains {trained} days a week, more than the {asked} asked for']))
+            if any(i.get('code') == 'DAYS_STRETCHED' for i in answer['validation']['info']) and \
+                    (fit.get('mode') != 'stretch' or not fit.get('weeks', 0) > fit.get('written_weeks', 0)):
+                failures.append((name, ['stretched below the written days without saying how much longer it runs']))
         if reasons:
             said.append((name, [(r.get('cause'), r.get('message'), (r.get('fix') or {}).get('text')) for r in reasons]))
     return {'track': f'{pid}/{tid}', 'failures': failures, 'said': said, 'runs': runs}

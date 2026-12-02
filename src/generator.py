@@ -667,11 +667,43 @@ def generate(
                 program['schedule_fit'] = {'mode': 'compress', 'days': constraints.get('days_per_week'),
                                            'costs': [{'kind': 'merged' if 'share a day' in c else 'left_out',
                                                       'text': c} for c in folded]}
+        if stretch_cost and isinstance(program, dict) and program.get('weeks'):
+            days = constraints.get('days_per_week', 5)
+            text = schedule_fit.stretch_cost_text(stretch_cost, days)
+            program['schedule_fit'] = {'mode': 'stretch', 'days': days, 'counted': 'calendar', **stretch_cost,
+                                       'costs': [{'kind': 'weeks_added', 'text': text}]}
+            program['compromises'] = [text, *[c for c in program.get('compromises', []) if c != text]]
+            # The phases as this program runs them, for whoever shows or stores its goal.
+            program['phase_sequence'] = goal['phase_sequence']
         if fit and isinstance(program, dict) and program.get('weeks'):
             program['schedule_fit'] = fit
             if fit['text'] and fit['text'] not in program.get('compromises', []):
                 program['compromises'] = [fit['text'], *program.get('compromises', [])]
         return program
+
+    # Stretch: the track's phases laid on the athlete's days, over more weeks
+    # (src/schedule_fit.py). The goal the rest of this run reads is the
+    # stretched one — entries, a regenerate's replay, the tests' weeks.
+    stretch_cost = None
+    if fit_mode == 'stretch' and schedule_fit.can_stretch(goal.get('phase_sequence') or []):
+        if phase_schedule:
+            from . import refusals
+            return {'weeks': [], 'compromises': [], 'validation_errors': [refusals.reason(
+                'STRETCH_WITH_EVENT_DATE',
+                'A stretched program ends later than it is written to, so it cannot be aimed at an event date.',
+                cause='days', fix='Remove the event date, or compress the program instead.',
+                alternatives=[schedule_fit.compress_fix(constraints.get('days_per_week', 0))])]}
+        written_seq = goal['phase_sequence']
+        stretched_seq, stretch_cost = schedule_fit.stretch_phases(written_seq, constraints.get('days_per_week', 5))
+        if stretch_cost:
+            if not schedule_fit.counted_in_calendar_weeks(constraints):
+                # A first request counts the method's weeks; the program runs longer.
+                num_weeks = schedule_fit.stretched_weeks(
+                    written_seq, stretched_seq,
+                    phases.resolve_start_phase(written_seq, constraints.get('start_phase'),
+                                               constraints.get('training_phase')),
+                    num_weeks, constraints.get('days_per_week', 5))
+            goal = {**goal, 'phase_sequence': stretched_seq}
 
     # --- Build week entries --------------------------------------------------
     if phase_schedule:

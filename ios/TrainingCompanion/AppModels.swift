@@ -1119,6 +1119,10 @@ struct GenerateConstraints: Encodable {
     /// (the server's `src/schedule_fit.py`): nil is as written, "compress"
     /// the same weeks on fewer days. Sent as `schedule_fit: {mode}`.
     var scheduleFit: String? = nil
+    /// `calendar` once the program exists: a stretched program's weeks are its
+    /// own, and a rebuild of its rest counts them, not the method's
+    /// (`schedule_fit.counted`). Nil on a first request.
+    var scheduleFitCounted: String? = nil
 
     /// How many of the implement `key` names the athlete has said they have.
     func count(for key: String) -> Int {
@@ -1174,7 +1178,11 @@ struct GenerateConstraints: Encodable {
         try c.encodeIfPresent(periodizationWeek, forKey: .periodizationWeek)
         try c.encodeIfPresent(preferredDays, forKey: .preferredDays)
         if !contractOptions.isEmpty { try c.encode(contractOptions, forKey: .contractOptions) }
-        if let scheduleFit { try c.encode(["mode": scheduleFit], forKey: .scheduleFit) }
+        if let scheduleFit {
+            var fit = ["mode": scheduleFit]
+            if let scheduleFitCounted { fit["counted"] = scheduleFitCounted }
+            try c.encode(fit, forKey: .scheduleFit)
+        }
         var extra = encoder.container(keyedBy: ImplementKey.self)
         for (key, n) in implementCounts where CodingKeys(rawValue: key) == nil {
             try extra.encode(n, forKey: ImplementKey(stringValue: key))

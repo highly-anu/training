@@ -24,7 +24,7 @@ The visual language, interaction patterns, and implementation decisions for the 
 | Navigation | 6.8 sub-tabs · 6.9 cross-tab routes · 6.13 tab structure · 6.48 sheets, pushes and zoom · 6.49 pager · 6.50 week strip |
 | Actions | 6.43 session actions · 6.51 row actions · 6.24 filter menu · 6.38 constraint toggles · 6.52 tips |
 | Sessions and the player | 6.1 session card · 6.2 modality badge · 6.5 load text · 6.14 exercise detail · 6.16 logging · 6.40 session icon · 6.44 player · 6.45 start and resume · 6.54 after the session · 6.61 briefing · 6.62 workout blocks · 6.63 shared links |
-| Today and Program | 6.53 Today · 6.17 regenerate offer · 6.18 methodology · 6.22 tracks and phases · 6.26 phase changes · 6.28 header card · 6.36 phase bar · 6.39 preview · 6.64 refusals · 6.65 choice effects · 6.55 builder · 6.60 your methods and the method builder |
+| Today and Program | 6.53 Today · 6.17 regenerate offer · 6.18 methodology · 6.22 tracks and phases · 6.26 phase changes · 6.28 header card · 6.36 phase bar · 6.39 preview · 6.64 refusals · 6.65 choice effects · 6.66 fit choice · 6.55 builder · 6.60 your methods and the method builder |
 | Analytics | 6.11 period filter · 6.20 Blocks · 6.21 readiness · 6.25 score · 6.35 zone plan · 6.41 progress chart |
 | Log and workouts | 6.10 route and charts · 6.12 activity icons · 6.19 Log · 6.23 workout row · 6.30 Workout complete |
 | Standards | 6.31 ladder · 6.32 detail · 6.33 test badge · 6.34 suggestion |
@@ -2730,6 +2730,27 @@ label with that sentence under it in `.caption`, secondary.
 - The phone words nothing and computes nothing: a new implement or flag in the commons
   gets its line with no release. `ProfileEffectsTests` decodes
   `data/profile_effects_fixture.json` (`test_profile_effects.py --write`).
+
+### 6.66 Fit Choice
+
+**How a method runs on fewer days than it is written for is chosen before it is built.**
+`FitChoiceSection` (`Views/FitChoiceSection.swift`), the section "Fitting Your Days" in the
+builder's Schedule step under the days and minutes, lists the ways the selected track runs
+on the days picked — the server's (`ProfileEffects.fit`, per day count): **as written**,
+**compressed** (the same weeks, sessions sharing a day), **stretched** (every session
+kept, over more weeks). Each is a row: a `circle` / `checkmark.circle.fill` in the tint,
+the server's sentence, and its note in `.caption` secondary.
+
+- **Shown only when there is a choice** — on the days the source trains there is one way
+  and no section.
+- **As written may be the one that cannot be built** (under the track's least days): it
+  says so in the warning colour with its symbol, and stays selectable — the preview then
+  refuses with the same choices as buttons (§6.64). Nothing is chosen for the athlete.
+- **Stretch is never offered with an event date**; when the days would offer it, the
+  footer says why it is missing.
+- The choice is `GenerateConstraints.scheduleFit` (nil for as written). A choice the days
+  or an event date no longer offer is let go (`ProfileEffects.Fit.resolved`).
+- A composition has no section: its tracks share the week by their own rules.
 
 ## 7. Motion & Animation
 

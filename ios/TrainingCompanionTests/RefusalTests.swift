@@ -93,6 +93,18 @@ final class RefusalTests: XCTestCase {
         XCTAssertNil(plain?["schedule_fit"], "as written sends nothing")
     }
 
+    func testAStretchedProgramsRebuildCountsItsOwnWeeks() throws {
+        let program: [String: JSONValue] = ["days_per_week": .int(3),
+            "schedule_fit": .object(["mode": .string("stretch"), "counted": .string("calendar")])]
+        let c = ProgramConstraintsDiff.merged(program: program, profile: .default, weekInPhase: 5, phase: "base")
+        let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(c)) as? [String: Any]
+        XCTAssertEqual(sent?["schedule_fit"] as? [String: String], ["mode": "stretch", "counted": "calendar"])
+        // A first request (the refusal's "Stretch it" pressed) says only the mode.
+        let first = try decode(RefusalPatch.self, #"{"schedule_fit": {"mode": "stretch"}}"#).applied(to: GenerateConstraints())
+        let asked = try JSONSerialization.jsonObject(with: JSONEncoder().encode(first)) as? [String: Any]
+        XCTAssertEqual(asked?["schedule_fit"] as? [String: String], ["mode": "stretch"])
+    }
+
     func testARebuildKeepsTheProgramsFit() {
         let program: [String: JSONValue] = ["days_per_week": .int(3), "schedule_fit": .object(["mode": .string("compress")])]
         let c = ProgramConstraintsDiff.merged(program: program, profile: .default, weekInPhase: 2, phase: "base")

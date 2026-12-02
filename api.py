@@ -1900,6 +1900,18 @@ def _generate_program_checked(body):
             start_week_number=start_week_number,
         )
 
+    if event_date_str:
+        # A stretched program ends later than written: never offered beside an event date.
+        for error in list(validation.errors) + list(raw.get('validation_errors') or []):
+            if error.get('alternatives'):
+                error['alternatives'] = [a for a in error['alternatives']
+                                         if ((a.get('patch') or {}).get('schedule_fit') or {}).get('mode') != 'stretch']
+    if (raw.get('schedule_fit') or {}).get('mode') == 'stretch':
+        # The program speaks its own (calendar) weeks from here on: a rebuild
+        # of its rest sends them back, and the phases shown are the stretched ones.
+        constraints['schedule_fit'] = {'mode': 'stretch', 'counted': 'calendar'}
+        if raw.get('phase_sequence'):
+            goal = {**goal, 'phase_sequence': raw.pop('phase_sequence')}
     if raw.get('validation_errors'):
         for error in raw['validation_errors']:
             validation.add(error)

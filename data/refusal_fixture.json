@@ -11,6 +11,15 @@
        }
       },
       "text": "Compress it into your 3 days."
+     },
+     {
+      "note": "Every session is kept, in order, on your 3 days a week; the program ends later.",
+      "patch": {
+       "schedule_fit": {
+        "mode": "stretch"
+       }
+      },
+      "text": "Stretch it over 21 weeks instead of 12."
      }
     ],
     "cause": "days",

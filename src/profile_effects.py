@@ -256,7 +256,49 @@ def effects(philosophy_id: str, track_id: str | None = None, level: str | None =
                    'long': exp.get('ideal_long_session_minutes')}
     return {'philosophy_id': philosophy_id, 'track_id': track['id'], 'track_name': name, 'level': level,
             'engine': 'contract' if is_contract else 'template', 'units': total,
-            'equipment': equipment, 'injuries': injuries, 'levels': levels, 'days': days, 'minutes': minutes}
+            'equipment': equipment, 'injuries': injuries, 'levels': levels, 'days': days, 'minutes': minutes,
+            'fit': _fit(track, framework, name)}
+
+
+def _fit(track: dict, framework: dict | None, name: str) -> dict | None:
+    """How the track can be fitted to each number of days a week
+    (src/schedule_fit.py): for every count from 1 to 7 the ways it can run —
+    `as_written` (with `refused` when it is under the track's least days),
+    `compress` and `stretch` where they would change anything — each with the
+    server's sentence. What the builder offers before the first generate."""
+    from . import phases, schedule_fit
+    if not framework:
+        return None
+    seq = phases.phase_sequence_for(track)
+    when = framework.get('applicable_when') or {}
+    least, most = when.get('days_per_week_min') or 1, when.get('days_per_week_max') or 7
+    templated = schedule_fit.can_stretch(seq)
+    written = max((len([d for d in w if d != 'rest']) for p in seq for w in p.get('week_templates') or []),
+                  default=None) if templated else None
+    by_days = {}
+    for n in range(1, 8):
+        options = []
+        short = n < least
+        if short:
+            options.append({'mode': 'as_written', 'refused': True,
+                            'text': f"{name} needs at least {least} training days a week as written."})
+        elif n > most:
+            options.append({'mode': 'as_written',
+                            'text': f"Runs as written on the best spaced of your {n} days; the others stay rest days."})
+        elif written and n < written:
+            options.append({'mode': 'as_written',
+                            'text': f"Runs as written, leaving out {written - n} of the week's {written} days."})
+        else:
+            options.append({'mode': 'as_written', 'text': 'Runs as written.'})
+        # Compress and stretch change something only under the days the source trains.
+        if short or (written and n < written):
+            fix = schedule_fit.compress_fix(n)
+            options.append({'mode': 'compress', 'text': fix['text'], 'note': fix['note']})
+            stretch = schedule_fit.stretch_fix(seq, n)
+            if stretch:
+                options.append({'mode': 'stretch', 'text': stretch['text'], 'note': stretch['note']})
+        by_days[str(n)] = options
+    return {'least_days': least, 'most_days': most, 'written_days': written, 'by_days': by_days}
 
 
 def summary(document: dict, constraints: dict) -> list[dict]:

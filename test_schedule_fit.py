@@ -139,6 +139,114 @@ def test_ladder():
           and schedule_fit.contract_as_run({'training_contract': {'id': 'x'}}, contract()) == contract())
 
 
+def test_stretch():
+    print('a templated phase stretched')
+    R = 'rest'
+    phase = {'phase_id': 'p', 'name': 'P', 'weeks': 2, 'drop_order': ['b'],
+             'week_templates': [['a', 'b', R, 'c', R, R, R], ['d', R, ['e', 'f'], R, 'g', R, R]],
+             'tests': [{'archetype': 't', 'week': 1}, {'archetype': 'u', 'week': 'last'}]}
+    out = schedule_fit.stretch_phase(phase, 2)
+    run = [d for w in out['week_templates'] for d in w if d != R]
+    check('every written day is kept, in order, two to a week',
+          run == ['a', 'b', 'c', 'd', ['e', 'f'], 'g'] and out['weeks'] == 3 and out['written_weeks'] == 2
+          and all(sum(1 for d in w if d != R) <= 2 for w in out['week_templates']), out['week_templates'])
+    check('nothing is dropped any more, and the input is left alone',
+          out['drop_order'] == [] and phase['weeks'] == 2 and len(phase['week_templates']) == 2)
+    check('a numbered test moves to the week that holds its written week\'s last day; `last` stays last',
+          out['tests'] == [{'archetype': 't', 'week': 2}, {'archetype': 'u', 'week': 'last'}], out['tests'])
+    check('a phase that already fits the days is untouched', schedule_fit.stretch_phase(phase, 3) is phase)
+    repeating = {'phase_id': 'q', 'weeks': 4, 'week_templates': [['a', 'b', 'c', R, R, R, R]]}
+    check('templates repeat as the phase does: four weeks of three days on two is six weeks',
+          schedule_fit.stretch_phase(repeating, 2)['weeks'] == 6)
+    seq, cost = schedule_fit.stretch_phases([phase, repeating], 2)
+    check('the track\'s cost is its weeks, phase by phase',
+          cost['written_weeks'] == 6 and cost['weeks'] == 9
+          and [(p['phase_id'], p['written_weeks'], p['weeks']) for p in cost['phases']] == [('p', 2, 3), ('q', 4, 6)])
+    check('nothing to stretch costs nothing', schedule_fit.stretch_phases([phase], 4)[1] is None)
+    check('written weeks asked for become calendar weeks: whole phases, part of one, past the end',
+          schedule_fit.stretched_weeks([phase, repeating], seq, 'p', 6, 2) == 9
+          and schedule_fit.stretched_weeks([phase, repeating], seq, 'p', 1, 2) == 2
+          and schedule_fit.stretched_weeks([phase, repeating], seq, 'q', 2, 2) == 3
+          and schedule_fit.stretched_weeks([phase, repeating], seq, 'p', 8, 2) == 12)
+    check('a track with a phase that is not written week by week cannot be stretched',
+          schedule_fit.can_stretch([phase]) and not schedule_fit.can_stretch([phase, {'phase_id': 'c', 'weeks': 4}])
+          and schedule_fit.stretch_fix([{'phase_id': 'c', 'weeks': 4}], 2) is None)
+    fix = schedule_fit.stretch_fix([phase, repeating], 2)
+    check('the fix says the weeks', '9 weeks instead of 6' in fix['text']
+          and fix['patch'] == {'schedule_fit': {'mode': 'stretch'}}, fix)
+    check('a rebuild of a stretched program counts its own weeks',
+          schedule_fit.counted_in_calendar_weeks({'schedule_fit': {'mode': 'stretch', 'counted': 'calendar'}})
+          and not schedule_fit.counted_in_calendar_weeks({'schedule_fit': {'mode': 'stretch'}}))
+
+
+def test_stretch_routes():
+    print('stretched through the route')
+    with patch('src.db._get_pg_conn', return_value=None):
+        import api
+    client = api.app.test_client()
+    gym = ['barbell', 'rack', 'plates', 'kettlebell', 'dumbbell', 'pull_up_bar', 'rings', 'rower', 'box', 'ghd',
+           'medicine_ball', 'rope', 'jump_rope', 'open_space', 'sandbag', 'sled', 'tire']
+
+    def post(body):
+        with patch('src.db.get_user_program', return_value=None), patch('src.db.save_user_program'):
+            return client.post('/api/programs/generate', json={**body, 'persist': False}).get_json()
+
+    # Long enough for the track's endurance day, so every written day is a session.
+    base = {'equipment': gym, 'days_per_week': 4, 'session_time_minutes': 240}
+    body = {'philosophy_id': 'gym_jones', 'track_id': 'operator_fitness'}
+    refused = post({**body, 'constraints': base})
+    modes = [a['patch']['schedule_fit']['mode'] for a in refused['refusal']['reasons'][0]['alternatives']]
+    check('as written it is refused, offering compress and stretch', refused['weeks'] == []
+          and modes == ['compress', 'stretch'], modes)
+    dated = post({**body, 'event_date': '2027-06-01', 'constraints': base})
+    modes = [a['patch']['schedule_fit']['mode'] for a in dated['refusal']['reasons'][0]['alternatives']]
+    check('with an event date stretch is not offered', modes == ['compress'], modes)
+
+    written = post({**body, 'constraints': {**base, 'days_per_week': 6}})
+    stretched = post({**body, 'num_weeks': 4, 'constraints': {**base, 'schedule_fit': {'mode': 'stretch'}}})
+
+    def workouts(program):
+        return [s['archetype']['id'] for w in program['weeks']
+                for day in ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
+                for s in w['schedule'].get(day, [])]
+
+    # (One written day a week, the long endurance day, fits neither athlete as
+    # written and is left out of both: the sessions are the same either way.)
+    check('four written weeks of six days run six weeks of at most four',
+          len(stretched['weeks']) == 6 and len(written['weeks']) == 4
+          and max(sum(1 for s in w['schedule'].values() if s) for w in stretched['weeks']) == 4
+          and len(workouts(stretched)) == len(workouts(written)))
+    check('with every written workout, in the written order', workouts(stretched) == workouts(written),
+          (workouts(stretched)[:6], workouts(written)[:6]))
+    fit = stretched['schedule_fit']
+    check('and says so: schedule_fit, the first compromise, the phases as it runs them',
+          fit['mode'] == 'stretch' and (fit['written_weeks'], fit['weeks']) == (4, 6)
+          and '6 weeks instead of 4' in stretched['compromises'][0]
+          and stretched['goal']['phase_sequence'][0]['weeks'] == 6
+          and stretched['constraints']['schedule_fit'] == {'mode': 'stretch', 'counted': 'calendar'}, fit)
+
+    # A rebuild of its rest, as a client sends it: the program's own constraints
+    # (counted in calendar weeks), from its fourth week.
+    tail = post({**body, 'num_weeks': 3, 'week_in_program': 4,
+                 'constraints': {**stretched['constraints'], 'start_phase': 'foundation', 'periodization_week': 4}})
+    check('a rebuild from week 4 is the same three weeks',
+          len(tail['weeks']) == 3 and workouts(tail) == workouts({'weeks': stretched['weeks'][3:]})
+          and [w['week_number'] for w in tail['weeks']] == [4, 5, 6], [w['week_number'] for w in tail['weeks']])
+
+    dated = post({**body, 'event_date': '2027-06-01', 'constraints': {**base, 'schedule_fit': {'mode': 'stretch'}}})
+    why = dated['refusal']['reasons'][0]
+    check('asked for with an event date, it is refused saying why', dated['weeks'] == []
+          and why['code'] == 'STRETCH_WITH_EVENT_DATE' and why['cause'] == 'days', why)
+
+    contract = post({'philosophy_id': 'starting_strength', 'track_id': 'linear_progression', 'num_weeks': 2,
+                     'constraints': {**base, 'days_per_week': 2, 'training_level': 'novice',
+                                     'schedule_fit': {'mode': 'stretch'}}})
+    why = contract['refusal']['reasons'][0]
+    modes = [a['patch']['schedule_fit']['mode'] for a in why.get('alternatives') or []]
+    check('a contract track is not stretched: refused for the days, offering compress only',
+          contract['weeks'] == [] and why['cause'] == 'days' and modes == ['compress'], why)
+
+
 def test_routes():
     print('real tracks')
     with patch('src.db._get_pg_conn', return_value=None):
@@ -214,6 +322,8 @@ if __name__ == '__main__':
     test_mode()
     test_fold()
     test_ladder()
+    test_stretch()
     test_routes()
+    test_stretch_routes()
     print(f'\n{_failed} failed' if _failed else '\nall passed')
     sys.exit(1 if _failed else 0)

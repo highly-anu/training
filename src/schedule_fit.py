@@ -9,7 +9,10 @@ week than the athlete trains is run:
                  method and the athlete's minutes allow, and what cannot is cut
                  — cheapest first, each cut said in the program's compromises
 
-(`stretch` and `condense` are steps 5 and 6.)
+    stretch      every written session kept, in order, on the days there are,
+                 over more weeks (templated tracks; never with an event date)
+
+(`condense` is step 6.)
 
 Compress is two mechanisms, one for each engine:
 
@@ -37,7 +40,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-MODES = ('as_written', 'compress')
+MODES = ('as_written', 'compress', 'stretch')
 # A templated day takes at most this many of the week's own workouts.
 MAX_PIECES = 2
 _LADDER_STEPS = 24
@@ -223,3 +226,135 @@ def contract_as_run(program: dict, contract: dict | None) -> dict | None:
     if contract is None or not has_cuts(cuts):
         return contract
     return _derive(contract, {**deepcopy(NO_CUTS), **cuts}, int(record.get('days') or 7))
+
+
+# ── Stretch ──────────────────────────────────────────────────────────────────
+#
+# Every written session kept, on the days the athlete has, over more weeks. A
+# templated phase is one ordered run of its written training days (its week
+# templates, taken in order and repeating as the phase does), laid so many a
+# week: the phase's weeks grow, and its templates, tests and length are the
+# stretched phase's from then on — nothing downstream knows the difference.
+# Phases stay week-aligned: each starts on a new week.
+#
+# A contract track is not stretched yet (its deloads, periods and volume ramps
+# count calendar weeks; step 5's second half): `can_stretch` says so.
+
+# Where a stretched week's days sit when the athlete names no days of their own.
+_SPREAD = {1: [1], 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 5, 6], 6: [1, 2, 3, 4, 5, 6],
+           7: [1, 2, 3, 4, 5, 6, 7]}
+_REST = 'rest'
+
+
+def _written_weeks(phase: dict) -> list[list]:
+    """The phase's weeks as written: its templates in order, repeating."""
+    templates = phase.get('week_templates') or []
+    return [templates[k % len(templates)] for k in range(int(phase.get('weeks') or 1))] if templates else []
+
+
+def _training(week: list) -> list:
+    return [d for d in week if d != _REST]
+
+
+def can_stretch(phase_sequence: list) -> bool:
+    """Whether every phase is a written week-by-week one (what stretch lays out)."""
+    return bool(phase_sequence) and all(p.get('week_templates') for p in phase_sequence)
+
+
+def stretch_phase(phase: dict, days: int) -> dict:
+    """The phase on `days` a week: unchanged when no written week trains more,
+    else its training days in order, `days` to a week, with `written_weeks`
+    (what it was) and any test's numbered week moved to the week that now
+    holds that written week's last day."""
+    written = _written_weeks(phase)
+    days = max(1, min(int(days), 7))
+    if not written or max(len(_training(w)) for w in written) <= days:
+        return phase
+    run = [d for w in written for d in _training(w)]
+    weeks = []
+    for k in range(0, len(run), days):
+        chunk = run[k:k + days]
+        week = [_REST] * 7
+        for position, day in zip(_SPREAD[len(chunk)], chunk):
+            week[position - 1] = day
+        weeks.append(week)
+    out = {**phase, 'weeks': len(weeks), 'week_templates': weeks, 'drop_order': [],
+           'written_weeks': len(written)}
+    if phase.get('tests'):
+        ends, total = [], 0
+        for w in written:
+            total += len(_training(w))
+            ends.append(max(1, -(-total // days)))     # the stretched week its last day falls in
+        tests = []
+        for t in phase['tests']:
+            if isinstance(t.get('week'), int) and 1 <= t['week'] <= len(ends):
+                t = {**t, 'week': ends[t['week'] - 1]}
+            tests.append(t)
+        out['tests'] = tests
+    return out
+
+
+def stretch_phases(phase_sequence: list, days: int) -> tuple[list, dict | None]:
+    """The track stretched onto `days` a week, and what that cost (None when
+    nothing changed): {written_weeks, weeks, phases: [{phase_id, name, written_weeks, weeks}]}."""
+    out = [stretch_phase(p, days) for p in phase_sequence]
+    changed = [(p, q) for p, q in zip(phase_sequence, out) if q is not p]
+    if not changed:
+        return list(phase_sequence), None
+    return out, {
+        'written_weeks': sum(int(p.get('weeks') or 1) for p in phase_sequence),
+        'weeks': sum(int(p.get('weeks') or 1) for p in out),
+        'phases': [{'phase_id': p.get('phase_id'), 'name': p.get('name') or p.get('phase_id'),
+                    'written_weeks': int(p.get('weeks') or 1), 'weeks': int(q['weeks'])} for p, q in changed]}
+
+
+def stretched_weeks(written: list, stretched: list, start_phase: str | None, num_weeks: int, days: int) -> int:
+    """How many calendar weeks `num_weeks` written weeks take, from the start
+    phase: whole phases as stretched, a phase cut short by the days its first
+    weeks hold, and weeks past the track's end at the last phase's rate."""
+    ids = [p.get('phase_id') for p in written]
+    at = ids.index(start_phase) if start_phase in ids else 0
+    left, total = int(num_weeks), 0
+    for p, q in zip(written[at:], stretched[at:]):
+        own = int(p.get('weeks') or 1)
+        if left >= own:
+            total += int(q.get('weeks') or 1)
+            left -= own
+        else:
+            if q is p:
+                total += left
+            else:
+                held = sum(len(_training(w)) for w in _written_weeks(p)[:left])
+                total += max(1, -(-held // max(1, days)))
+            left = 0
+        if left <= 0:
+            return total
+    last_w, last_s = written[-1], stretched[-1]
+    rate = int(last_s.get('weeks') or 1) / max(1, int(last_w.get('weeks') or 1))
+    return total + max(1, -(-int(left * rate * 1000) // 1000))
+
+
+def stretch_fix(phase_sequence: list, days: int) -> dict | None:
+    """The alternative a days refusal offers when the track can be stretched."""
+    if not can_stretch(phase_sequence):
+        return None
+    _, cost = stretch_phases(phase_sequence, days)
+    if not cost:
+        return None
+    return {'text': f"Stretch it over {cost['weeks']} weeks instead of {cost['written_weeks']}.",
+            'note': f"Every session is kept, in order, on your {days} day{'' if days == 1 else 's'} a week; "
+                    'the program ends later.',
+            'patch': {'schedule_fit': {'mode': 'stretch'}}}
+
+
+def stretch_cost_text(cost: dict, days: int) -> str:
+    return (f"Stretched onto {days} training day{'' if days == 1 else 's'} a week: every written session is kept, "
+            f"in order, over {cost['weeks']} weeks instead of {cost['written_weeks']}.")
+
+
+def counted_in_calendar_weeks(constraints: dict | None) -> bool:
+    """Whether the request's `num_weeks` and week positions already speak the
+    stretched program's own weeks (a rebuild of a stretched program: its
+    stored `schedule_fit.counted` is `calendar`) rather than the method's."""
+    fit = (constraints or {}).get('schedule_fit')
+    return isinstance(fit, dict) and fit.get('counted') == 'calendar'

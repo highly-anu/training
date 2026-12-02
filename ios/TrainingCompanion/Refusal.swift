@@ -120,7 +120,10 @@ struct RefusalPatch: Decodable, Equatable {
             c.periodizationWeek = nil
         }
         if let startPhase { c.startPhase = startPhase; c.trainingPhase = nil }
-        if let mode = scheduleFit?["mode"] { c.scheduleFit = mode == "as_written" ? nil : mode }
+        if let mode = scheduleFit?["mode"] {
+            c.scheduleFit = mode == "as_written" ? nil : mode
+            c.scheduleFitCounted = scheduleFit?["counted"]
+        }
         for (key, value) in confirm ?? [:] {
             if key == "mastered_exercises", case .array(let items) = value {
                 for id in items.compactMap(\.stringValue) where !c.masteredExercises.contains(id) {

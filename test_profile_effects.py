@@ -59,6 +59,19 @@ def test_document():
     else:
         check('no sentence carries an id', True)
 
+    print('the ways it fits the days')
+    cf = profile_effects.effects('crossfit', 'constantly_varied')['fit']
+    three = {o['mode']: o for o in cf['by_days']['3']}
+    check('under its least days: refused as written, compress and stretch offered with their words',
+          three['as_written']['refused'] and 'Compress' in three['compress']['text']
+          and 'weeks instead of 12' in three['stretch']['text'], three)
+    check('on the days the source trains there is nothing to choose',
+          [o['mode'] for o in cf['by_days']['6']] == ['as_written'] and cf['written_days'] == 6)
+    ss = profile_effects.effects('starting_strength', 'linear_progression')['fit']
+    check('a contract offers compress, not stretch, under its least; more days rest',
+          [o['mode'] for o in ss['by_days']['2']] == ['as_written', 'compress']
+          and 'rest days' in ss['by_days']['6'][0]['text'], ss['by_days']['2'])
+
     print('a templated track')
     cf = profile_effects.effects('crossfit', 'constantly_varied')
     eq = by_id(cf['equipment'])
