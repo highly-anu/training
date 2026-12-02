@@ -21,10 +21,45 @@ struct ProfileEffects: Decodable, Equatable {
     let equipment: [Choice]
     let injuries: [Choice]
     let levels: [Choice]
+    /// How the track can be fitted to each number of days a week.
+    let fit: Fit?
+
+    /// One way a track runs on a number of days (`as_written`, `compress`,
+    /// `stretch`), in the server's words.
+    struct FitOption: Decodable, Equatable, Identifiable {
+        let mode: String
+        let text: String
+        let note: String?
+        /// As written it would be refused on these days.
+        let refused: Bool?
+        var id: String { mode }
+    }
+
+    struct Fit: Decodable, Equatable {
+        let leastDays: Int?
+        let writtenDays: Int?
+        let byDays: [String: [FitOption]]
+        enum CodingKeys: String, CodingKey {
+            case leastDays = "least_days", writtenDays = "written_days", byDays = "by_days"
+        }
+
+        /// The ways it runs on `days` a week; stretch is left out with an
+        /// event date (a stretched program ends later than written).
+        func options(days: Int, hasEventDate: Bool) -> [FitOption] {
+            (byDays[String(days)] ?? []).filter { !(hasEventDate && $0.mode == "stretch") }
+        }
+
+        /// The fit a request should carry for a choice: nil for as written,
+        /// and for a choice these days no longer offer.
+        func resolved(_ chosen: String?, days: Int, hasEventDate: Bool) -> String? {
+            guard let chosen, chosen != "as_written" else { return nil }
+            return options(days: days, hasEventDate: hasEventDate).contains { $0.mode == chosen } ? chosen : nil
+        }
+    }
 
     enum CodingKeys: String, CodingKey {
         case philosophyId = "philosophy_id", trackId = "track_id", trackName = "track_name"
-        case level, equipment, injuries, levels
+        case level, equipment, injuries, levels, fit
     }
 
     func equipment(_ id: String) -> Choice? { equipment.first { $0.id == id } }

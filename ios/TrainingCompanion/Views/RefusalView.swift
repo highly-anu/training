@@ -32,6 +32,23 @@ struct RefusalRows: View {
                     Text(text).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                // The other ways out, each as its own choice.
+                ForEach(reason.alternatives) { other in
+                    if let onFix {
+                        Button(other.text.hasSuffix(".") ? String(other.text.dropLast()) : other.text) {
+                            onFix(reason, other.patch)
+                        }
+                        .appButton(.secondary)
+                        .disabled(isWorking)
+                    } else {
+                        Text("Or: \(other.text)").font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let note = other.note {
+                        Text(note).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
             .padding(.vertical, 2)
             .accessibilityElement(children: .contain)

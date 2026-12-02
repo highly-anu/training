@@ -767,7 +767,8 @@ private struct PreviewAdjustSheet: View {
 /// separated) override the profile's level, days and equipment (a scaled
 /// level, a method that needs more days or kit than the profile has);
 /// `TC_PREVIEW_INJURIES` (comma separated flag ids), `TC_PREVIEW_MINUTES` and
-/// `TC_PREVIEW_TRACK` reach a refusal of every cause the same way. An empty
+/// `TC_PREVIEW_TRACK` reach a refusal of every cause the same way, and
+/// `TC_PREVIEW_FIT=compress` a draft compressed into `TC_PREVIEW_DAYS`. An empty
 /// `TC_PREVIEW_EQUIPMENT=` is no equipment.
 enum ProgramPreviewDebugLaunch {
     @MainActor
@@ -784,6 +785,7 @@ enum ProgramPreviewDebugLaunch {
             ?? ProgramConstraintsDiff.daysPerWeek(p.weeklySchedule) ?? 3
         c.sessionTimeMinutes = Int(environment["TC_PREVIEW_MINUTES"] ?? "") ?? 75
         c.trackId = environment["TC_PREVIEW_TRACK"]
+        c.scheduleFit = environment["TC_PREVIEW_FIT"]      // "compress"
         let request = GenerateProgramRequest(philosophyId: id, constraints: c,
                                              numWeeks: Int(environment["TC_PREVIEW_WEEKS"] ?? "") ?? 8,
                                              startDate: nil, eventDate: nil)

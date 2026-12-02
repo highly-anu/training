@@ -35,9 +35,12 @@ _SCHEDULE_KEYS = ('weekly_schedule', 'day_configs', 'preferred_days', 'forced_re
 
 def reason(code: str, message: str, *, cause: str, severity: str = 'error',
            fix: str | None = None, patch: dict | None = None,
-           needs: dict | None = None, have: dict | None = None) -> dict:
+           needs: dict | None = None, have: dict | None = None,
+           alternatives: list | None = None) -> dict:
     """One refusal or warning. `fix` is the sentence (also `suggested_fix`, the
-    key older clients read); `patch` the constraints change that sentence means."""
+    key older clients read); `patch` the constraints change that sentence means;
+    `alternatives` other ways out, each `{text, patch}` (too few days: train
+    more, or compress the program into the days there are)."""
     if cause not in CAUSES:
         raise ValueError(f'unknown refusal cause {cause!r}')
     if patch:
@@ -52,6 +55,12 @@ def reason(code: str, message: str, *, cause: str, severity: str = 'error',
         out['have'] = have
     if fix or patch:
         out['fix'] = {'text': fix, **({'patch': patch} if patch else {})}
+    if alternatives:
+        for alt in alternatives:
+            unknown = set(alt.get('patch') or {}) - set(PATCH_KEYS)
+            if unknown:
+                raise ValueError(f'unknown patch keys {sorted(unknown)}')
+        out['alternatives'] = list(alternatives)
     return out
 
 
@@ -92,7 +101,8 @@ def from_exception(exc: Exception, code: str, default_cause: str = 'engine') -> 
                       cause='engine', needs={'was': code})
     return reason(getattr(exc, 'reason_code', None) or code, message, cause=cause,
                   fix=getattr(exc, 'fix', None), patch=getattr(exc, 'patch', None),
-                  needs=getattr(exc, 'needs', None), have=getattr(exc, 'have', None))
+                  needs=getattr(exc, 'needs', None), have=getattr(exc, 'have', None),
+                  alternatives=getattr(exc, 'alternatives', None))
 
 
 def apply_patch(constraints: dict, patch: dict) -> dict:

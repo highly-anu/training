@@ -254,8 +254,19 @@ def check_program(program: dict, philosophy: dict, track: dict, constraints: dic
             contract = training_contract.load_contract(philosophy['id'], track['id'])
             if contract is None:
                 raise training_contract.ContractError('The generated program names no installed contract.')
-            training_contract.verify(program, contract, constraints)
-            training_contract.verify_phase_rules(program, {'phase_sequence': phases_mod.phase_sequence_for(track)})
+            # As the program ran it: a compressed program's cuts are its own
+            # (src/schedule_fit.py), recorded beside the contract's id.
+            from . import schedule_fit
+            contract = schedule_fit.contract_as_run(program, contract)
+            # A stretched program is checked as it was written: its sessions
+            # back in their written weeks, on the days it was written for.
+            fit = program.get('schedule_fit') or {}
+            checked, on = program, constraints
+            if fit.get('mode') == 'stretch' and program.get('written_weeks'):
+                checked = schedule_fit.as_written_view(program)
+                on = {**constraints, 'days_per_week': fit.get('written_days') or constraints.get('days_per_week')}
+            training_contract.verify(checked, contract, on)
+            training_contract.verify_phase_rules(checked, {'phase_sequence': phases_mod.phase_sequence_for(track)})
         except training_contract.ContractError as exc:
             out.add('training_contract', 'error', None, track['id'], str(exc))
         # The contract agrees with itself; the athlete's equipment and

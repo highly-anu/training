@@ -516,6 +516,59 @@ group's name.
   **change an engine's leave-out rule and that sweep says where this reading is now
   wrong.** The phone draws the sentence under every equipment and injury toggle
   (`ChoiceEffectRow`, design-system §6.65). `test_profile_effects.py`.
+- **A program can be compressed into fewer days** (`src/schedule_fit.py`, since 2026-12-02;
+  roadmap 28.4). `constraints.schedule_fit: {mode: compress}` — absent is `as_written`, and
+  a request without it is exactly what it was. Too few days as written is still a refusal,
+  now with two ways out: its `fix` (more days) and `alternatives: [{text, note, patch:
+  {schedule_fit: {mode: compress}}}]`. Under compress the validator's floor is the note
+  `DAYS_COMPRESSED` and the engines fit the days: a **templated** week folds each day it
+  would drop into a kept one as one more piece of that day's session (`fold`, called by
+  `week_template.plan_week`; the kept day with the fewest pieces, at most `MAX_PIECES` of
+  the week's own workouts a day, never the same category twice, the framework's own
+  `schedule_fit.compress: {merge, never}` where it declares one — none does yet, so every
+  merge is the engine's default and an invention); a **contract** takes the composition's
+  ladder for one track (`compress_contract` over `composition.derived_contract`): optional
+  work, a session of the module that runs most while sessions outnumber the days, then the
+  weekly volume, a cut that breaks the track's own phase rules undone and blocked. The cuts
+  live on the program (`training_contract.cuts`, `.days`) and **every reader that checks a
+  stored program against its contract derives it with `schedule_fit.contract_as_run`**
+  (fidelity, the progression review) — the installed contract alone would read a cut
+  session as missing. The program says what it cost: `schedule_fit: {mode, days, costs:
+  [{kind: merged | left_out | cut_session | volume, text}]}` and the same sentences first
+  in `compromises`. A track that cannot be compressed (the Texas Method's three days into
+  two, BJJ below three) is refused with the fewest days it can be. Both clients must carry
+  the program's `schedule_fit` into a rebuild of its rest (iOS `ProgramConstraintsDiff.merged`).
+  `test_schedule_fit.py`; the refusal sweep runs every track at every day count below its
+  written days, compressed.
+- **A templated track can be stretched over more weeks** (`schedule_fit: {mode: stretch}`,
+  since 2026-12-02; roadmap 28.5). `schedule_fit.stretch_phase` turns a phase written week
+  by week into one ordered run of its training days, laid `days_per_week` to a week: the
+  phase gets more `weeks`, synthetic `week_templates` (one a stretched week, nothing left
+  to drop), `written_weeks`, and a numbered test's week moved with its written week.
+  `generator.generate` swaps the goal's `phase_sequence` for the stretched one, so entries,
+  a regenerate's replay (`prior_entries`) and the tests all read it; the answer's goal
+  carries the stretched phases. **Weeks are counted two ways and the request says which:**
+  a first request's `num_weeks` are the method's (12 → 21 calendar weeks,
+  `schedule_fit.stretched_weeks`); the program's echoed constraints say `schedule_fit:
+  {mode: stretch, counted: calendar}`, and a request that sends that back (a rebuild of
+  its rest, a new program from its settings) counts the program's own weeks — both clients
+  must send the stored object whole (iOS `GenerateConstraints.scheduleFitCounted`,
+  `ProgramConstraintsDiff.merged`, the settings sheet). Refused with an event date; only
+  both engines stretch (`can_stretch`). **A contract track is stretched after it is built**
+  (`schedule_fit.relay`): `generator.generate` builds it as written on the least days it is
+  written for (`validator.written_days_floor`, the weekly schedule set aside) and lays its
+  sessions in order on the athlete's days, each phase starting a new week — so loads,
+  deloads, `periods` and volume ramps are the method's by construction and the contract
+  engine is untouched. Each session carries `written: {week, day}` and the program
+  `written_weeks`; **a reader that checks a stretched program against its contract reads
+  `schedule_fit.as_written_view(program)`** (fidelity does). `confirmed_state` walks it in
+  order unchanged. A rebuild of its rest starts the method's clock at `written_position`
+  (an estimate from the contract's sessions a week), so it may lay again up to a week of
+  sessions; cursors come from the confirmed state. The program says `schedule_fit: {mode,
+  days, written_weeks, weeks, phases, costs}`. `GET …/profile-effects` carries `fit` — per
+  day count 1–7 the ways the track runs (`as_written` with `refused` under its least days,
+  `compress`, `stretch`), each with its sentence — which the phone's builder shows as
+  "Fitting Your Days" (design-system §6.66) before the first generate.
 - **Every refusal has a reason** (`src/refusals.py`, since 2026-12-02; roadmap 28). A
   program that is not built, and every warning beside one that is, is one shape:
   `{code, message, suggested_fix, severity, cause, needs?, have?, fix?: {text, patch}}`.
@@ -2065,6 +2118,7 @@ SUPABASE_URL='' .venv/bin/python test_selection.py       # what the generator pi
 SUPABASE_URL='' .venv/bin/python test_phase_summary.py   # Program ▸ Overview's phase_summary, served and never stored
 SUPABASE_URL='' .venv/bin/python test_devlab_trace.py    # the Dev Lab's recorded trace has the server's shape; --record after a trace change
 SUPABASE_URL='' .venv/bin/python test_constraint_impact.py  # what each constraint changes against the reference, and which (Dev Lab ▸ Impact)
+SUPABASE_URL='' .venv/bin/python test_schedule_fit.py       # compress: a templated week's fold, the contract's ladder, real tracks through the route
 SUPABASE_URL='' .venv/bin/python test_profile_effects.py    # how each profile choice bears on a track, read from the package; --write re-records data/profile_effects_fixture.json
 SUPABASE_URL='' .venv/bin/python test_refusals.py           # the refusal shape, patches, follow_fixes, one refusal a cause through the routes; --write re-records data/refusal_fixture.json
 SUPABASE_URL='' .venv/bin/python tools/check_refusals.py [package id …] [-v]  # every track x a matrix of athletes: no refusal without the right reason; -v prints each

@@ -17,7 +17,14 @@ seven days, short sessions — and each answer is held to:
   * what the track's profile effects say before anything is generated
     (src/profile_effects.py) is what happens: an implement said `essential` is
     refused for the equipment when it alone is taken away and no other is, and a
-    flag said to `block` is refused for the injury.
+    flag said to `block` is refused for the injury;
+  * a program compressed into fewer days than it is written for
+    (`schedule_fit: {mode: compress}`, src/schedule_fit.py) never trains more days
+    than asked, and says what the compression cost — or is refused, with the reason.
+  * a program stretched over more weeks (`mode: stretch`) never trains more days
+    than asked and says how much longer it runs; a stretched contract track is
+    the program as written on its least days, session for session and load for
+    load, in order.
 
     SUPABASE_URL='' .venv/bin/python tools/check_refusals.py              # every track
     SUPABASE_URL='' .venv/bin/python tools/check_refusals.py crossfit     # one package
@@ -122,9 +129,22 @@ def athletes(base: dict, program: dict) -> list[tuple[str, dict | None]]:
             out.append((f'{days} days', {**base, 'days_per_week': days}))
     for minutes in (15, 20, 30):
         out.append((f'{minutes} minutes', {**base, 'session_time_minutes': minutes}))
+    for days in range(1, base['days_per_week']):
+        out.append((f'{days} days compressed', {**base, 'days_per_week': days, 'schedule_fit': {'mode': 'compress'}}))
+        out.append((f'{days} days stretched', {**base, 'days_per_week': days, 'schedule_fit': {'mode': 'stretch'}}))
     bare = {k: v for k, v in base.items() if k != 'mastered_exercises' and not k.endswith('_count')}
     out.append(('nothing confirmed', bare))
     return out
+
+
+_DAYS = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
+
+
+def _sessions(program: dict) -> list:
+    """Every session in order, as what it prescribes."""
+    return [((s.get('archetype') or {}).get('name'),
+             [((e.get('exercise') or {}).get('id'), e.get('load')) for e in s.get('exercises') or []])
+            for w in program.get('weeks') or [] for day in _DAYS for s in (w.get('schedule') or {}).get(day, [])]
 
 
 def problems_of(status: int, answer: dict, follow) -> tuple[list[str], list[dict]]:
@@ -208,6 +228,34 @@ def check_track(job: tuple[str, str]) -> dict:
             if (says == stops) != (cause in causes):
                 failures.append((name, [f"profile effects say {what}: {says}, and the program is "
                                         + (f"refused for {', '.join(sorted(causes))}" if causes else 'built')]))
+        if name.endswith('compressed') and answer.get('weeks'):
+            # A program built on fewer days than it is written for says what that cost.
+            fit = answer.get('schedule_fit') or {}
+            asked = constraints['days_per_week']
+            trained = max(sum(1 for s in w['schedule'].values() if s) for w in answer['weeks'])
+            if trained > asked:
+                failures.append((name, [f'trains {trained} days a week, more than the {asked} asked for']))
+            if any(i.get('code') == 'DAYS_COMPRESSED' for i in answer['validation']['info']) and \
+                    (fit.get('mode') != 'compress' or not fit.get('costs')):
+                failures.append((name, ['compressed below the written days without saying what it cost']))
+        if name.endswith('stretched') and answer.get('weeks'):
+            # Stretched: never more days a week than asked, and it says how much longer it runs.
+            fit = answer.get('schedule_fit') or {}
+            asked = constraints['days_per_week']
+            trained = max(sum(1 for s in w['schedule'].values() if s) for w in answer['weeks'])
+            if trained > asked:
+                failures.append((name, [f'trains {trained} days a week, more than the {asked} asked for']))
+            if any(i.get('code') == 'DAYS_STRETCHED' for i in answer['validation']['info']) and \
+                    (fit.get('mode') != 'stretch' or not fit.get('weeks', 0) > fit.get('written_weeks', 0)):
+                failures.append((name, ['stretched below the written days without saying how much longer it runs']))
+            if fit.get('written_days') and answer.get('written_weeks'):
+                # A contract stretched is the written program re-laid: the same
+                # sessions with the same loads, in the same order.
+                _, as_written = _post(client, {**request, 'constraints': {
+                    **{k: v for k, v in constraints.items() if k != 'schedule_fit'},
+                    'days_per_week': fit['written_days']}})
+                if _sessions(answer) != _sessions(as_written):
+                    failures.append((name, ['its sessions are not the written program\'s, in order']))
         if reasons:
             said.append((name, [(r.get('cause'), r.get('message'), (r.get('fix') or {}).get('text')) for r in reasons]))
     return {'track': f'{pid}/{tid}', 'failures': failures, 'said': said, 'runs': runs}
