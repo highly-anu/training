@@ -32,6 +32,18 @@ struct BuilderStep2ScheduleView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            form
+                // Next, pressed with no way chosen, shows where to choose.
+                .onChange(of: builder.fitChoiceNudge) { _, _ in
+                    withAnimation(AppAnimation.crossfade) { proxy.scrollTo(Self.fitAnchor, anchor: .center) }
+                }
+        }
+    }
+
+    private static let fitAnchor = "fit-choice"
+
+    private var form: some View {
         Form {
             if builder.isComposed {
                 LaneSections(builder: builder)
@@ -76,6 +88,7 @@ struct BuilderStep2ScheduleView: View {
                     set: { builder.constraints.scheduleFit = $0 == "as_written" ? nil : $0 }),
                     stretchHidden: builder.eventDate != nil
                         && (effects?.fit?.byDays[String(builder.constraints.daysPerWeek)] ?? []).contains { $0.mode == "stretch" })
+                    .id(Self.fitAnchor)
             }
 
             Section("Event Target (optional)") {
@@ -106,10 +119,22 @@ struct BuilderStep2ScheduleView: View {
         .onChange(of: builder.constraints.daysPerWeek) { _, _ in dropStaleFit() }
         .onChange(of: builder.eventDate) { _, _ in dropStaleFit() }
         .onChange(of: effects) { _, _ in dropStaleFit() }
+        .onChange(of: builder.constraints.scheduleFit) { _, _ in dropStaleFit() }
     }
 
     private func dropStaleFit() {
-        guard let fit = effects?.fit else { return }
+        guard let fit = effects?.fit, !builder.isComposed else { builder.needsFitChoice = false; return }
+        defer {
+            builder.needsFitChoice = fit.needsChoice(builder.constraints.scheduleFit,
+                                                     days: builder.constraints.daysPerWeek,
+                                                     hasEventDate: builder.eventDate != nil)
+            #if DEBUG
+            // `SIMCTL_CHILD_TC_BUILDER_FIT=1` scrolls to the choice (it is below the fold).
+            if builder.needsFitChoice, ProcessInfo.processInfo.environment["TC_BUILDER_FIT"] != nil {
+                Task { try? await Task.sleep(for: .milliseconds(600)); builder.fitChoiceNudge += 1 }
+            }
+            #endif
+        }
         builder.constraints.scheduleFit = fit.resolved(builder.constraints.scheduleFit,
                                                        days: builder.constraints.daysPerWeek,
                                                        hasEventDate: builder.eventDate != nil)
@@ -133,6 +158,7 @@ struct BuilderStep2ScheduleView: View {
                                        level: builder.constraints.trainingLevel)
                     }
                     .buttonStyle(.plain)
+                    .choiceDimmed(active != nil && track.id != active?.id)
                 } else {
                     TrackChoiceRow(track: track, selected: false, primary: false, level: builder.constraints.trainingLevel)
                 }
@@ -261,6 +287,7 @@ struct LaneSections: View {
                 .buttonStyle(.plain)
                 .disabled(tracks.count < 2 || taken)
                 .opacity(taken ? 0.4 : 1)
+                .choiceDimmed(tracks.count > 1 && !taken && active != nil && track.id != active?.id)
             }
             HStack {
                 Text("Weight")

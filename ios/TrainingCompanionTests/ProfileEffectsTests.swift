@@ -46,6 +46,10 @@ final class ProfileEffectsTests: XCTestCase {
         XCTAssertEqual(fit.resolved("compress", days: 2, hasEventDate: false), "compress")
         XCTAssertNil(fit.resolved("compress", days: 3, hasEventDate: false), "a fit these days do not offer is let go")
         XCTAssertNil(fit.resolved("as_written", days: 2, hasEventDate: false), "as written sends nothing")
+        // Refused as written: a way has to be picked; on its own days, none.
+        XCTAssertTrue(fit.needsChoice(nil, days: 2, hasEventDate: false))
+        XCTAssertFalse(fit.needsChoice("compress", days: 2, hasEventDate: false))
+        XCTAssertFalse(fit.needsChoice(nil, days: 3, hasEventDate: false))
     }
 
     func testStretchIsNeverOfferedWithAnEventDate() throws {

@@ -40,15 +40,17 @@ struct ProgramBuilderFlow: View {
                 appliedStart = true
                 await appState.loadPhilosophiesIfNeeded()
                 builder.apply(start, philosophies: appState.philosophies)
-                if start.skipsMethodStep, builder.isStep1Valid { step = 2 }
+                if builder.isStep1Valid { step = 2 }
             }
             #if DEBUG
             .task {
                 guard let launch = BuilderDebugLaunch.current else { return }
                 await appState.loadPhilosophiesIfNeeded()
-                if let pick = appState.philosophies.first(where: { $0.id == launch.philosophyId }),
-                   builder.lanes.isEmpty {
-                    builder.toggle(pick)
+                // Several ids, comma separated, pick several (the first step's Compare).
+                if builder.lanes.isEmpty {
+                    for id in (launch.philosophyId ?? "").split(separator: ",") {
+                        if let pick = appState.philosophies.first(where: { $0.id == id }) { builder.toggle(pick) }
+                    }
                 }
                 if builder.isStep1Valid { step = launch.step }
             }
@@ -67,11 +69,14 @@ struct ProgramBuilderFlow: View {
             }
             .appActionBar {
                 Button {
-                    if step < 4 { step += 1 } else { Task { await generateProgram() } }
+                    if step == 2, builder.needsFitChoice { builder.fitChoiceNudge += 1 }
+                    else if step < 4 { step += 1 } else { Task { await generateProgram() } }
                 } label: {
                     Group {
                         if builder.isGenerating {
                             ProgressView()
+                        } else if step == 2, builder.needsFitChoice {
+                            Text("Choose how to fit your days")
                         } else if step < 4 {
                             Text("Next")
                         } else {
@@ -210,7 +215,7 @@ struct BuilderStepIndicator: View {
 
 #if DEBUG
 /// Debug builds open the builder on launch with
-/// `SIMCTL_CHILD_TC_BUILDER=<step>[:<philosophy id>]` — the builder is behind
+/// `SIMCTL_CHILD_TC_BUILDER=<step>[:<philosophy id>[,<id>…]]` — the builder is behind
 /// a tap, and the Simulator's window cannot be scripted.
 struct BuilderDebugLaunch {
     let step: Int
