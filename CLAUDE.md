@@ -540,6 +540,8 @@ group's name.
   the program's `schedule_fit` into a rebuild of its rest (iOS `ProgramConstraintsDiff.merged`).
   `test_schedule_fit.py`; the refusal sweep runs every track at every day count below its
   written days, compressed.
+- **Schedule fit is one document:** `docs/logic/schedule_fit.md` (the four cases, compress,
+  stretch, how weeks are counted, the known limits). The entries below are its rules.
 - **A templated track can be stretched over more weeks** (`schedule_fit: {mode: stretch}`,
   since 2026-12-02; roadmap 28.5). `schedule_fit.stretch_phase` turns a phase written week
   by week into one ordered run of its training days, laid `days_per_week` to a week: the
@@ -552,7 +554,8 @@ group's name.
   `schedule_fit.stretched_weeks`); the program's echoed constraints say `schedule_fit:
   {mode: stretch, counted: calendar}`, and a request that sends that back (a rebuild of
   its rest, a new program from its settings) counts the program's own weeks — both clients
-  must send the stored object whole (iOS `GenerateConstraints.scheduleFitCounted`,
+  must send the stored object whole, `days` included: a rebuild on other days is re-counted
+  from the days the weeks were counted on (`schedule_fit.rebase`) (iOS `GenerateConstraints.scheduleFitCounted`,
   `ProgramConstraintsDiff.merged`, the settings sheet). Refused with an event date; only
   both engines stretch (`can_stretch`). **A contract track is stretched after it is built**
   (`schedule_fit.relay`): `generator.generate` builds it as written on the least days it is

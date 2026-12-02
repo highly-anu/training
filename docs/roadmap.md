@@ -1386,9 +1386,10 @@ session used asked to rebuild the plan. Left open:
    ignores `open_space` and carries a contract's confirmations; the equipment and injury
    toggles are one component (§6.38). Left: a replaced *session* on the draft (the web
    has it; the phone swaps exercises only).
-2. **Week templates say which check failed (S).** `generator._fits_as_written` answers a
-   boolean; a templated day nothing fits says "equipment, injuries or N minutes". Return
-   the failed check so the day's note can name it (Held back already does, from the runs).
+2. **Week templates say which check failed (S) — half done 2026-12-02 (item 28.1).**
+   `generator._misfit` returns the failed check and a track nothing fits is refused with
+   it, a reason a cause. Still open: a single day left out of a week that otherwise fills
+   says "equipment, injuries or N minutes" in its compromise.
 3. **Held back is slow (S).** 7–10 s for 12 weeks (seven generations; 79 MB peak RSS
    measured). Cached per body in the process; a deploy or a second machine starts cold.
    Consider running the relaxed generations only for the constraints the athlete has
@@ -2627,6 +2628,17 @@ better words; no new web screens); with fewer days the **athlete chooses** compr
 stretch, each with its cost; with more days **never refuse** — the extra days rest, and
 finishing sooner is offered where the method's recovery rules allow; with an event date
 **the date wins** (no stretch). Every sentence, cause and fix is the server's.
+
+**State (2026-12-02).** Steps 1–5 merged as #364–#370 in one deploy (`9a9d23a`) and are in
+production; iOS 1.58.0 holds the phone's side and is not released yet. The design is
+`docs/logic/schedule_fit.md`. An independent review of the stack before the merge found no
+regression for a request without `schedule_fit`; what it found in stretch was fixed in the
+same stack (`test_schedule_fit.test_review_fixes`), with one limit left standing: a
+same-days rebuild of a stretched contract program can lay again up to a week of sessions.
+**Left:** step 6 (condense); each package's merge rules (every compress merge is the
+engine's default today — record it as an invention per package or replace it with what the
+source says); the phone's effect lines on Profile ▸ Equipment and the Athlete tab; any
+web UI for an alternative or a fit; the open points listed under each step.
 
 **Steps.**
 1. **Every refusal has a reason — done 2026-12-02.** `src/refusals.py` is the one shape
