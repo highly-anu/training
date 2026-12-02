@@ -241,7 +241,7 @@ def test_additional_tracks_require_real_skills_and_matching_bells():
     p, g, _ = plan(track='double_bell_practice', weeks=12)
     assert not p['weeks'] and 'matching' in p['validation_errors'][0]['message']
     p, _, _ = plan(track='double_bell_practice', weeks=12, kettlebell_count=2)
-    assert not p['weeks'] and 'mastery' in p['validation_errors'][0]['message']
+    assert not p['weeks'] and p['validation_errors'][0]['cause'] == 'proficiency'
     skills = [eid for m in g['training_contract']['modules'] for eid in m.get('requires_mastery', [])]
     p, g, c = plan(track='double_bell_practice', weeks=12, kettlebell_count=2,
                    mastered_exercises=skills, module_progression_state={'double_strength': {'completed': 0, 'weight_kg': 16}})

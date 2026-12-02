@@ -252,7 +252,7 @@ def test_route():
     infeasible = client.post('/api/dev/constraint-impact', json={
         'philosophy_id': 'block_fixture', 'num_weeks': 1, 'constraints': {**athlete, 'days_per_week': 1}}).get_json()
     check('an infeasible schedule is refused, and the framework\'s days would generate',
-          infeasible.get('feasible') is False and 'days/week' in infeasible['refused']['detail']
+          infeasible.get('feasible') is False and 'training days a week' in infeasible['refused']['detail']
           and [u['cause'] for u in infeasible['unblocked_by']] == ['schedule']
           and not infeasible['reference_generates'], infeasible)
     missing = client.post('/api/dev/constraint-impact', json={'constraints': athlete})
@@ -328,14 +328,16 @@ def test_contract_route():
 
     pent = impact('pentathlon')
     check('Pentathlon without the events confirmed is refused',
-          pent['feasible'] is False and 'confirm mastery' in pent['refused']['detail'])
+          pent['feasible'] is False and 'already own' in pent['refused']['detail'])
     check('confirming them alone unblocks it', [u['cause'] for u in pent['unblocked_by']] == ['proficiency']
           and 'Kettlebell Jerk (Single-Arm)' in pent['unblocked_by'][0]['text'], pent['unblocked_by'])
     double = impact('double_bell_practice', training_level='novice')
-    check('a novice with one bell needs the level and the pair together',
-          [u['cause'] for u in double['unblocked_by']] == ['combined']
-          and 'at intermediate' in double['unblocked_by'][0]['text']
-          and '2 matching bells' in double['unblocked_by'][0]['text'], double['unblocked_by'])
+    # The refusal's own fix leads: the track written for a novice, which one
+    # bell is enough for (it used to say the level and the pair together).
+    check('a novice with one bell on the double-bell track is sent to the novice track',
+          [u['cause'] for u in double['unblocked_by']] == ['level']
+          and double['unblocked_by'][0]['patch'] == {'track_id': 'general_practice'}
+          and 'General Practice' in double['unblocked_by'][0]['text'], double['unblocked_by'])
     knee = impact('general_practice', injury_flags=['knee_meniscus_post_op'])
     check('an essential movement an injury rules out refuses, and names the flag',
           [u['cause'] for u in knee['unblocked_by']] == ['injury'], knee.get('unblocked_by'))

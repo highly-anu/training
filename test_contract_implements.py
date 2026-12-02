@@ -111,7 +111,7 @@ def main() -> int:
     print('generation')
     status, body = _generate(client, COPY, kettlebell_count=2)
     check('refused without the pair of dumbbells, saying so',
-          not body.get('weeks') and 'two matching dumbbells; confirm dumbbell_count of at least 2' in _refusal(body),
+          not body.get('weeks') and 'two matching dumbbells' in _refusal(body),
           (status, _refusal(body)[:300]))
     status, body = _generate(client, COPY, dumbbell_count=2)
     notes = _notes(body)

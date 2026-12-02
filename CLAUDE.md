@@ -176,6 +176,7 @@ All prefixed `/api/`:
 | GET | `/analytics/specs` | every philosophy's analytics spec, described (`src/analytics/describe.py`) |
 | GET | `/explore/links` | Explore's lineage: the movements (patterns exercises declare) and every link between neighbouring levels — philosophy→framework (by track and phase), framework→modality, modality→archetype, archetype→exercise (the selector's slot rule: `exercise_ids`, else the pattern filter, within the package), exercise→movement, and the exercise progression (`requires` ∪ `unlocks`); `equipment` — what each exercise and archetype needs as the generator reads it (all of it, open space free), for Explore ▸ Equipment, pinned to `selector._equipment_ok` and the archetype filter by `test_explore_links.py` (`src/explore_links.py`); static, built once |
 | GET | `/philosophies/glance` | Every philosophy's comparable facts — weeks, days, minutes, levels, equipment, modality mix, intensity, what progress is and the standards, counts, and each track and phase in numbers (every phase's seven `days` as modalities: the source's week where it writes one, else one week generated as the app lays it out — `explore_philosophy.example_days`, marked `daysExample`) — the same keys for every philosophy (`explore_philosophy.glance`; `glance` on the describe document too): Explore's landing cards, the page's header and the comparison; static |
+| GET | `/philosophies/<id>/profile-effects?track=&level=` | How each profile choice bears on one track before anything is generated (`src/profile_effects.py`): every implement `essential · used · unused`, every injury flag `blocks · changes · none`, each level, the days and minutes it is written for, each with the server's sentence; 404 for an unknown philosophy or track; static |
 | GET | `/philosophies/<id>/describe` | Explore ▸ Philosophies' page as the package writes it (`src/explore_philosophy.py`): each track's phases with their words, tests and the week from what builds it — a training contract's modules, the phase's `week_templates` days, else the framework's sessions per week — the modality mix (a track's weighted by phase weeks), the rules, inventions and open questions of `fidelity.yaml`, every session grouped (template category, contract module, modality, tests) with each slot's exercises by the selector's rule (`explore_links.slot_exercises`), its `blocks` and its `icon`; static, built once per process. The web page (`components/explore/philosophy/`) only lays it out: a hero and four sections in the URL (`view=overview|program|sessions|method`, `session=<archetype id>`), Sessions being the session browser (`components/sessions/SessionBrowser.tsx`, frontend-design §13.7, §13.13) |
 | GET | `/philosophies/compare?ids=a,b[,c]` | Two or three philosophies side by side (`src/explore_compare.compare`): each glance with its method words, what every one shares, what only one has and (with three) what two hold — bias, equipment, standards (`testedBy` on a shared one) — which rows read alike (`same`, for "Only differences"), one track scale, and each pair's likeness (`similarity.philosophy_similarity`). 422 for fewer than two or more than three ids, 404 for an unknown one; static, built per request (no cache per id list) |
 | POST | `/philosophies/<id>/for-me` | The comparison's "for you": one track (`track_id`, else the primary) generated at its full length (≤ 30 weeks) on the stored profile (`src/profile_constraints.py` — level, equipment, injuries, weekly schedule as the builders copy them; what the profile lacks, and a contract's entry, assumed and named in `assumed`), never saved, summarised (`explore_compare.for_athlete`): feasible or why not, days · sessions · minutes a week, mix, intensity in the glance's bands, phases, held back, missing equipment and the sessions skipped for it, tests. A heavy run (429 while the athlete's last is in flight, kept 10 min); one philosophy a request, so both clients fill the columns one after another |
@@ -496,6 +497,125 @@ group's name.
 
 ## Key Engine Behaviors
 
+- **Each profile choice is answered before anything is generated** (`src/profile_effects.py`,
+  since 2026-12-02; roadmap 28.3). `GET /api/philosophies/<id>/profile-effects?track=&level=`
+  (static) says, for one track at one level, what every implement (`essential | used |
+  unused`), every injury flag (`blocks | changes | none`) and every level does to it, each
+  with the server's sentence. It iterates `equipment.items()`, `loader.load_injury_flags()`
+  and `levels.order()` — a new implement or flag is answered with no code — and generates
+  nothing: a track is its **units** (a contract's modules at that level, a templated
+  track's named workouts, the pools that only open or close a day left out), each with the
+  slots it must fill, and a choice is judged by which units it takes out. The rules are
+  the engines' own and must stay so: a contract's `optional` block and a module's
+  `drop_when_injured` are left out rather than refused; a slot whose own movement pattern
+  a flag excludes is skipped whatever it lists (`selector._slot_injury_blocked`); a flag's
+  `modified_exercises` substitute fills neither a contract's block nor a named workout; a
+  contract reads its package's own copy of an exercise. `tools/check_refusals.py` holds
+  the reading to the generator (an implement said `essential` is refused for the equipment
+  when it alone is taken away, and no other is; the same for a flag that `blocks`):
+  **change an engine's leave-out rule and that sweep says where this reading is now
+  wrong.** The phone draws the sentence under every equipment and injury toggle
+  (`ChoiceEffectRow`, design-system §6.65). `test_profile_effects.py`.
+- **A program can be compressed into fewer days** (`src/schedule_fit.py`, since 2026-12-02;
+  roadmap 28.4). `constraints.schedule_fit: {mode: compress}` — absent is `as_written`, and
+  a request without it is exactly what it was. Too few days as written is still a refusal,
+  now with two ways out: its `fix` (more days) and `alternatives: [{text, note, patch:
+  {schedule_fit: {mode: compress}}}]`. Under compress the validator's floor is the note
+  `DAYS_COMPRESSED` and the engines fit the days: a **templated** week folds each day it
+  would drop into a kept one as one more piece of that day's session (`fold`, called by
+  `week_template.plan_week`; the kept day with the fewest pieces, at most `MAX_PIECES` of
+  the week's own workouts a day, never the same category twice, the framework's own
+  `schedule_fit.compress: {merge, never}` where it declares one — none does yet, so every
+  merge is the engine's default and an invention); a **contract** takes the composition's
+  ladder for one track (`compress_contract` over `composition.derived_contract`): optional
+  work, a session of the module that runs most while sessions outnumber the days, then the
+  weekly volume, a cut that breaks the track's own phase rules undone and blocked. The cuts
+  live on the program (`training_contract.cuts`, `.days`) and **every reader that checks a
+  stored program against its contract derives it with `schedule_fit.contract_as_run`**
+  (fidelity, the progression review) — the installed contract alone would read a cut
+  session as missing. The program says what it cost: `schedule_fit: {mode, days, costs:
+  [{kind: merged | left_out | cut_session | volume, text}]}` and the same sentences first
+  in `compromises`. A track that cannot be compressed (the Texas Method's three days into
+  two, BJJ below three) is refused with the fewest days it can be. Both clients must carry
+  the program's `schedule_fit` into a rebuild of its rest (iOS `ProgramConstraintsDiff.merged`).
+  `test_schedule_fit.py`; the refusal sweep runs every track at every day count below its
+  written days, compressed.
+- **A templated track can be stretched over more weeks** (`schedule_fit: {mode: stretch}`,
+  since 2026-12-02; roadmap 28.5). `schedule_fit.stretch_phase` turns a phase written week
+  by week into one ordered run of its training days, laid `days_per_week` to a week: the
+  phase gets more `weeks`, synthetic `week_templates` (one a stretched week, nothing left
+  to drop), `written_weeks`, and a numbered test's week moved with its written week.
+  `generator.generate` swaps the goal's `phase_sequence` for the stretched one, so entries,
+  a regenerate's replay (`prior_entries`) and the tests all read it; the answer's goal
+  carries the stretched phases. **Weeks are counted two ways and the request says which:**
+  a first request's `num_weeks` are the method's (12 → 21 calendar weeks,
+  `schedule_fit.stretched_weeks`); the program's echoed constraints say `schedule_fit:
+  {mode: stretch, counted: calendar}`, and a request that sends that back (a rebuild of
+  its rest, a new program from its settings) counts the program's own weeks — both clients
+  must send the stored object whole (iOS `GenerateConstraints.scheduleFitCounted`,
+  `ProgramConstraintsDiff.merged`, the settings sheet). Refused with an event date; only
+  both engines stretch (`can_stretch`). **A contract track is stretched after it is built**
+  (`schedule_fit.relay`): `generator.generate` builds it as written on the least days it is
+  written for (`validator.written_days_floor`, the weekly schedule set aside) and lays its
+  sessions in order on the athlete's days, each phase starting a new week — so loads,
+  deloads, `periods` and volume ramps are the method's by construction and the contract
+  engine is untouched. Each session carries `written: {week, day}` and the program
+  `written_weeks`; **a reader that checks a stretched program against its contract reads
+  `schedule_fit.as_written_view(program)`** (fidelity does). `confirmed_state` walks it in
+  order unchanged. A rebuild of its rest starts the method's clock at `written_position`
+  (an estimate from the contract's sessions a week), so it may lay again up to a week of
+  sessions; cursors come from the confirmed state. The program says `schedule_fit: {mode,
+  days, written_weeks, weeks, phases, costs}`. `GET …/profile-effects` carries `fit` — per
+  day count 1–7 the ways the track runs (`as_written` with `refused` under its least days,
+  `compress`, `stretch`), each with its sentence — which the phone's builder shows as
+  "Fitting Your Days" (design-system §6.66) before the first generate.
+- **Every refusal has a reason** (`src/refusals.py`, since 2026-12-02; roadmap 28). A
+  program that is not built, and every warning beside one that is, is one shape:
+  `{code, message, suggested_fix, severity, cause, needs?, have?, fix?: {text, patch}}`.
+  `cause` is the athlete's choice behind it (`equipment`, `injury`, `level`, `proficiency`,
+  `days`, `minutes`, `phase`) or says it is not theirs (`track`, `composition`, `method`,
+  `request`, `engine`); `fix.patch` is a change to the constraints any client applies
+  without knowing the cause (`refusals.apply_patch` is its one reading: `equipment_add`,
+  `injury_flags_remove`, `training_level`, `days_per_week`, `session_time_minutes`,
+  `start_phase`, `track_id`, `confirm`). A refused generate is still 200 with
+  `validation.feasible: false`, now with `refusal.reasons` (the same entries as
+  `validation.errors`); one answered with a status is 422 `{detail, reasons}` — a body no
+  engine reads (an unknown day in `weekly_schedule`, a `num_weeks` that is no number) used
+  to leave as a 500. **Raise with a cause where the athlete's choice is in the way:**
+  `ContractError(message, cause=…, needs=…, have=…, fix=…, patch=…)`; one raised without a
+  cause is the engine's own (`ENGINE_INVARIANT`, worded as the app's fault) and the sweep
+  fails when an athlete's choice reaches one. A contract stops at the first thing in the
+  way, so `generator._whole_refusal` gathers everything of that cause into one fix; a
+  templated track says why per named workout (`generator._misfit`: level, phase,
+  equipment, injury, movement, or only its minutes) and `template_refusal` answers one
+  reason a cause, the one behind the most first. Words name things as the athlete reads
+  them — a module's name, never its id; equipment by its label; a flag by its name.
+  **More days than a method is written for is not a refusal** (since 2026-12-02, roadmap
+  28.4; `EXCESSIVE_DAYS` is gone): `validator.written_days_cap` is the start framework's
+  `days_per_week_max` when the athlete has more, the generator plans on that many days
+  (each engine takes the best spaced of the athlete's own) and says so — the info
+  `EXTRA_DAYS_REST`, the program's first compromise and `schedule_fit: {mode: as_written,
+  written_days, days, text}`. The constraints the answer echoes stay the athlete's.
+  `constraint_impact.follow_fixes` follows a refusal's own fixes until the program
+  generates (one fix may only uncover the next: too few days, then the barbell), which is
+  what `/programs/impact`'s `unblocked_by` leads with — each entry `{cause, kind, text,
+  patch}`, `cause` still the dimension installed clients switch on (`schedule` for days
+  and minutes), several fixes together `combined` — before the old one-constraint-lifted
+  runs. `/programs/constraint-change` answers `refused: true` + `reasons` when the
+  profile's settings refuse the program. `tools/check_refusals.py` holds it: every track
+  × a matrix of athletes (a brand-new profile, no equipment, each implement it uses taken
+  away, each injury flag and all of them, every level, 1–7 days, 15/20/30 minutes); it
+  fails on a status other than 200/422, a refusal with no known cause, an id or key in its
+  words, or a fix that does not reach a program. A refusal reworded or re-caused moves the
+  golden hashes (they hash the whole answer): compare the programs first, then `--record`.
+  **The phone draws it** (since 1.55.0): `Refusal.swift`, `Views/RefusalView.swift`
+  (design-system §6.64) — the reason, its cause and its fix as a button that applies
+  `RefusalPatch.applied(to:)` (the phone's `apply_patch`: change both) and previews again;
+  `APIError.refused` carries a non-2xx body's reasons, and `RefusalWords.message` is what
+  any failed generate says. `RefusalTests` decodes `data/refusal_fixture.json`. Debug
+  builds reach a refusal of every cause with `TC_PREVIEW=<philosophy id>` and
+  `TC_PREVIEW_EQUIPMENT` (empty for none) / `_INJURIES` / `_LEVEL` / `_DAYS` / `_MINUTES` /
+  `_TRACK`.
 - **Levels: written for one, done by all** (`docs/logic/levels.md`, since 2026-11-07;
   roadmap 23). A track opts in with `authored_level`; below it a `scaling_eligible`
   archetype's session is done at a share of what is written (`src/level_scaling.py`, called
@@ -1998,6 +2118,10 @@ SUPABASE_URL='' .venv/bin/python test_selection.py       # what the generator pi
 SUPABASE_URL='' .venv/bin/python test_phase_summary.py   # Program ▸ Overview's phase_summary, served and never stored
 SUPABASE_URL='' .venv/bin/python test_devlab_trace.py    # the Dev Lab's recorded trace has the server's shape; --record after a trace change
 SUPABASE_URL='' .venv/bin/python test_constraint_impact.py  # what each constraint changes against the reference, and which (Dev Lab ▸ Impact)
+SUPABASE_URL='' .venv/bin/python test_schedule_fit.py       # compress: a templated week's fold, the contract's ladder, real tracks through the route
+SUPABASE_URL='' .venv/bin/python test_profile_effects.py    # how each profile choice bears on a track, read from the package; --write re-records data/profile_effects_fixture.json
+SUPABASE_URL='' .venv/bin/python test_refusals.py           # the refusal shape, patches, follow_fixes, one refusal a cause through the routes; --write re-records data/refusal_fixture.json
+SUPABASE_URL='' .venv/bin/python tools/check_refusals.py [package id …] [-v]  # every track x a matrix of athletes: no refusal without the right reason; -v prints each
 SUPABASE_URL='' .venv/bin/python test_model_map.py       # Dev Lab ▸ Model Interactions' map (tools/model_map.json): each interaction anchored in the code; --write re-records the web's copy
 SUPABASE_URL='' .venv/bin/python test_portability.py     # Dev Lab ▸ Builder readiness' report; every open gap still anchored in the code, every closed one held by a test; --write re-records the web's copy
 .venv/bin/python test_package_gate.py                    # src/package_gate.check_package: one folder through the gates' checks, as data

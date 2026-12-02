@@ -128,7 +128,10 @@ def test_constraints() -> None:
 
     prog = program('starting_strength', 2, training_level='novice', injury_flags=['shoulder_impingement'])
     check('an injury that rules out an essential lift refuses with its reason',
-          not prog['weeks'] and 'injury' in prog['validation_errors'][0]['message'])
+          not prog['weeks'] and prog['validation_errors'][0]['cause'] == 'injury'
+          and 'Strict Press' in prog['validation_errors'][0]['message']
+          and 'Shoulder Impingement' in prog['validation_errors'][0]['suggested_fix'],
+          prog['validation_errors'])
 
     prog = program('block_fixture', 2, training_level='intermediate', days_per_week=5,
                    equipment=['kettlebell', 'open_space'])

@@ -1730,7 +1730,7 @@
    "reasons": [
     {
      "code": "INSUFFICIENT_DAYS",
-     "message": "Framework 'Transition Phase (Uphill Athlete)' requires at least 6 days/week. Athlete has 4."
+     "message": "Transition Phase (Uphill Athlete) needs at least 6 training days a week; you have 4."
     },
     {
      "code": "SCHEDULE_INSUFFICIENT_DAYS",
@@ -1751,7 +1751,7 @@
    "reasons": [
     {
      "code": "INSUFFICIENT_DAYS",
-     "message": "Framework 'Operator Fitness (Gym Jones)' requires at least 6 days/week. Athlete has 4."
+     "message": "Operator Fitness (Gym Jones) needs at least 6 training days a week; you have 4."
     },
     {
      "code": "SCHEDULE_INSUFFICIENT_DAYS",

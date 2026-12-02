@@ -1,5 +1,14 @@
 # Validator Logic
 
+> **Since 2026-12-02 every entry is a `refusals.reason`** (`src/refusals.py`, roadmap 28):
+> `{code, message, suggested_fix, severity, cause, needs?, have?, fix?: {text, patch}}`.
+> The pseudo-code below shows each check's condition; its words and its fix are the
+> code's (`src/validator.py`), and a refusal an engine answers after the pre-flight (a
+> training contract, a templated track, a composition) takes the same shape.
+> `tools/check_refusals.py` holds every refusal to a known cause and a fix that reaches a
+> program.
+
+
 Pseudocode for constraint validation and conflict detection. This is the core of `validator.py` in Phase 4.
 
 The validator runs in two places:

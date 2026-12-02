@@ -434,9 +434,12 @@ struct ConstraintChangeResult: Decodable {
     let changes: [Entry]
     /// The rest of the program with the new constraints, when affected.
     let program: GeneratedProgram?
+    /// The profile's settings refuse the program, and why.
+    let refused: Bool
+    let reasons: [Refusal]
 
     enum CodingKeys: String, CodingKey {
-        case affected, comparable, sessions, changes, program
+        case affected, comparable, sessions, changes, program, refused, reasons
         case firstWeekNumber = "first_week_number"
     }
 
@@ -448,12 +451,21 @@ struct ConstraintChangeResult: Decodable {
         firstWeekNumber = try c.decodeIfPresent(Int.self, forKey: .firstWeekNumber)
         changes = (try? c.decodeIfPresent([Entry].self, forKey: .changes)) ?? []
         program = try? c.decodeIfPresent(GeneratedProgram.self, forKey: .program)
+        refused = (try? c.decodeIfPresent(Bool.self, forKey: .refused)) ?? false
+        reasons = (try? c.decodeIfPresent([Refusal].self, forKey: .reasons)) ?? []
     }
 }
 
 /// POST /programs/impact: the preview's Held back (constraint_impact.analyse).
 struct ConstraintImpact: Decodable {
-    struct Why: Decodable, Hashable { let cause: String; let text: String }
+    struct Why: Decodable, Hashable {
+        let cause: String
+        let text: String
+        /// The fix as a constraints change (a refusal's `unblocked_by`).
+        let patch: RefusalPatch?
+        static func == (a: Why, b: Why) -> Bool { a.cause == b.cause && a.text == b.text }
+        func hash(into hasher: inout Hasher) { hasher.combine(cause); hasher.combine(text) }
+    }
     struct Named: Decodable, Hashable { let id: String?; let name: String? }
     struct SessionView: Decodable {
         let modality: String?
@@ -552,15 +564,18 @@ struct ConstraintImpact: Decodable {
     let restore: [Restore]
     /// A refused request: the one constraint that alone lets it generate.
     let unblockedBy: [Why]
+    /// Why it was refused, when the answer says (`refused.reasons`).
+    let refusals: [Refusal]
     /// Every position either program has a session at — what `changes` is drawn from.
     let sessionsTotal: Int?
 
     enum CodingKeys: String, CodingKey {
-        case feasible, detail, lifts, lifted, reference, changes, restore, sessions
+        case feasible, detail, lifts, lifted, reference, changes, restore, sessions, refused
         case referenceGenerates = "reference_generates", unblockedBy = "unblocked_by"
     }
     private struct RestoreBox: Decodable { let equipment: [Restore]? }
     private struct SessionsBox: Decodable { let total: Int? }
+    private struct RefusedBox: Decodable { let reasons: [Refusal]? }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -573,6 +588,7 @@ struct ConstraintImpact: Decodable {
         changes = (try? c.decodeIfPresent([Change].self, forKey: .changes)) ?? []
         restore = (try? c.decodeIfPresent(RestoreBox.self, forKey: .restore))?.equipment ?? []
         unblockedBy = try c.decodeIfPresent([Why].self, forKey: .unblockedBy) ?? []
+        refusals = (try? c.decodeIfPresent(RefusedBox.self, forKey: .refused))?.reasons ?? []
         sessionsTotal = (try? c.decodeIfPresent(SessionsBox.self, forKey: .sessions))?.total
     }
 

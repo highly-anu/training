@@ -264,7 +264,7 @@ class ForMeRoute(unittest.TestCase):
                         'weeklySchedule': schedule({d: 'short' for d in DAYS[:3]})}
         out = self.post('gym_jones').get_json()
         self.assertFalse(out['feasible'])
-        self.assertIn('days/week', out['reasons'][0]['message'])
+        self.assertIn('training days a week', out['reasons'][0]['message'])
         self.assertEqual(out['assumed'], [])
 
     def test_kit_the_method_needs_is_named(self):

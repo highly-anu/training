@@ -74,12 +74,28 @@ private final class SettingsState: ObservableObject {
         c.trainingLevel = profile.trainingLevel
         c.equipment = profile.equipment
         c.injuryFlags = profile.injuryFlags
+        // The days and minutes the program was built with (its own stored
+        // constraints); for one stored without them, the days its first week
+        // trains. The minutes used to be 60 whatever the program had.
+        var builtDays: Int? = nil
+        var builtMinutes: Int? = nil
+        if case .object(let saved)? = program.currentProgram?.extra["constraints"] {
+            if case .int(let n)? = saved["days_per_week"] { builtDays = n }
+            // How the program was fitted to the days: a new one built from
+            // these settings runs the same fit, counting this program's own weeks.
+            if case .object(let fit)? = saved["schedule_fit"] {
+                c.scheduleFit = fit["mode"]?.stringValue
+                c.scheduleFitCounted = fit["counted"]?.stringValue
+                if case .int(let days)? = fit["days"] { c.scheduleFitDays = days }
+            }
+            if case .int(let n)? = saved["session_time_minutes"] { builtMinutes = n }
+        }
         c.daysPerWeek = max(
-            weeks.first.map { w in
+            builtDays ?? weeks.first.map { w in
                 ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]
                     .filter { !(w.schedule[$0] ?? []).isEmpty }.count
             } ?? 4, 2)
-        c.sessionTimeMinutes = 60
+        c.sessionTimeMinutes = builtMinutes ?? 60
         // Weeks generated before phases had ids: start at the first phase of
         // the first week's kind, as before.
         if weeks.first?.phaseId == nil { c.trainingPhase = weeks.first?.phase }
@@ -334,7 +350,8 @@ struct ProgramSettingsSheet: View {
             tailPreview = TailPreview(draft: PreviewDraft(request: p.request, draft: p.draft),
                                       start: p.start, changed: p.changed)
         } catch {
-            settings.generationError = error.localizedDescription
+            settings.generationError = RefusalWords.message(
+                for: error, fallback: "The rest of the program could not be rebuilt. Try again.")
         }
         isRegeneratingTail = false
     }
@@ -368,11 +385,15 @@ struct ProgramSettingsSheet: View {
             persist: false
         )
         defer { settings.isGenerating = false }
-        guard let api = appState.api else { return }
+        guard let api = appState.api else {
+            settings.generationError = "Sign in to build a program."
+            return
+        }
         do {
             preview = PreviewDraft(request: request, draft: try await api.generateProgramPreview(request))
         } catch {
-            settings.generationError = "Regeneration failed. Please try again."
+            settings.generationError = RefusalWords.message(
+                for: error, fallback: "The program could not be built. Try again.")
         }
     }
 }

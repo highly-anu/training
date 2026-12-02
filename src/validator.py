@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import List
 
-from . import levels as _levels, loader, phases
+from . import levels as _levels, loader, phases, refusals, schedule_fit
 from .goals import FrameworkResolutionError
 from .scheduler import select_framework
 
@@ -15,22 +15,29 @@ class ValidationResult:
     warnings: List[dict] = field(default_factory=list)
     info: List[dict] = field(default_factory=list)
 
-    def add_error(self, code: str, message: str, suggested_fix: str = None):
-        self.errors.append({'code': code, 'message': message, 'suggested_fix': suggested_fix})
+    # Every entry is a `refusals.reason`: what the athlete chose that it is
+    # about (`cause`), the numbers it names and a fix a client can apply.
+    def add_error(self, code: str, message: str, suggested_fix: str = None, *,
+                  cause: str = 'engine', **more):
+        self.errors.append(refusals.reason(code, message, cause=cause, fix=suggested_fix, **more))
         self.feasible = False
 
-    def add_warning(self, code: str, message: str, suggested_fix: str = None):
-        self.warnings.append({'code': code, 'message': message, 'suggested_fix': suggested_fix})
+    def add_warning(self, code: str, message: str, suggested_fix: str = None, *,
+                    cause: str = 'engine', **more):
+        self.warnings.append(refusals.reason(code, message, cause=cause, severity='warning',
+                                             fix=suggested_fix, **more))
 
-    def add_info(self, code: str, message: str):
-        self.info.append({'code': code, 'message': message})
+    def add_info(self, code: str, message: str, *, cause: str = 'engine', **more):
+        self.info.append(refusals.reason(code, message, cause=cause, severity='info', **more))
+
+    def add(self, entry: dict):
+        '''An error an engine answered (already a reason, or `{code, message}`).'''
+        entry = refusals.complete(entry)
+        if entry not in self.errors:
+            self.errors.append(entry)
+        self.feasible = False
 
 
-
-def _set_text(items) -> str:
-    """A set as Python prints one, in sorted order: a set's own order changes
-    with the process's hash seed, and so did these messages."""
-    return '{' + ', '.join(repr(x) for x in sorted(items)) + '}'
 
 def validate(
     goal: dict,
@@ -46,6 +53,7 @@ def validate(
     generator will use, or the two check different libraries.
     """
     result = ValidationResult()
+    _check_request(constraints, injury_flags_data, result)
     _check_forced_framework(goal, constraints, result)
     _check_equipment(goal, constraints, archetypes, result)
     _check_days(goal, constraints, result)
@@ -96,11 +104,34 @@ def check_level_coverage(substituted: dict, constraints, archetypes, policy, res
             f"No {name} session in {where} is written for a {level} athlete "
             f"(only {written_for}). Those sessions are scheduled as "
             f"{' or '.join(sorted(m.replace('_', ' ') for m in substituted[modality]))} instead.",
+            cause='level', have={'training_level': level},
+            needs={'training_levels': sorted(levels, key=_levels.rank)},
             suggested_fix=(
                 f"Author a {level} {name} archetype, or keep {name} out of the "
                 f"framework's sessions at this level."
             ),
         )
+
+
+def _check_request(constraints, injury_flags_data, result):
+    '''Ids the request names that nothing defines. They used to be read as
+    nothing at all: an unknown injury flag excluded no movement, and an unknown
+    implement served no exercise, without a word.'''
+    from . import equipment as _equipment
+    known = set(_equipment.ids())
+    unknown = sorted(str(e) for e in constraints.get('equipment') or [] if not isinstance(e, str) or e not in known)
+    if unknown:
+        result.add_warning(
+            'UNKNOWN_EQUIPMENT',
+            f"The equipment list names {refusals.words(unknown)}, which the app does not know; "
+            f"no exercise can use it.", cause='request', have={'equipment': unknown})
+    flags = sorted(str(f) for f in constraints.get('injury_flags') or []
+                   if not isinstance(f, str) or f not in injury_flags_data)
+    if flags:
+        result.add_warning(
+            'UNKNOWN_INJURY_FLAG',
+            f"The injuries name {refusals.words(flags)}, which the app does not know; "
+            f"nothing is excluded for it.", cause='request', have={'injury_flags': flags})
 
 
 def _check_coverage(goal, archetypes, policy, result):
@@ -129,6 +160,7 @@ def _check_coverage(goal, archetypes, policy, result):
             f"No {modality.replace('_', ' ')} archetype in {where}. "
             f"Those sessions will be left unfilled rather than taken from "
             f"another philosophy.",
+            cause='method',
             suggested_fix=(
                 f"Add a {modality} archetype to the package, or declare a "
                 f"borrows_from entry covering {modality}."
@@ -141,6 +173,7 @@ def _check_coverage(goal, archetypes, policy, result):
             'PHILOSOPHY_NOT_GENERATABLE',
             f"{where} has no archetype for either of its top priorities "
             f"({', '.join(m for m, _ in top)}).",
+            cause='method',
             suggested_fix="Author the missing archetypes or declare borrows_from.",
         )
 
@@ -174,33 +207,53 @@ def _check_forced_framework(goal, constraints, result):
             'FRAMEWORK_PHILOSOPHY_MISMATCH',
             f"Framework '{forced_id}' does not belong to philosophy '{phil_id}'. "
             f"Owned frameworks: {sorted(owned)}.",
+            cause='request',
             suggested_fix=f"Remove framework_id or use one of: {sorted(owned)}.",
         )
 
 
 def _check_equipment(goal, constraints, archetypes, result):
+    """Sessions of the top modalities that need equipment the athlete lacks:
+    one entry for each set of missing implements, naming the sessions — it
+    used to be one a session, dozens for a method read without a barbell."""
     available = set(constraints.get('equipment', []))
     priorities = goal.get('priorities', {})
     top_mods = {m for m, _ in sorted(priorities.items(), key=lambda x: x[1], reverse=True)[:3]}
 
+    scaled: dict = {}
+    missing_for: dict = {}
     for arch in archetypes:
         if arch.get('modality') not in top_mods:
             continue
         required = set(arch.get('required_equipment', [])) - {'open_space'}
-        missing = required - available
+        missing = tuple(sorted(required - available))
         if not missing:
             continue
-        if arch.get('scaling', {}).get('equipment_limited'):
-            result.add_info(
-                'EQUIPMENT_SCALED',
-                f"'{arch['name']}' will use equipment-limited scaling (missing: {_set_text(missing)}).",
-            )
-        else:
-            result.add_warning(
-                'EQUIPMENT_MISSING',
-                f"Archetype '{arch['name']}' requires {_set_text(missing)} — not available. "
-                f"This archetype will be skipped in selection.",
-            )
+        into = scaled if arch.get('scaling', {}).get('equipment_limited') else missing_for
+        into.setdefault(missing, []).append(arch['name'])
+
+    def said(names: list) -> str:
+        shown = [f"'{n}'" for n in names[:3]]
+        return refusals.words(shown + ([f'{len(names) - 3} more'] if len(names) > 3 else []))
+
+    for missing, names in scaled.items():
+        result.add_info(
+            'EQUIPMENT_SCALED',
+            f"{said(names)} {'runs' if len(names) == 1 else 'run'} in the limited-equipment version "
+            f"without {refusals.words(refusals.equipment_names(missing))}.",
+            cause='equipment', needs={'equipment': list(missing)},
+        )
+    for missing, names in missing_for.items():
+        gear = refusals.words(refusals.equipment_names(missing))
+        result.add_warning(
+            'EQUIPMENT_MISSING',
+            f"{said(names)} {'needs' if len(names) == 1 else 'need'} {gear}, which is not in your equipment. "
+            f"{'It is' if len(names) == 1 else 'They are'} passed over while another session fits, "
+            f"and held back where none does.",
+            f"Add {gear} to your equipment.",
+            cause='equipment', needs={'equipment': list(missing), 'sessions': len(names)},
+            patch={'equipment_add': list(missing)},
+        )
 
 
 def _phase_frameworks(goal, constraints) -> list:
@@ -236,16 +289,37 @@ def _phase_frameworks(goal, constraints) -> list:
     return out
 
 
+def written_days_floor(goal, constraints) -> int | None:
+    """The fewest days a week the program is written for (the start phase's
+    framework's `days_per_week_min`, what `_check_days` refuses under)."""
+    try:
+        fw = _phase_frameworks(goal, constraints)[0][1]
+    except FrameworkResolutionError:
+        return None
+    return (fw.get('applicable_when') or {}).get('days_per_week_min')
+
+
+def written_days_cap(goal, constraints) -> int | None:
+    """The most days a week the program is written for, when the athlete has
+    more: the start phase's framework's `applicable_when.days_per_week_max`
+    (the framework `_check_days` reads). None when they do not have more."""
+    try:
+        fw = _phase_frameworks(goal, constraints)[0][1]
+    except FrameworkResolutionError:
+        return None
+    most = (fw.get('applicable_when') or {}).get('days_per_week_max')
+    days = constraints.get('days_per_week', 5)
+    return most if most and days > most else None
+
+
 def _check_days(goal, constraints, result):
     try:
         checked = _phase_frameworks(goal, constraints)
     except FrameworkResolutionError as exc:
         result.add_error(
-            'FRAMEWORK_UNRESOLVED', str(exc),
+            'FRAMEWORK_UNRESOLVED', str(exc), cause='method',
             suggested_fix="Give the philosophy a track whose phases name a framework_id.",
         )
-        return
-    except Exception:
         return
 
     days = constraints.get('days_per_week', 5)
@@ -258,7 +332,9 @@ def _check_days(goal, constraints, result):
             result.add_warning(
                 'PHASE_DAYS_MISMATCH',
                 f"Phase '{entry.get('name') or entry.get('phase_id')}' runs "
-                f"'{later['name']}', which expects {lo}–{hi} days/week. Athlete has {days}.",
+                f"'{later['name']}', which is written for {lo}–{hi} training days a week; you have {days}.",
+                cause='days', needs={'days_per_week_min': lo, 'days_per_week_max': hi},
+                have={'days_per_week': days},
             )
     fw = checked[0][1]
 
@@ -266,33 +342,55 @@ def _check_days(goal, constraints, result):
     min_days = applicable.get('days_per_week_min', 1)
     max_days = applicable.get('days_per_week_max', 7)
 
-    if days < min_days:
+    seq = goal.get('phase_sequence') or []
+    contract = goal.get('training_contract')
+    level = constraints.get('training_level')
+    if days < min_days and schedule_fit.mode(constraints) == 'stretch' and schedule_fit.can_stretch(seq, contract):
+        _, cost = (schedule_fit.stretch_contract_phases(seq, contract, min_days, days, level) if contract
+                   else schedule_fit.stretch_phases(seq, days))
+        result.add_info(
+            'DAYS_STRETCHED',
+            f"{fw['name']} is written for at least {min_days} training days a week; on your {days} it is "
+            f"stretched over more weeks" + (f" ({cost['weeks']} instead of {cost['written_weeks']})." if cost else '.'),
+            cause='days', needs={'days_per_week_min': min_days}, have={'days_per_week': days},
+        )
+    elif days < min_days and schedule_fit.mode(constraints) == 'compress':
+        # Asked for: the engine fits it to the days (src/schedule_fit.py) and
+        # the program says what that cost, or refuses saying why it cannot.
+        result.add_info(
+            'DAYS_COMPRESSED',
+            f"{fw['name']} is written for at least {min_days} training days a week; it is compressed "
+            f"into your {days}.",
+            cause='days', needs={'days_per_week_min': min_days}, have={'days_per_week': days},
+        )
+    elif days < min_days:
         result.add_error(
             'INSUFFICIENT_DAYS',
-            f"Framework '{fw['name']}' requires at least {min_days} days/week. "
-            f"Athlete has {days}.",
-            suggested_fix=(
-                f"Increase days_per_week to {min_days}, or see "
-                f"goal.framework_selection.alternatives for lower-day options."
-            ),
+            f"{fw['name']} needs at least {min_days} training days a week; you have {days}.",
+            suggested_fix=f"Train {min_days} days a week.",
+            cause='days', needs={'days_per_week_min': min_days}, have={'days_per_week': days},
+            patch={'days_per_week': min_days},
+            alternatives=[a for a in (schedule_fit.compress_fix(days),
+                                      schedule_fit.stretch_fix(seq, days, contract, min_days, level)) if a],
         )
     elif days > max_days:
-        # Previously unenforced: over the max, cadence_options has no entry for the
-        # day count and the scheduler silently fell back to a generic spread.
-        result.add_error(
-            'EXCESSIVE_DAYS',
-            f"Framework '{fw['name']}' supports at most {max_days} days/week. "
-            f"Athlete has {days}.",
-            suggested_fix=(
-                f"Reduce days_per_week to {max_days}, or choose a framework that "
-                f"supports more training days."
-            ),
+        # More days than the method is written for is not a refusal (it was
+        # until 2026-12-02, so Starting Strength refused a five-day athlete):
+        # the program runs on its written days, the best spaced of the
+        # athlete's, and the others rest (`written_days_cap`, read by the
+        # generator).
+        result.add_info(
+            'EXTRA_DAYS_REST',
+            f"{fw['name']} is written for at most {max_days} training days a week; "
+            f"it runs as written on the best spaced of your {days} days, and the others stay rest days.",
+            cause='days', needs={'days_per_week_max': max_days}, have={'days_per_week': days},
         )
     elif days == min_days:
         result.add_warning(
             'MINIMAL_DAYS',
             f"Running at minimum {min_days} day(s)/week — "
             f"lower-priority modalities will be dropped.",
+            cause='days', needs={'days_per_week_min': min_days}, have={'days_per_week': days},
         )
 
     levels = applicable.get('training_level') or []
@@ -300,10 +398,13 @@ def _check_days(goal, constraints, result):
     if levels and level not in levels:
         result.add_warning(
             'LEVEL_MISMATCH',
-            f"Framework '{fw['name']}' is intended for {', '.join(levels)} athletes; "
-            f"this athlete is {level}.",
-            suggested_fix=f"Choose a framework that lists {level} in applicable_when.",
+            f"{fw['name']} is written for {refusals.words(list(levels))} athletes; you are {level}.",
+            cause='level', needs={'training_levels': list(levels)}, have={'training_level': level},
         )
+
+
+# Under this a session is refused outright (the schema's own floor is lower).
+MIN_SESSION_MINUTES = 20
 
 
 def _check_session_time(goal, constraints, archetypes, result):
@@ -314,11 +415,15 @@ def _check_session_time(goal, constraints, archetypes, result):
         session_time = round((weekday * 5 + weekend * 2) / 7)
     else:
         session_time = constraints.get('session_time_minutes', 75)
-    if session_time < 20:
+    if session_time < MIN_SESSION_MINUTES:
         result.add_error(
             'SESSION_TOO_SHORT',
-            f"Session time {session_time} min is too short for any useful training.",
-            suggested_fix="Set session_time_minutes >= 30.",
+            f"Sessions of {session_time} minutes are too short to train in; "
+            f"the least is {MIN_SESSION_MINUTES}.",
+            suggested_fix=f"Give each session at least {MIN_SESSION_MINUTES} minutes.",
+            cause='minutes', needs={'session_time_minutes': MIN_SESSION_MINUTES},
+            have={'session_time_minutes': session_time},
+            patch={'session_time_minutes': MIN_SESSION_MINUTES},
         )
         return
 
@@ -336,12 +441,18 @@ def _check_session_time(goal, constraints, archetypes, result):
                 'SESSION_TIME_SCALED',
                 f"Session time ({session_time} min) is below standard archetype duration "
                 f"({min_duration} min) — time-limited scaling will be applied.",
+                cause='minutes', needs={'session_time_minutes': min_duration},
+                have={'session_time_minutes': session_time},
             )
         else:
             result.add_warning(
                 'SESSION_TIME_SHORT',
                 f"Session time ({session_time} min) may be insufficient for primary archetypes "
                 f"(shortest is {min_duration} min). Program will attempt generation.",
+                f"Give each session {min_duration} minutes.",
+                cause='minutes', needs={'session_time_minutes': min_duration},
+                have={'session_time_minutes': session_time},
+                patch={'session_time_minutes': min_duration},
             )
 
 
@@ -355,10 +466,15 @@ def _check_injury_conflicts(goal, constraints, modalities, injury_flags_data, re
         flag = injury_flags_data.get(flag_id, {})
         excl_patterns.update(flag.get('excluded_movement_patterns', []))
 
+    names = refusals.words([(injury_flags_data.get(f) or {}).get('name') or str(f).replace('_', ' ')
+                            for f in flags])
+    patterns = refusals.words([p.replace('_', ' ') for p in sorted(excl_patterns)])
     result.add_info(
         'INJURY_ACTIVE',
-        f"Injury flag(s) {flags} active — exercises using movement patterns "
-        f"{sorted(excl_patterns)} will be excluded from selection.",
+        f"With {names} marked, exercises are chosen around "
+        + (f"these movements: {patterns}." if patterns else "the movements it rules out."),
+        cause='injury', have={'injury_flags': list(flags)},
+        needs={'movement_patterns': sorted(excl_patterns)},
     )
 
 
@@ -371,7 +487,7 @@ def _check_phase(goal, constraints, result):
     seq = goal.get('phase_sequence', [])
     if not seq:
         result.add_error(
-            'NO_PHASES', f"Goal '{goal['id']}' has no phase sequence.",
+            'NO_PHASES', f"Goal '{goal['id']}' has no phase sequence.", cause='method',
             suggested_fix="Give the philosophy a track with phases.",
         )
         return
@@ -381,7 +497,10 @@ def _check_phase(goal, constraints, result):
     except phases.PhaseResolutionError as exc:
         result.add_error(
             'PHASE_NOT_IN_TRACK', str(exc),
-            suggested_fix=f"Start at one of: {[p.get('phase_id') for p in seq]}.",
+            suggested_fix=f"Start at {seq[0].get('name') or seq[0].get('phase_id')}, the track's first phase.",
+            cause='phase', needs={'phases': [p.get('phase_id') for p in seq]},
+            have={'start_phase': constraints.get('start_phase') or constraints.get('training_phase')},
+            patch={'start_phase': seq[0].get('phase_id')},
         )
         return
     if phases.legacy_kind_missing(seq, constraints.get('start_phase'),
@@ -391,6 +510,7 @@ def _check_phase(goal, constraints, result):
             'PHASE_KIND_NOT_IN_TRACK',
             f"This track has no '{constraints.get('training_phase')}' phase; "
             f"starting at {first.get('name') or first.get('phase_id')}.",
+            cause='phase',
         )
 
 
@@ -416,45 +536,58 @@ def _check_schedule(goal, constraints, result):
     # Get framework expectations (the start phase's framework)
     try:
         fw = _phase_frameworks(goal, constraints)[0][1]
-        expectations = fw.get('expectations', {})
-        if not expectations:
-            return
+    except FrameworkResolutionError:
+        return  # _check_days has said so
+    expectations = fw.get('expectations', {})
+    if not expectations:
+        return
 
-        min_session_minutes = expectations.get('min_session_minutes', 45)
-        min_days = expectations.get('min_days_per_week', 3)
-        ideal_days = expectations.get('ideal_days_per_week', 5)
-        ideal_session_minutes = expectations.get('ideal_session_minutes', 60)
+    min_session_minutes = expectations.get('min_session_minutes', 45)
+    min_days = expectations.get('min_days_per_week', 3)
+    ideal_days = expectations.get('ideal_days_per_week', 5)
+    ideal_session_minutes = expectations.get('ideal_session_minutes', 60)
 
-        # Validate days
-        if days_available < min_days:
-            result.add_error(
-                'SCHEDULE_INSUFFICIENT_DAYS',
-                f"Your schedule provides {days_available} training day(s) but this program "
-                f"needs at least {min_days}.",
-                suggested_fix=f"Add {min_days - days_available} more training day(s) to your schedule.",
-            )
-        elif days_available < ideal_days:
-            result.add_warning(
-                'SCHEDULE_BELOW_IDEAL_DAYS',
-                f"Your schedule provides {days_available} day(s) (ideal: {ideal_days}). "
-                f"Some modalities may be compressed or dropped.",
-            )
+    # Validate days
+    if days_available < min_days and (schedule_fit.mode(constraints) == 'compress' or (
+            schedule_fit.mode(constraints) == 'stretch'
+            and schedule_fit.can_stretch(goal.get('phase_sequence') or [], goal.get('training_contract')))):
+        pass   # _check_days has said it is compressed or stretched
+    elif days_available < min_days:
+        result.add_error(
+            'SCHEDULE_INSUFFICIENT_DAYS',
+            f"Your schedule provides {days_available} training day(s) but this program "
+            f"needs at least {min_days}.",
+            suggested_fix=f"Add {min_days - days_available} more training day(s) to your schedule.",
+            cause='days', needs={'days_per_week_min': min_days}, have={'days_per_week': days_available},
+            patch={'days_per_week': min_days},
+            alternatives=[a for a in (schedule_fit.compress_fix(days_available),
+                                      schedule_fit.stretch_fix(goal.get('phase_sequence') or [], days_available,
+                                                               goal.get('training_contract'), min_days,
+                                                               constraints.get('training_level'))) if a],
+        )
+    elif days_available < ideal_days:
+        result.add_warning(
+            'SCHEDULE_BELOW_IDEAL_DAYS',
+            f"Your schedule provides {days_available} day(s) (ideal: {ideal_days}). "
+            f"Some modalities may be compressed or dropped.",
+            cause='days', needs={'days_per_week_ideal': ideal_days}, have={'days_per_week': days_available},
+        )
 
-        # Validate time
-        min_weekly = min_session_minutes * min_days
-        ideal_weekly = ideal_session_minutes * ideal_days
+    # Validate time
+    min_weekly = min_session_minutes * min_days
+    ideal_weekly = ideal_session_minutes * ideal_days
 
-        if total_minutes < min_weekly:
-            result.add_warning(
-                'SCHEDULE_INSUFFICIENT_TIME',
-                f"Your schedule provides {total_minutes} min/week (minimum: {min_weekly}). "
-                f"Sessions will be scaled down.",
-            )
-        elif total_minutes >= ideal_weekly:
-            result.add_info(
-                'SCHEDULE_MEETS_IDEAL',
-                f"Your schedule ({days_available} days, {total_minutes} min/week) meets or exceeds "
-                f"framework recommendations.",
-            )
-    except Exception:
-        pass
+    if total_minutes < min_weekly:
+        result.add_warning(
+            'SCHEDULE_INSUFFICIENT_TIME',
+            f"Your schedule provides {total_minutes} min/week (minimum: {min_weekly}). "
+            f"Sessions will be scaled down.",
+            cause='minutes', needs={'weekly_minutes': min_weekly}, have={'weekly_minutes': total_minutes},
+        )
+    elif total_minutes >= ideal_weekly:
+        result.add_info(
+            'SCHEDULE_MEETS_IDEAL',
+            f"Your schedule ({days_available} days, {total_minutes} min/week) meets or exceeds "
+            f"framework recommendations.",
+            cause='days',
+        )

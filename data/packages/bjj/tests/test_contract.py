@@ -149,9 +149,11 @@ def test_bjj_substitutes_are_declared_and_refusals_name_the_way_out():
     assert 'trap_bar_deadlift' in lifts and not lifts & {'bench_press', 'overhead_press', 'hanging_leg_raise'}, lifts
     # Rolling, positional work and drilling all ruled out leave no class: refused.
     knee, _, _ = _bjj(weeks=1, injury_flags=['patellar_tendinopathy'])
-    assert not knee['weeks'] and 'mat_class' in knee['validation_errors'][0]['message']
+    why = knee['validation_errors'][0]
+    assert not knee['weeks'] and why['cause'] == 'injury' and 'Live Rolling' in why['message'] \
+        and 'Patellar Tendinopathy' in why['suggested_fix'], why
     lumbar, _, _ = _bjj(weeks=1, injury_flags=['lumbar_disc'])
-    assert not lumbar['weeks'] and 'none of' in lumbar['validation_errors'][0]['message']
+    assert not lumbar['weeks'] and 'names no other movement' in lumbar['validation_errors'][0]['message']
 
 
 def test_bjj_conditioning_is_optional_and_never_outnumbers_the_mat():

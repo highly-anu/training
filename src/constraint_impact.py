@@ -144,15 +144,82 @@ def schedule_probe(constraints: dict, framework: dict | None) -> dict | None:
     """The athlete's constraints at the framework's ideal days and minutes, if
     they ask for fewer — tried only for a refused request."""
     exp = (framework or {}).get('expectations') or {}
-    days = max(constraints.get('days_per_week') or 0, exp.get('ideal_days_per_week') or 0)
+    ideal = exp.get('ideal_days_per_week') or 0
+    days = max(constraints.get('days_per_week') or 0, ideal)
+    # More days than the framework is written for is refused too: then the
+    # ideal is fewer, never more.
+    most = ((framework or {}).get('applicable_when') or {}).get('days_per_week_max')
+    if most and days > most:
+        days = ideal or most
     minutes = max(constraints.get('session_time_minutes') or 0, exp.get('ideal_session_minutes') or 0)
     if (days, minutes) == (constraints.get('days_per_week'), constraints.get('session_time_minutes')):
         return None
     # A weekly schedule would be turned back into the athlete's days by the
-    # generator, so the probe drops it and what it derives.
+    # generator, so the probe drops it and what it derives (its weekday and
+    # weekend minutes too, which the validator reads before the session's).
     probe = {k: v for k, v in constraints.items()
-             if k not in ('weekly_schedule', 'day_configs', 'preferred_days', 'forced_rest_days')}
+             if k not in ('weekly_schedule', 'day_configs', 'preferred_days', 'forced_rest_days',
+                          'weekday_session_minutes', 'weekend_session_minutes', 'allow_split_sessions')}
     return {**probe, 'days_per_week': days, 'session_time_minutes': minutes}
+
+
+# A reason's cause as the dimension `unblocked_by` has always named
+# (installed clients switch on these): the days and the minutes are the schedule.
+_DIMENSION_OF = {'days': 'schedule', 'minutes': 'schedule'}
+FOLLOW_STEPS = 3
+
+
+def follow_fixes(refused: dict, generate, max_steps: int = FOLLOW_STEPS) -> dict:
+    """Follow a refusal's own fixes until the program generates.
+
+    `refused` is the refused answer (its reasons under `refusal.reasons`, or
+    `reasons` for one answered with a status); `generate(patch)` generates the
+    request with that patch applied to its constraints and returns the answer.
+    Each step applies every patch the current refusal offers on top of the ones
+    before — a refusal names one thing at a time (too few days, then the
+    barbell the contract needs), so one fix may only uncover the next.
+
+    Returns `{generates, steps: [{cause, text, patch}], patch}`: the fixes
+    applied in order and all of them as one patch; `generates` False when a
+    refusal offers no fix (nothing the athlete can change) or the steps ran out.
+    """
+    from src import refusals
+
+    def reasons_of(answer: dict) -> list:
+        return (answer.get('refusal') or {}).get('reasons') or answer.get('reasons') or \
+            (answer.get('validation') or {}).get('errors') or []
+
+    steps, merged, answer = [], {}, refused
+    for _ in range(max_steps):
+        offered = [r for r in reasons_of(answer) if (r.get('fix') or {}).get('patch')]
+        if not offered:
+            return {'generates': False, 'steps': steps, 'patch': merged}
+        before = dict(merged)
+        for r in offered:
+            steps.append({'cause': r.get('cause'), 'text': r['fix'].get('text') or r.get('message'),
+                          'patch': r['fix']['patch']})
+        merged = refusals.merge_patches([merged, *(r['fix']['patch'] for r in offered)])
+        if merged == before:
+            return {'generates': False, 'steps': steps, 'patch': merged}   # the same fix again: it does not help
+        answer = generate(merged)
+        if answer.get('weeks'):
+            return {'generates': True, 'steps': steps, 'patch': merged}
+    return {'generates': False, 'steps': steps, 'patch': merged}
+
+
+def unblocked_by_fixes(followed: dict) -> list[dict]:
+    """`follow_fixes`' answer as `unblocked_by` entries: one fix alone under its
+    own dimension, several together as `combined` — each with the patch a
+    client applies."""
+    if not followed.get('generates') or not followed['steps']:
+        return []
+    steps = followed['steps']
+    causes = list(dict.fromkeys(s['cause'] for s in steps))
+    if len(causes) == 1:
+        return [{'cause': _DIMENSION_OF.get(causes[0], causes[0]), 'kind': causes[0],
+                 'text': ' '.join(dict.fromkeys(s['text'] for s in steps)), 'patch': followed['patch']}]
+    return [{'cause': 'combined', 'kinds': causes,
+             'text': ' '.join(dict.fromkeys(s['text'] for s in steps)), 'patch': followed['patch']}]
 
 
 def describe_lifts(constraints: dict, runs: dict[str, dict], exercises: dict, injury_flags: dict) -> dict[str, str]:
@@ -187,14 +254,24 @@ def describe_lifts(constraints: dict, runs: dict[str, dict], exercises: dict, in
 
 
 def explain_refusal(refused: dict, generated: dict[str, bool], lifts: dict[str, str],
-                    reference: dict) -> dict:
+                    reference: dict, followed: dict | None = None) -> dict:
     """A request the generator refused, and what alone would let it generate.
 
     `generated` says, per run tried ('reference', each dimension, 'schedule'),
-    whether it produced weeks.
+    whether it produced weeks; `followed` is `follow_fixes`' answer when the
+    refusal's own fixes were tried first — they lead when they reach a program.
     """
-    unblocked = [{'cause': dim, 'text': lifts.get(dim, dim)}
-                 for dim in (*DIMENSIONS, 'schedule') if generated.get(dim)]
+    unblocked = unblocked_by_fixes(followed or {})
+    if unblocked:
+        lifts = {**lifts, **{u['cause']: u['text'] for u in unblocked}}
+        # The reference lifts equipment, injuries, level and proficiency and
+        # keeps the athlete's schedule: fixes within those say it generates.
+        kinds = {k for u in unblocked for k in (u.get('kinds') or [u.get('kind')])}
+        if kinds <= set(DIMENSIONS):
+            generated = {**generated, 'reference': True}
+    else:
+        unblocked = [{'cause': dim, 'text': lifts.get(dim, dim)}
+                     for dim in (*DIMENSIONS, 'schedule') if generated.get(dim)]
     if not unblocked and generated.get('reference'):
         # A novice with one bell on the double-bell track needs the level and
         # the pair: no one of them alone, all of them together.
@@ -202,11 +279,13 @@ def explain_refusal(refused: dict, generated: dict[str, bool], lifts: dict[str, 
                       'text': '; '.join(lifts[d] for d in DIMENSIONS if d in lifts)}]
     return {
         'feasible': False,
-        'refused': {'detail': refused.get('detail'), 'validation': refused.get('validation')},
+        'refused': {'detail': refused.get('detail'), 'validation': refused.get('validation'),
+                    'reasons': (refused.get('refusal') or {}).get('reasons') or refused.get('reasons')
+                    or (refused.get('validation') or {}).get('errors') or []},
         'reference': {k: reference.get(k) for k in ('equipment', 'training_level', 'injury_flags', 'mastered_exercises',
                                                      *(key for _, key in implements.count_keys(reference)))
                       if k in reference},
-        'lifted': [dim for dim in (*DIMENSIONS, 'schedule') if dim in generated],
+        'lifted': [dim for dim in (*DIMENSIONS, 'schedule') if dim in generated or dim in lifts],
         'lifts': lifts,
         'unblocked_by': unblocked,
         'reference_generates': bool(generated.get('reference')),

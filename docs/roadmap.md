@@ -2610,6 +2610,142 @@ with a wrong clock or date, a hand edit and any future writer can still do it.
 5. `test_added_sessions.py` / `test_program_history_sql.py`: a past-day save is refused
    and the timeline is unchanged; a today-or-later save still continues the block.
 
+### 28. Profile-aware generation: every refusal explained, every choice shown, days that fit — P1 · L
+
+**Why.** Building a program can fail, or come out thinner, because of what the athlete chose
+(equipment, injuries, level, days, minutes) or never chose — and the reason was often lost or
+wrong. Only the validator's refusals carried a code and a fix; a contract, a templated track
+and a composition refused in prose (some with raw ids, some blaming the wrong thing:
+`TEMPLATE_UNFILLED` never named the minutes its fit check tests first), several bodies ended
+as a 500, and the phone turned every non-2xx into "Generation failed. Please try again.".
+The phone's builder ignored the profile's weekly schedule and custom injuries. A framework's
+`applicable_when` refuses fewer days than written *and more* (Starting Strength, Wildman,
+Marcus Filly, Horsemen), and nothing can be compressed into fewer days or run over more weeks.
+
+Decided with the owner (2026-12-02): server + iPhone (the web keeps working and reads the
+better words; no new web screens); with fewer days the **athlete chooses** compress or
+stretch, each with its cost; with more days **never refuse** — the extra days rest, and
+finishing sooner is offered where the method's recovery rules allow; with an event date
+**the date wins** (no stretch). Every sentence, cause and fix is the server's.
+
+**Steps.**
+1. **Every refusal has a reason — done 2026-12-02.** `src/refusals.py` is the one shape
+   (`{code, message, suggested_fix, severity, cause, needs?, have?, fix?: {text, patch}}`);
+   the validator, the contracts (`ContractError(cause=…)`; one without a cause is the
+   engine's, `ENGINE_INVARIANT`), the templates (`generator._misfit`, `template_refusal`)
+   and the compositions answer it; a refused 200 carries `refusal.reasons`, a 422
+   `reasons`; the bodies that ended as a 500 are 422 `request` reasons.
+   `constraint_impact.follow_fixes` follows a refusal's own fixes to a program, which is
+   what `/programs/impact`'s `unblocked_by` now leads with (each entry with its `patch`),
+   and `/programs/constraint-change` says `refused` with why. `tools/check_refusals.py`
+   sweeps every track × a matrix of athletes and fails on a refusal without a known cause,
+   with an id in its words, or whose fix does not reach a program; `test_refusals.py`.
+   *Open in this step:* the composition path still runs no per-track pre-flight (each
+   engine refuses for itself); a feasible program's `EQUIPMENT_MISSING` warnings are one a
+   session (dozens), to be folded per implement when the phone lists warnings by cause. A
+   templated day left out of a week that otherwise fills still says "(equipment, injuries
+   or N minutes)" in its compromise: the per-workout cause is known (`template_misfits`)
+   and not yet said there.
+2. **The phone on step 1 — done 2026-12-02 (iOS 1.55.0).** `APIClient` keeps a non-2xx
+   body's `reasons` (`APIError.refused`); `Refusal` + `RefusalRows` (design-system §6.64)
+   draw the server's reason with its fix as a button that applies the patch and previews
+   again, in the preview's refused draft, Held back ▸ Also noted (the warnings that were
+   dropped) and the regenerate offer; the builder and the settings sheet say the server's
+   reason instead of "Generation failed". The builder starts at the profile schedule's
+   days, drops a start phase its track does not have and says what an empty equipment
+   list means; the settings sheet reads the program's own days and minutes. On the server
+   the equipment warnings are one for each set of missing implements (they were one a
+   session) and the injury note names flags and movements. *Left for step 4:* the builder
+   still sends days and minutes as two numbers, not the profile's weekly schedule (its
+   per-day minutes would change every phone-built program; it belongs with the Fit card);
+   custom injuries are not sent (a phone-made one is a description with nothing it rules
+   out, so the engine would read it as nothing).
+3. **Each profile choice shown against the selected program — done 2026-12-02 (iOS
+   1.56.0).** `src/profile_effects.py`, static per track and level
+   (`GET /api/philosophies/<id>/profile-effects?track=&level=`): every implement
+   `essential | used | unused`, every injury flag `blocks | changes | none`, the levels,
+   the days and minutes — each with the server's sentence, iterating the commons' and the
+   packages' own vocabulary, so a new implement or flag is answered with no code. Nothing
+   is generated: a track is read as its units (a contract's modules at the level, a
+   templated track's named workouts) and a choice judged by which units it takes out, by
+   the engines' own rules (an `optional` block, `drop_when_injured`, the slot-level injury
+   rule; no substitute in a block or a named workout). `tools/check_refusals.py`
+   cross-checks it against generation for every implement a track uses and every flag.
+   `profile_effects.summary` turns it into reasons for one athlete. On the phone
+   `ChoiceEffectRow` (design-system §6.65) puts the sentence under every equipment and
+   injury toggle in the builder's Constraints step and the preview's Adjust, and marks a
+   choice that stops the track. `gen_client_vocab.py` generates the constraints schema's
+   injury enum. *Open:* Profile ▸ Equipment and the Athlete tab's injuries (tile grids of
+   their own) do not show the active program's effects yet; a composition shows none
+   (each track has its own); days and minutes are in the document but drawn in step 4.
+4a. **More days never refuse — done 2026-12-02.** `EXCESSIVE_DAYS` is the info
+   `EXTRA_DAYS_REST`: the generator plans on the written days (`validator.written_days_cap`),
+   the others rest, and the program says so (`schedule_fit`, its first compromise).
+   Starting Strength, Wildman, Marcus Filly and Horsemen build for an athlete with more
+   days than they are written for. A composition is unchanged (it never refused for this).
+4b. **Compress — done 2026-12-02 (iOS 1.57.0).** `constraints.schedule_fit: {mode:
+   compress}` (`src/schedule_fit.py`; absent is as written, and the golden programs are
+   unchanged). Too few days is still refused as written, and the refusal now offers two
+   ways out: its fix (more days) and `alternatives` — compress. A **templated** week folds
+   a day it would drop into a kept day as one more piece of that session
+   (`schedule_fit.fold`: the kept day with the fewest pieces, at most two of the week's own
+   workouts a day, never the same kind twice; a piece the day's minutes do not hold is left
+   out, as any piece is). A **contract** takes the composition's ladder for one track
+   (`compress_contract`): optional work, then a session of the module that runs most while
+   sessions outnumber the days, then the weekly volume; a cut that breaks the track's own
+   rules is undone and never made again; the cuts are recorded on the program
+   (`training_contract.cuts`) and every reader derives the contract it ran
+   (`contract_as_run`: fidelity, the progression review). A track that cannot be compressed
+   says so with the fewest days it can be. A framework may declare
+   `schedule_fit.compress: {merge, never}`; no shipped package does yet, so every merge
+   today is the engine's default — **the app's invention, to be recorded per package
+   (`fidelity.yaml`) or replaced by what each source says.** The sweep runs every track at
+   every day count below its written days, compressed. On the phone the refusal shows both
+   buttons and a compressed draft's costs are in Held back ▸ Schedule; a rebuild keeps the
+   program's fit. *Open:* the builder's Fit card (choosing before the first generate, with
+   stretch beside compress — step 5); `schedule_fit.options` with costs before generating;
+   a composition's tracks (they keep their own ladder); the web has no button for an
+   alternative (it shows the refusal's message and first fix as before).
+5a. **Stretch, templated tracks — done 2026-12-02 (iOS 1.58.0).** `schedule_fit: {mode:
+   stretch}`: a phase written week by week becomes one ordered run of its training days
+   (its templates in order, repeating as the phase does), laid so many a week
+   (`schedule_fit.stretch_phase`); the phase's weeks grow and its templates, tests (a
+   numbered week moves with its written week's last day) and length are the stretched
+   phase's from then on, so nothing downstream knows the difference. Every written workout
+   is kept in the written order (pinned on Gym Jones' Operator Fitness: four weeks of six
+   days are six weeks of four, the same workouts). A first request counts the method's
+   weeks (`num_weeks` 12 becomes 21 calendar weeks); the program answers `schedule_fit:
+   {counted: calendar}` in its constraints, and a rebuild that sends those back counts the
+   program's own weeks — a rebuild from week 4 is the same weeks. Refused with an event
+   date (`STRETCH_WITH_EVENT_DATE`), and never offered beside one. `profile-effects`
+   carries `fit`: for each day count the ways the track runs, in words; the phone's
+   builder shows them as "Fitting Your Days" (design-system §6.66) and the refusal offers
+   stretch beside compress. *Open:* what the source's week loses when its days are re-laid
+   (hard and easy days no longer where it put them) is not said beyond "in order"; a
+   stretched phase's deload cadence (no templated framework deloads on a schedule today).
+5b. **Stretch, contract tracks — done 2026-12-02.** A contract is stretched *after* it
+   is built: the program is generated exactly as written, on the least days the track is
+   written for, and its sessions are laid in order on the athlete's days
+   (`schedule_fit.relay`). So every session is the written one — loads, deload, cycle and
+   ramp position — and nothing in the contract engine counts weeks differently. Each
+   session keeps `written: {week, day}` and the program `written_weeks`;
+   `as_written_view` reads it back, which is how fidelity verifies it against its
+   contract. Confirmed progress reads it in order as before. A rebuild of its rest starts
+   the method's clock in the written week the calendar week falls in
+   (`written_position`), so it can re-lay up to a week's sessions it already laid; cursors
+   and loads follow the confirmed state, so nothing done is prescribed again. The length
+   shown before building is an estimate (`stretch_contract_phases`: optional work can add
+   a session); phases built whole show the weeks they took. The sweep holds every
+   stretched contract athlete to the as-written program, session for session and load for
+   load. *Open:* a session longer than the day it lands on (a weekly schedule with unequal
+   days) is not said; the recovery spacing a contract places by is the athlete's days'
+   now, not the method's.
+6. **Condense.** The same machinery the other way, only where `min_spacing_days`, the
+   recovery windows and the track's `condense.max_days` allow; otherwise the option says why.
+
+Supersedes 15.2 (week templates say which check failed: done in step 1) and takes 15.8 and
+21.9 (`MINIMAL_DAYS` misleads) into step 4.
+
 ## Later
 
 Larger items from the IA review. Each needs a backend step first; none is

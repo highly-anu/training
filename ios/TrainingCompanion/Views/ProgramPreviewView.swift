@@ -139,6 +139,9 @@ struct ProgramPreviewView: View {
         }
         .sheet(isPresented: $adjusting) {
             PreviewAdjustSheet(constraints: request.constraints, edits: edits,
+                               // One track's effects; a composition's tracks each have their own.
+                               philosophyId: request.sourceIds.count == 1 ? request.sourceIds.first : nil,
+                               trackId: request.constraints.trackId ?? draft.weeks.first?.trackId,
                                onEditSchedule: onEditSchedule.map { action in { adjusting = false; action() } }) { c in
                 adjusting = false
                 Task { await repreview(c) }
@@ -278,6 +281,16 @@ struct ProgramPreviewView: View {
                 Text("Schedule")
             }
         }
+        // What the server noted about a program it did build, by what it is
+        // about (the schedule's are above). Most of these were dropped.
+        let noted = draft.cautions.filter { !["days", "minutes"].contains($0.cause) && $0.code != "SCHEDULE_MEETS_IDEAL" }
+        if !noted.isEmpty {
+            Section("Also noted") {
+                RefusalRows(reasons: noted, isWorking: isWorking) { _, patch in
+                    Task { await repreview(patch.applied(to: request.constraints)) }
+                }
+            }
+        }
         switch impact {
         case .loading:
             Section {
@@ -288,7 +301,10 @@ struct ProgramPreviewView: View {
                 }
             }
         case .failed(let message):
-            Section { Text("Could not compare against the unconstrained program: \(message)").font(.caption) }
+            Section {
+                Text("Could not compare against the unconstrained program: \(message)").font(.caption)
+                Button("Try again") { Task { await loadImpact() } }
+            }
         case .loaded(let result):
             impactSections(result)
         }
@@ -364,35 +380,68 @@ struct ProgramPreviewView: View {
         }
     }
 
+    /// A refused draft: the server's reasons, each with its own fix as a
+    /// button (applied to the draft's constraints, then previewed again — a
+    /// fix may only uncover the next reason), and what the comparison found
+    /// would let it build all at once.
     @ViewBuilder
     private var refusedSections: some View {
-        let v = draft.validation
+        let reasons = draft.refusals
         Section("Can't build as asked") {
-            ForEach(v?.errors ?? []) { Text($0.message).font(.subheadline) }
-            if v?.errors.isEmpty ?? true {
+            if reasons.isEmpty {
                 Text("The methodology cannot build this program with these settings.").font(.subheadline)
+            } else {
+                RefusalRows(reasons: reasons, isWorking: isWorking) { _, patch in
+                    Task { await repreview(patch.applied(to: request.constraints)) }
+                }
             }
         }
         switch impact {
         case .loading:
             Section { HStack(spacing: 10) { ProgressView(); Text("Finding what would let it build…").font(.caption) } }
-        case .failed:
-            EmptyView()
-        case .loaded(let result) where !result.unblockedBy.isEmpty:
-            Section("What would let it build") {
-                ForEach(result.unblockedBy, id: \.self) { u in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("\(Self.causeLabel(u.cause)): \(u.text)").font(.subheadline)
-                        unblockAction(u.cause, result: result)
+        case .failed(let message):
+            // Said, with a way to ask again: this used to draw nothing.
+            Section {
+                Text("Could not check what else would let it build: \(message)").font(.caption)
+                Button("Try again") { Task { await loadImpact() } }
+            }
+        case .loaded(let result):
+            // What the reasons above do not already offer: several fixes
+            // together, or one the older comparison found.
+            let more = result.unblockedBy.filter { u in
+                u.patch == nil || !reasons.contains { $0.patch == u.patch }
+            }
+            if !more.isEmpty {
+                Section("What would let it build") {
+                    ForEach(more, id: \.self) { u in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("\(RefusalWords.causeLabel(u.cause)): \(u.text)").font(.subheadline)
+                            if let patch = u.patch {
+                                Button(u.cause == "combined" ? "Do all of it and preview" : "Do this and preview") {
+                                    Task { await repreview(patch.applied(to: request.constraints)) }
+                                }
+                                .appButton(.secondary).disabled(isWorking)
+                            } else {
+                                unblockAction(u.cause, result: result)
+                            }
+                        }
+                        .padding(.vertical, 2)
                     }
-                    .padding(.vertical, 2)
+                }
+            } else if !reasons.contains(where: { $0.patch != nil }) && result.unblockedBy.isEmpty {
+                Section {
+                    Text(reasons.contains(where: \.isTheAthletes)
+                         ? "No single change to your settings lets it build. Adjust them below, or choose another track."
+                         : "Nothing in your settings is in the way: this method does not build this program.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
-        case .loaded:
-            EmptyView()
         }
         Section {
             Button("Adjust") { adjusting = true }
+            if let onEditSchedule, reasons.contains(where: { ["days", "minutes"].contains($0.cause) }) {
+                Button("Change schedule", action: onEditSchedule)
+            }
         }
     }
 
@@ -503,7 +552,7 @@ struct ProgramPreviewView: View {
             impact = .loaded(try await appState.programImpact(request.impactRequest(for: draft)))
         } catch is CancellationError {
         } catch {
-            impact = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+            impact = .failed(RefusalWords.message(for: error, fallback: "the server did not answer."))
         }
     }
 
@@ -540,7 +589,7 @@ struct ProgramPreviewView: View {
             }
             generation += 1
         } catch {
-            self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            self.error = RefusalWords.message(for: error, fallback: "Could not preview that. Try again.")
         }
     }
 }
@@ -644,11 +693,18 @@ private struct PreviewAdjustSheet: View {
     let edits: Int
     let onEditSchedule: (() -> Void)?
     let onApply: (GenerateConstraints) -> Void
+    let philosophyId: String?
+    let trackId: String?
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var appState: AppState
+    /// What each choice does to the draft's track (§6.65).
+    @State private var effects: ProfileEffects? = nil
 
-    init(constraints: GenerateConstraints, edits: Int, onEditSchedule: (() -> Void)?,
-         onApply: @escaping (GenerateConstraints) -> Void) {
+    init(constraints: GenerateConstraints, edits: Int, philosophyId: String? = nil, trackId: String? = nil,
+         onEditSchedule: (() -> Void)?, onApply: @escaping (GenerateConstraints) -> Void) {
         _constraints = State(initialValue: constraints)
+        self.philosophyId = philosophyId
+        self.trackId = trackId
         self.edits = edits
         self.onEditSchedule = onEditSchedule
         self.onApply = onApply
@@ -669,8 +725,8 @@ private struct PreviewAdjustSheet: View {
                 } footer: {
                     Text("Change what the program is built for and preview it again. Your profile stays as it is.")
                 }
-                EquipmentToggleSection(selection: $constraints.equipment)
-                InjuryToggleSection(selection: $constraints.injuryFlags)
+                EquipmentToggleSection(selection: $constraints.equipment, effects: effects)
+                InjuryToggleSection(selection: $constraints.injuryFlags, effects: effects)
                 if let onEditSchedule {
                     Section {
                         Button("Change the schedule", action: onEditSchedule)
@@ -685,6 +741,10 @@ private struct PreviewAdjustSheet: View {
                             .font(.footnote).foregroundStyle(AppColor.warning)
                     }
                 }
+            }
+            .task(id: constraints.trainingLevel) {
+                effects = await appState.profileEffects(philosophyId: philosophyId, trackId: trackId,
+                                                        level: constraints.trainingLevel)
             }
             .navigationTitle("Adjust")
             .navigationBarTitleDisplayMode(.inline)
@@ -705,7 +765,11 @@ private struct PreviewAdjustSheet: View {
 /// the taps the simulator cannot script (`ROUTE='trainingcompanion://program'`).
 /// `TC_PREVIEW_LEVEL`, `TC_PREVIEW_DAYS` and `TC_PREVIEW_EQUIPMENT` (comma
 /// separated) override the profile's level, days and equipment (a scaled
-/// level, a method that needs more days or kit than the profile has).
+/// level, a method that needs more days or kit than the profile has);
+/// `TC_PREVIEW_INJURIES` (comma separated flag ids), `TC_PREVIEW_MINUTES` and
+/// `TC_PREVIEW_TRACK` reach a refusal of every cause the same way, and
+/// `TC_PREVIEW_FIT=compress` a draft compressed into `TC_PREVIEW_DAYS`. An empty
+/// `TC_PREVIEW_EQUIPMENT=` is no equipment.
 enum ProgramPreviewDebugLaunch {
     @MainActor
     static func draft(appState: AppState,
@@ -716,10 +780,12 @@ enum ProgramPreviewDebugLaunch {
         var c = GenerateConstraints()
         c.trainingLevel = environment["TC_PREVIEW_LEVEL"] ?? p.trainingLevel
         c.equipment = environment["TC_PREVIEW_EQUIPMENT"].map { $0.split(separator: ",").map(String.init) } ?? p.equipment
-        c.injuryFlags = p.injuryFlags
+        c.injuryFlags = environment["TC_PREVIEW_INJURIES"].map { $0.split(separator: ",").map(String.init) } ?? p.injuryFlags
         c.daysPerWeek = Int(environment["TC_PREVIEW_DAYS"] ?? "")
             ?? ProgramConstraintsDiff.daysPerWeek(p.weeklySchedule) ?? 3
-        c.sessionTimeMinutes = 75
+        c.sessionTimeMinutes = Int(environment["TC_PREVIEW_MINUTES"] ?? "") ?? 75
+        c.trackId = environment["TC_PREVIEW_TRACK"]
+        c.scheduleFit = environment["TC_PREVIEW_FIT"]      // "compress"
         let request = GenerateProgramRequest(philosophyId: id, constraints: c,
                                              numWeeks: Int(environment["TC_PREVIEW_WEEKS"] ?? "") ?? 8,
                                              startDate: nil, eventDate: nil)

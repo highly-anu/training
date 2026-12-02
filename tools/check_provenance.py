@@ -20,7 +20,7 @@ from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src import goals, loader, phases, provenance, standard_tests  # noqa: E402
+from src import goals, loader, phases, provenance, refusals, standard_tests  # noqa: E402
 from src.generator import generate  # noqa: E402
 
 ALL_EQUIPMENT = [
@@ -365,7 +365,7 @@ def main() -> int:
         goal = goals.philosophy_to_goal(phil_id, frameworks)
         policy = provenance.resolve_source_policy(goal)
 
-        sessions = foreign_sessions = n_ex = foreign_ex = 0
+        sessions = foreign_sessions = n_ex = foreign_ex = refused = tried = 0
         leak_samples: list = []
         # Two weeks from the start of every phase of every track, so a phase
         # whose kind filters archetypes differently is audited too.
@@ -373,10 +373,21 @@ def main() -> int:
                 for t in phases.tracks_of(phil) for ph in t['phases']]
         for profile in profiles:
             for run_goal, start in runs:
-                raw = generate(goal_id=run_goal['id'], goal_dict=run_goal,
-                               constraints={**constraints_for(profile), 'start_phase': start},
-                               num_weeks=2, output_format='dict')
+                constraints = {**constraints_for(profile), 'start_phase': start}
+                raw = {}
+                for _ in range(3):
+                    raw = generate(goal_id=run_goal['id'], goal_dict=run_goal, constraints=constraints,
+                                   num_weeks=2, output_format='dict')
+                    # A profile the track refuses (its days, its minutes, its
+                    # level) is audited as the refusal's own fix makes it: a
+                    # track no profile fits was otherwise audited for nothing.
+                    fixes = [(e.get('fix') or {}).get('patch') for e in raw.get('validation_errors') or []]
+                    if raw.get('weeks') or not any(fixes):
+                        break
+                    constraints = refusals.apply_patch(constraints, refusals.merge_patches([f for f in fixes if f]))
                 audit = audit_program(raw, policy, ex_index)
+                tried += 1
+                refused += 0 if raw.get('weeks') else 1
                 sessions += sum(audit['archetypes'].values())
                 n_ex += sum(audit['exercises'].values())
                 arch_leaks = [f for f in audit['foreign'] if f.startswith('archetype')]
@@ -392,7 +403,12 @@ def main() -> int:
         flag = 'strict' if policy.strict else '     '
         status = 'clean' if not (foreign_sessions or foreign_ex) else 'LEAKS'
         print(f"  {phil_id:22} {flag}  sessions {foreign_sessions:3}/{sessions:3} foreign  "
-              f"exercises {foreign_ex:4}/{n_ex:4} foreign  {status}")
+              f"exercises {foreign_ex:4}/{n_ex:4} foreign  {status}"
+              + (f"  ({refused} of {tried} runs refused)" if refused else ''))
+        # A refused run has no session to audit: a package every run of which
+        # is refused used to read as clean, having been checked for nothing.
+        if not sessions:
+            failures.append(f"{phil_id}: none of its {tried} runs generated a session, so nothing was audited")
 
         if policy.strict and (foreign_sessions or foreign_ex):
             failures.append(

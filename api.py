@@ -735,6 +735,9 @@ def _transform_program(raw: dict, goal: dict, constraints: dict, validation) -> 
                     # A test of the phase's standards, put in place of a
                     # session of `in_place_of` (src/generator._plan_week_tests).
                     **({'test': session['test']} if session.get('test') else {}),
+                    # A stretched contract program's session: the written week
+                    # and day it was built for (src/schedule_fit.relay).
+                    **({'written': session['written']} if session.get('written') else {}),
                     # A templated day (src/week_template.py): its category, the
                     # named workouts it does and the warm-up that opens it.
                     **{k: session[k] for k in ('category', 'category_name', 'pieces', 'warm_up', 'cool_down', 'light')
@@ -792,7 +795,7 @@ def _transform_program(raw: dict, goal: dict, constraints: dict, validation) -> 
         'held_back':      _blockers.held_back(weeks),
         'compromises':    raw.get('compromises', []),
         'coverage_report': raw.get('coverage_report'),
-        **{k: raw[k] for k in ('training_contract', 'module_state', 'composition') if k in raw},
+        **{k: raw[k] for k in ('training_contract', 'module_state', 'composition', 'schedule_fit', 'written_weeks') if k in raw},
     }
 
 
@@ -1035,6 +1038,24 @@ def philosophy_for_me(philosophy_id):
 
     out, status = _heavy_run('for_me', generate_body, run, cache=True)
     return jsonify(out), status
+
+
+@app.get('/api/philosophies/<philosophy_id>/profile-effects')
+@static_json
+def philosophy_profile_effects(philosophy_id):
+    """How each profile choice bears on one track, before anything is
+    generated (src/profile_effects.py): every implement `essential | used |
+    unused`, every injury flag `blocks | changes | none`, the levels, the days
+    and minutes it is written for — each with the server's sentence. `?track=`
+    (else the primary track) and `?level=` (a contract's modules differ by
+    level). Static data, no user; tools/check_refusals.py holds it to what the
+    generator then does."""
+    from src import profile_effects
+    doc = profile_effects.effects(philosophy_id, request.args.get('track') or None,
+                                  request.args.get('level') or None)
+    if doc is None:
+        return jsonify({'error': f'Unknown philosophy or track: {philosophy_id}'}), 404
+    return jsonify(doc)
 
 
 @app.get('/api/philosophies/<philosophy_id>/describe')
@@ -1563,14 +1584,22 @@ def _normalize_schedule_constraints(constraints: dict) -> dict:
     weekday_times = []
     weekend_times = []
 
+    from src import refusals as _refusals
+    if not isinstance(schedule, dict):
+        raise _refusals.Refusal('weekly_schedule must map each day to its sessions.', cause='request')
     for day_name, day_schedule in schedule.items():
+        if day_name not in DAY_INDICES:
+            raise _refusals.Refusal(f'weekly_schedule names {day_name!r}, which is not a day of the week.',
+                                    cause='request')
         day_idx = DAY_INDICES[day_name]
-        sessions = [
-            day_schedule['session1'],
-            day_schedule['session2'],
-            day_schedule['session3'],
-            day_schedule['session4']
-        ]
+        # A day may leave out the sessions it does not use (they are rest).
+        day_schedule = day_schedule if isinstance(day_schedule, dict) else {}
+        sessions = [day_schedule.get(f'session{i}') or 'rest' for i in (1, 2, 3, 4)]
+        unknown = [s for s in sessions if s not in TIME_MAP]
+        if unknown:
+            raise _refusals.Refusal(
+                f"{day_name}'s schedule names a session of kind {unknown[0]!r}; a session is "
+                f"{', '.join(TIME_MAP)}.", cause='request')
 
         non_rest = [s for s in sessions if s != 'rest']
 
@@ -1620,7 +1649,44 @@ def _normalize_schedule_constraints(constraints: dict) -> dict:
     return normalized
 
 
+def _refused(exc_or_text, status: int = 422, *, code: str = 'REQUEST_REFUSED', cause: str = 'request'):
+    """A refusal answered with a status: `detail` as ever, and `reasons`
+    (src/refusals.py) so a client can say why and offer the fix."""
+    from src import refusals
+    if isinstance(exc_or_text, Exception):
+        entry = refusals.from_exception(exc_or_text, code, default_cause=cause)
+    else:
+        entry = refusals.reason(code, str(exc_or_text), cause=cause)
+    return jsonify({'detail': entry['message'], 'reasons': [entry]}), status
+
+
 def _generate_program_inner(body):
+    """Generate, with every refusal answered as one: a request no engine can
+    read (a schedule with an unknown day, a length that is no number) and a
+    package without a framework used to leave as a 500."""
+    from src import refusals
+    from src.goals import FrameworkResolutionError
+    try:
+        return _generate_program_checked(body)
+    except refusals.Refusal as exc:
+        return _refused(exc, code=exc.code)
+    except FrameworkResolutionError as exc:
+        return _refused(str(exc), code='FRAMEWORK_UNRESOLVED', cause='method')
+
+
+def _whole_number(value, name: str, default=None):
+    """A count the body carries (weeks), or a refusal naming it."""
+    from src import refusals
+    if value is None:
+        return default
+    if value == 0 and default is not None:
+        return default          # as it always was: no length is the track's own
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != int(value) or value < 1:
+        raise refusals.Refusal(f'{name} must be a whole number of at least 1.', cause='request')
+    return int(value)
+
+
+def _generate_program_checked(body):
     lanes_body = body.get('lanes') or []
     if len(lanes_body) == 1 and isinstance(lanes_body[0], dict):
         # One track is a single-track request (src/composition.py never sees it).
@@ -1638,9 +1704,16 @@ def _generate_program_inner(body):
     philosophy_weights = body.get('philosophy_weights', {})
 
     if not philosophy_id and not philosophy_ids and not lanes_body:
-        return jsonify({'detail': 'philosophy_id, philosophy_ids or lanes is required'}), 400
+        return _refused('philosophy_id, philosophy_ids or lanes is required', 400)
 
     constraints = body.get('constraints', {})
+    # A list of names is a list of names: an entry that is not one (an object,
+    # a list) used to reach a set() deep in the engine and leave as a 500.
+    from src import refusals as _r
+    for key in ('equipment', 'injury_flags'):
+        value = constraints.get(key)
+        if value is not None and (not isinstance(value, list) or not all(isinstance(v, str) for v in value)):
+            raise _r.Refusal(f'{key} must be a list of ids.', cause='request')
 
     # Normalize weekly_schedule into scheduler-compatible constraints (BEFORE defaults)
     constraints = _normalize_schedule_constraints(constraints)
@@ -1682,10 +1755,9 @@ def _generate_program_inner(body):
         try:
             hit = goals.owner_track_for_framework(member_ids, philosophy_weights, framework_id)
         except FileNotFoundError as e:
-            return jsonify({'detail': str(e)}), 404
+            return _refused(str(e), 404)
         if hit is None:
-            return jsonify({'detail': f"Framework '{framework_id}' is not used by any "
-                                      f"track of {member_ids}."}), 422
+            return _refused(f"Framework '{framework_id}' is not used by any track of {member_ids}.")
         _, track, phase = hit
         track_id = track['id']
         if not start_phase and not body.get('event_date') \
@@ -1704,11 +1776,11 @@ def _generate_program_inner(body):
             goal = _blend_philosophy_goals(philosophy_ids, philosophy_weights, all_frameworks,
                                            track_id, level)
     except FileNotFoundError as e:
-        return jsonify({'detail': str(e)}), 404
+        return _refused(str(e), 404)
     except PhaseResolutionError as e:
-        return jsonify({'detail': str(e)}), 422
+        return _refused(str(e), code='TRACK_NOT_FOUND', cause='track')
     except ContractError as e:
-        return jsonify({'detail': str(e)}), 422
+        return _refused(e, code='TRAINING_CONTRACT_UNFULFILLED', cause='method')
     constraints['track_id'] = goal.get('track', {}).get('id')
     if start_phase:
         constraints['start_phase'] = start_phase
@@ -1718,6 +1790,13 @@ def _generate_program_inner(body):
     # Priority overrides — normalised and applied on top of the loaded/blended goal
     priority_overrides = body.get('priority_overrides')
     if priority_overrides:
+        from src import refusals as _refusals
+        try:
+            if not isinstance(priority_overrides, dict):
+                raise ValueError
+            [float(v) for v in priority_overrides.values()]
+        except (TypeError, ValueError):
+            raise _refusals.Refusal('priority_overrides must map modalities to numbers.', cause='request')
         total = sum(float(v) for v in priority_overrides.values()) or 1.0
         normalised = {k: float(v) / total for k, v in priority_overrides.items()}
         goal = dict(goal)
@@ -1780,7 +1859,7 @@ def _generate_program_inner(body):
         })
 
     phase_total = sum(p.get('weeks', 0) for p in goal.get('phase_sequence', []))
-    num_weeks = body.get('num_weeks', phase_total or 4)
+    num_weeks = _whole_number(body.get('num_weeks'), 'num_weeks', phase_total or 4)
     # A partial regenerate numbers its tail from the kept head's length + 1;
     # without this every tail restarted at 1 and week numbers repeated.
     try:
@@ -1836,12 +1915,30 @@ def _generate_program_inner(body):
             start_week_number=start_week_number,
         )
 
+    if event_date_str:
+        # A stretched program ends later than written: never offered beside an event date.
+        for error in list(validation.errors) + list(raw.get('validation_errors') or []):
+            if error.get('alternatives'):
+                error['alternatives'] = [a for a in error['alternatives']
+                                         if ((a.get('patch') or {}).get('schedule_fit') or {}).get('mode') != 'stretch']
+    if (raw.get('schedule_fit') or {}).get('mode') == 'stretch':
+        # The program speaks its own (calendar) weeks from here on: a rebuild
+        # of its rest sends them back, and the phases shown are the stretched ones.
+        constraints['schedule_fit'] = {'mode': 'stretch', 'counted': 'calendar',
+                                       'days': raw['schedule_fit'].get('days')}
+        if raw.get('phase_sequence'):
+            goal = {**goal, 'phase_sequence': raw.pop('phase_sequence')}
+    elif raw.get('weeks') and isinstance(constraints.get('schedule_fit'), dict) \
+            and constraints['schedule_fit'].get('counted'):
+        # Asked to stretch and nothing was (the days are enough now): the
+        # program's weeks are the method's again.
+        constraints['schedule_fit'] = {'mode': constraints['schedule_fit'].get('mode')}
     if raw.get('validation_errors'):
         for error in raw['validation_errors']:
-            if error not in validation.errors:
-                validation.add_error(error['code'], error['message'])
+            validation.add(error)
         result = _transform_program(raw, goal, constraints, validation)
         result['detail'] = '; '.join(error['message'] for error in raw['validation_errors'])
+        result['refusal'] = {'reasons': validation.errors}
         # 200 with `validation.feasible: false`, as every infeasible request
         # has always been answered: the web builder shows the ValidationAlert
         # from it and the phone its errors. The save path refuses it above.
@@ -1924,9 +2021,13 @@ def _generate_composition(body: dict, constraints: dict):
         specs = composition.normalise_request(body, constraints)
         lanes = composition.build_lanes(specs, constraints, all_frameworks)
     except FileNotFoundError as e:
-        return jsonify({'detail': str(e)}), 404
-    except (PhaseResolutionError, composition.CompositionError, ContractError) as e:
-        return jsonify({'detail': str(e)}), 422
+        return _refused(str(e), 404)
+    except PhaseResolutionError as e:
+        return _refused(str(e), code='TRACK_NOT_FOUND', cause='track')
+    except composition.CompositionError as e:
+        return _refused(str(e), code='COMPOSITION_REQUEST')
+    except ContractError as e:
+        return _refused(e, code='TRAINING_CONTRACT_UNFULFILLED', cause='method')
     goal = composition.composition_goal(lanes)
     constraints['track_id'] = lanes[0].track_id
     constraints.pop('start_phase', None)
@@ -1949,7 +2050,7 @@ def _generate_composition(body: dict, constraints: dict):
         from src.phase_calendar import build_remaining_schedule
         num_weeks = len(build_remaining_schedule(compute_phase_from_date(lanes[0].goal, event_date)))
     else:
-        num_weeks = body.get('num_weeks') or max(
+        num_weeks = _whole_number(body.get('num_weeks'), 'num_weeks') or max(
             sum(int(p.get('weeks') or 1) for p in l.goal.get('phase_sequence') or []) for l in lanes)
     try:
         start_week_number = max(1, int(body.get('week_in_program') or 1))
@@ -1996,11 +2097,16 @@ def _generate_composition(body: dict, constraints: dict):
                                include_trace=include_trace)
     constraints.pop('module_progression_states', None)
     validation = ValidationResult()
+    # Ids nothing defines are said for a composition too (it runs no other
+    # pre-flight check: each track's engine refuses for itself).
+    from src.validator import _check_request
+    _check_request(constraints, {**loader.load_injury_flags(), **extra_injury_flags}, validation)
     if raw.get('validation_errors'):
         for error in raw['validation_errors']:
-            validation.add_error(error['code'], error['message'], error.get('suggested_fix'))
+            validation.add(error)
         result = _transform_program(raw, goal, constraints, validation)
         result['detail'] = '; '.join(error['message'] for error in raw['validation_errors'])
+        result['refusal'] = {'reasons': validation.errors}
         return jsonify(result)
     result = _transform_program(raw, goal, constraints, validation)
     if include_trace and 'generation_trace' in raw:
@@ -2986,11 +3092,43 @@ def _constraint_impact(body: dict) -> tuple[dict, int]:
     override = body.pop('reference', None) or {}
 
     actual, status = _generated_json(_generate_program_inner(_copy.deepcopy(body)))
+
+    def _with_patch(patch: dict) -> dict:
+        """The request with a refusal's fix applied (src/refusals.apply_patch);
+        a track or start phase the body names is the body's to change."""
+        from src import refusals
+        variant = _copy.deepcopy(body)
+        variant['constraints'] = refusals.apply_patch(variant.get('constraints') or {}, patch)
+        for key in ('track_id', 'start_phase'):
+            if key in patch:
+                variant[key] = patch[key]
+        if 'days_per_week' in patch or 'session_time_minutes' in patch:
+            # What the athlete's own days were is no longer the question.
+            for key in ('preferred_days', 'forced_rest_days'):
+                variant['constraints'].pop(key, None)
+        program, st = _generated_json(_generate_program_inner(variant))
+        return program if st == 200 else {'weeks': [], **(program if isinstance(program, dict) else {})}
+
     if status != 200 or not actual.get('goal'):
-        return actual, status
+        if status != 422 or not isinstance(actual, dict) or not actual.get('reasons'):
+            return actual, status
+        # A request refused before any program could be tried (an unknown
+        # track, a body no engine reads): explained like any refusal, never
+        # handed back as a bare status.
+        followed = constraint_impact.follow_fixes(actual, _with_patch)
+        return constraint_impact.explain_refusal(actual, {}, {}, {}, followed), 200
     refused = not actual.get('weeks')
+    followed = constraint_impact.follow_fixes(actual, _with_patch) if refused else None
 
     athlete = actual['constraints']
+    # The comparison runs count weeks as the request did: a stretched answer's
+    # constraints say `counted: calendar`, and read with the request's own
+    # `num_weeks` they would build a program half as long and call the rest "added".
+    asked_fit = (body.get('constraints') or {}).get('schedule_fit')
+    if asked_fit is None:
+        athlete = {k: v for k, v in athlete.items() if k != 'schedule_fit'}
+    else:
+        athlete = {**athlete, 'schedule_fit': asked_fit}
     goal = actual['goal']
     data = loader.load_all_data()
     lib = provenance.scope(data, provenance.resolve_source_policy(goal))
@@ -3009,7 +3147,10 @@ def _constraint_impact(body: dict) -> tuple[dict, int]:
     reference = constraint_impact.reference_constraints(
         athlete, lib, framework, override, constraint_impact.contract_requirements(goal, level))
     runs = {'reference': reference, **constraint_impact.relaxations(athlete, reference)}
-    if refused:
+    if refused and followed and followed['generates']:
+        # The refusal's own fixes reach a program: nothing more to try.
+        runs = {}
+    elif refused:
         probe = constraint_impact.schedule_probe(athlete, framework)
         if probe:
             runs['schedule'] = probe
@@ -3030,7 +3171,7 @@ def _constraint_impact(body: dict) -> tuple[dict, int]:
         athlete, {k: v for k, v in runs.items() if k != 'reference'}, exercises, flags)
     if refused:
         return constraint_impact.explain_refusal(
-            actual, {name: bool(p.get('weeks')) for name, p in programs.items()}, lifts, reference), 200
+            actual, {name: bool(p.get('weeks')) for name, p in programs.items()}, lifts, reference, followed), 200
 
     if not programs['reference'].get('weeks'):
         # Nothing to compare against: every session would read as "added".
@@ -3098,9 +3239,15 @@ def _constraint_change(body: dict) -> tuple[dict, int]:
         # refused, is what the client offers.
         return {'affected': True, 'comparable': False,
                 'sessions': {'total': 0, 'changed': 0}, 'first_week_number': None, 'changes': [],
-                'program': after, 'validation': after.get('validation')}, 200
+                'program': after, 'validation': after.get('validation'),
+                **({'refused': True, 'reasons': (after.get('refusal') or {}).get('reasons') or []}
+                   if not after.get('weeks') else {})}, 200
     diff = constraint_impact.diff_programs(before, after)
-    return {**diff, 'comparable': True, 'validation': after.get('validation'),
+    # The profile's settings refuse the program: said as that, with why — it
+    # used to read as a change that removes every session.
+    refusal = ({'refused': True, 'reasons': (after.get('refusal') or {}).get('reasons') or []}
+               if not after.get('weeks') else {})
+    return {**diff, 'comparable': True, 'validation': after.get('validation'), **refusal,
             **({'program': after} if diff['affected'] else {})}, 200
 
 
