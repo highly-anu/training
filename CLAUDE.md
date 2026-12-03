@@ -247,7 +247,10 @@ the long press as a shortcut, `Views/SessionActions.swift` — which also holds 
 Remove; the detail screen shows none of them —
 `ReplaceWorkoutSheet` in add mode; → `programStore.addSession` / `AppState.addSession` →
 the revision-checked PUT). It is marked `added`, appended after the day's others (indices
-already on the day keep their place), and only an added session can be removed. It counts
+already on the day keep their place). **Any session can be removed** (since 2026-12-03), an
+added one or the program's own, when it is not done or linked, is today or later, and has no
+done session after it on its day (web `lib/programEdits.canRemoveSession`, iOS `RemoveRule`:
+change both); both clients ask first, and warn when the session is the program's own. It counts
 **only once done** — logged complete or matched: `analytics.context.Context.sessions` (and
 through it the scorecard, completion and every primitive), the watch's week counts
 (`_watch_progress`), Today's week-done and the week dots leave an undone one out, and

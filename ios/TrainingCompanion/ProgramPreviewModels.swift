@@ -243,10 +243,11 @@ enum ProgramEdits {
         return withSessions(in: program, weekIndex: weekIndex, day: day) { $0 + [added] }
     }
 
-    /// Removes a session the athlete added; a planned session is never removed.
+    /// Removes a session from its day: one the athlete added, or the program's
+    /// own. Whether it may go is `RemoveRule`; the screens ask first.
     static func removingSession(in program: GeneratedProgram, weekIndex: Int, day: String,
                                 sessionIndex: Int) -> GeneratedProgram {
-        guard program.weeks[safe: weekIndex]?.schedule[day]?[safe: sessionIndex]?.isAdded == true else {
+        guard program.weeks[safe: weekIndex]?.schedule[day]?[safe: sessionIndex] != nil else {
             return program
         }
         return withSessions(in: program, weekIndex: weekIndex, day: day) { sessions in
@@ -363,6 +364,49 @@ enum MoveTargets {
             if !days.isEmpty { out.append(Group(title: title, days: days)) }
         }
         return out
+    }
+}
+
+/// Whether a session may be removed, and what the confirmation says. Not one
+/// that is done or linked; not one on a day behind the athlete (the save would
+/// be refused: `past_day_changed`); and not one with a done or linked session
+/// after it on its day — those are keyed by their place, which the removal
+/// would shift. A program without a start date has no dates to check. The
+/// web's copy is `lib/programEdits.canRemoveSession` and `removeSessionWords`:
+/// change both.
+enum RemoveRule {
+    static func canRemove(program: GeneratedProgram, start: Date?, weekIndex: Int, day: String,
+                          sessionIndex: Int, today: Date, doneOrLinked: (Int) -> Bool,
+                          calendar: Calendar = .current) -> Bool {
+        let sessions = program.weeks[safe: weekIndex]?.schedule[day] ?? []
+        guard sessions.indices.contains(sessionIndex), ProgramEdits.weekDays.contains(day) else { return false }
+        if (sessionIndex..<sessions.count).contains(where: doneOrLinked) { return false }
+        guard let start else { return true }
+        guard let date = ProgramEdits.date(start: start, weekIndex: weekIndex, dayName: day, calendar: calendar) else {
+            return false
+        }
+        return date >= calendar.startOfDay(for: today)
+    }
+
+    struct Words: Equatable {
+        /// The menu's item.
+        let item: String
+        let title: String
+        let message: String
+        let confirm: String
+    }
+
+    /// An added session just goes; the program's own comes with a warning.
+    static func words(_ session: ProgramSession, day: String) -> Words {
+        let name = session.archetype?.name ?? ModalityStyle.label(for: session.modality)
+        if session.isAdded {
+            return Words(item: "Remove Added Session", title: "Remove this session?",
+                         message: "\(name) is one you added. It comes off \(day); the rest of your program stays as it is.",
+                         confirm: "Remove")
+        }
+        return Words(item: "Remove from Program", title: "Remove this session from your program?",
+                     message: "\(name) is part of your program. Removing it leaves \(day) with one session fewer than the program is written with. To train it another day, move it instead.",
+                     confirm: "Remove from Program")
     }
 }
 

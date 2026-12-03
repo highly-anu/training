@@ -2,8 +2,9 @@ import SwiftUI
 import TipKit
 
 /// What a program day or one of its sessions can do (design-system §6.43):
-/// per session Move, Replace and — for one the athlete added and has not done —
-/// Remove; for today or a later day, Add Session (an extra, counted once done).
+/// per session Move, Replace and — for one not done, today or later — Remove,
+/// which asks first and warns when the session is the program's own; for today
+/// or a later day, Add Session (an extra, counted once done).
 /// One set of items, three ways in: the long press (`sessionActions`), the
 /// visible "…" (`SessionActionsMenu`) and a rest day's `SessionAddButton`.
 /// Today's cards and Program ▸ Calendar's day rows share them; the session
@@ -43,18 +44,17 @@ struct SessionActionSet {
         !appState.moveTargets(weekIndex: weekIndex, dayName: dayName, sessionIndex: i).isEmpty
     }
     private func canRemove(_ i: Int) -> Bool {
-        guard sessions[i].isAdded, let week else { return false }
-        return !appState.isSessionComplete(appState.makeSessionKey(weekNumber: week.weekNumber, dayName: dayName, index: i))
+        appState.canRemoveSession(weekIndex: weekIndex, dayName: dayName, sessionIndex: i)
     }
     private func hasItems(_ i: Int) -> Bool { canMove(i) || appState.api != nil || canRemove(i) }
 
     @ViewBuilder
-    func items(_ sheet: Binding<SheetKind?>) -> some View {
+    func items(_ sheet: Binding<SheetKind?>, removing: Binding<Int?>) -> some View {
         ForEach(indices, id: \.self) { i in
             if indices.count > 1 {
-                Section(title(i)) { items(i, sheet) }
+                Section(title(i)) { items(i, sheet, removing) }
             } else {
-                items(i, sheet)
+                items(i, sheet, removing)
             }
         }
         if canAdd {
@@ -67,7 +67,7 @@ struct SessionActionSet {
     }
 
     @ViewBuilder
-    private func items(_ i: Int, _ sheet: Binding<SheetKind?>) -> some View {
+    private func items(_ i: Int, _ sheet: Binding<SheetKind?>, _ removing: Binding<Int?>) -> some View {
         // Not for a session that is done, linked or behind the athlete (`MoveTargets`).
         if canMove(i) {
             Button { sheet.wrappedValue = .move(i) } label: { Label("Move to Another Day", systemImage: "arrow.left.arrow.right") }
@@ -75,14 +75,23 @@ struct SessionActionSet {
         if appState.api != nil {
             Button { sheet.wrappedValue = .replace(i) } label: { Label("Replace", systemImage: "arrow.2.circlepath") }
         }
-        // Only an extra the athlete added can go, and only before it is done.
+        // Not a done or linked session, nor one behind the athlete (`RemoveRule`). It asks first.
         if canRemove(i) {
             Button(role: .destructive) {
-                appState.removeSession(weekIndex: weekIndex, day: dayName, sessionIndex: i)
+                removing.wrappedValue = i
             } label: {
-                Label("Remove Added Session", systemImage: "trash")
+                Label(RemoveRule.words(sessions[i], day: dayName).item, systemImage: "trash")
             }
         }
+    }
+
+    /// The question before session `i` goes; nil when it is no longer there.
+    func removeWords(_ i: Int) -> RemoveRule.Words? {
+        sessions[safe: i].map { RemoveRule.words($0, day: dayName) }
+    }
+
+    func remove(_ i: Int) {
+        appState.removeSession(weekIndex: weekIndex, day: dayName, sessionIndex: i)
     }
 
     @ViewBuilder
@@ -107,6 +116,29 @@ struct SessionActionSet {
     }
 }
 
+// MARK: - Remove confirmation
+
+/// Asks before a session goes: an added one plainly, the program's own with
+/// what the program loses. Presented while `removing` names a session.
+private struct SessionRemoveConfirmation: ViewModifier {
+    let set: SessionActionSet
+    @Binding var removing: Int?
+
+    func body(content: Content) -> some View {
+        let words = removing.flatMap(set.removeWords)
+        content.confirmationDialog(
+            words?.title ?? "",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            titleVisibility: .visible, presenting: removing
+        ) { i in
+            Button(words?.confirm ?? "Remove", role: .destructive) { set.remove(i) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text(words?.message ?? "")
+        }
+    }
+}
+
 // MARK: - Long press
 
 /// The shortcut: the same items on a long press of the card or row.
@@ -117,6 +149,7 @@ struct SessionActions: ViewModifier {
 
     @EnvironmentObject var appState: AppState
     @State private var sheet: SessionActionSet.SheetKind?
+    @State private var removing: Int?
 
     func body(content: Content) -> some View {
         let set = SessionActionSet(appState: appState, weekIndex: weekIndex, dayName: dayName, sessionIndex: sessionIndex)
@@ -124,10 +157,11 @@ struct SessionActions: ViewModifier {
             content
         } else {
             content
-                .contextMenu { set.items($sheet) }
+                .contextMenu { set.items($sheet, removing: $removing) }
                 .sheet(item: $sheet) { kind in
                     set.sheetView(kind).environmentObject(appState)
                 }
+                .modifier(SessionRemoveConfirmation(set: set, removing: $removing))
         }
     }
 }
@@ -153,13 +187,14 @@ struct SessionActionsMenu: View {
 
     @EnvironmentObject var appState: AppState
     @State private var sheet: SessionActionSet.SheetKind?
+    @State private var removing: Int?
     private let tip = SessionActionsTip()
 
     var body: some View {
         let set = SessionActionSet(appState: appState, weekIndex: weekIndex, dayName: dayName, sessionIndex: sessionIndex)
         if !set.isEmpty {
             Menu {
-                set.items($sheet)
+                set.items($sheet, removing: $removing)
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
@@ -172,6 +207,7 @@ struct SessionActionsMenu: View {
             .sheet(item: $sheet) { kind in
                 set.sheetView(kind).environmentObject(appState)
             }
+            .modifier(SessionRemoveConfirmation(set: set, removing: $removing))
             #if DEBUG
             // `SIMCTL_CHILD_TC_MOVE=<week index>-<Day>` opens that day's Move sheet (its first session's).
             .onAppear {
@@ -180,6 +216,10 @@ struct SessionActionsMenu: View {
                 }
                 // `SIMCTL_CHILD_TC_ADD=<week index>-<Day>[:describe|library|settings]` opens that day's Add Session sheet.
                 if AddSessionDebugLaunch.day == "\(weekIndex)-\(dayName)" { sheet = .add }
+                // `SIMCTL_CHILD_TC_REMOVE=<week index>-<Day>` asks to remove that day's session (its first).
+                if ProcessInfo.processInfo.environment["TC_REMOVE"] == "\(weekIndex)-\(dayName)" {
+                    removing = sessionIndex ?? 0
+                }
             }
             #endif
         }

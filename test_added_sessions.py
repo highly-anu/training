@@ -166,6 +166,25 @@ class HistoryCarriesOn(unittest.TestCase):
         div = ph.divergence_date(self.rows(base), self.rows(past['weeks']), START)
         self.assertIsNone(ph.carry_over_until(TODAY, div), 'a past day switches the plan')
 
+    def test_removing_a_planned_session_ahead_continues_one_behind_does_not(self):
+        """The clients remove the program's own sessions too, today or later only."""
+        plain, _ = program(extra_done=False, extra_on=TODAY)
+        base = [{**w, 'schedule': {d: [x for x in ss if not x.get('added')] for d, ss in w['schedule'].items()}}
+                for w in plain['weeks']]
+        dated = sorted((ph._as_day(r['date']), r['week_index'], r['day_name']) for r in self.rows(base))
+
+        def without(week_index, day):
+            return [{**w, 'schedule': {d: ([] if (i, d) == (week_index, day) else ss)
+                                       for d, ss in w['schedule'].items()}} for i, w in enumerate(base)]
+
+        ahead = next(x for x in dated if x[0] >= TODAY)
+        div = ph.divergence_date(self.rows(base), self.rows(without(ahead[1], ahead[2])), START)
+        self.assertEqual(div, ahead[0])
+        self.assertIsNotNone(ph.carry_over_until(TODAY, div), 'ahead: the block carries on')
+        behind = next(x for x in dated if x[0] < TODAY)
+        div = ph.divergence_date(self.rows(base), self.rows(without(behind[1], behind[2])), START)
+        self.assertIsNone(ph.carry_over_until(TODAY, div), 'a day behind the athlete switches the plan')
+
     def test_the_added_session_gets_a_row_of_its_own(self):
         plain, _ = program(extra_done=False, extra_on=TODAY)
         rows = [r for r in self.rows(plain['weeks']) if r['day_name'] == TODAY.strftime('%A')]

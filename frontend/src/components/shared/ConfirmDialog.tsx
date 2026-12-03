@@ -18,7 +18,8 @@ import { cn } from '@/lib/utils'
  * and the confirm button carries the verb — never "OK".
  *
  * A removal that *can* be put back does not ask: it happens, and
- * `toast.undo` offers the way back.
+ * `toast.undo` offers the way back. Removing a session from the program is
+ * the exception: it always asks (`RemoveSessionDialog`).
  */
 export function ConfirmDialog({
   open, onOpenChange, title, description, confirmLabel, cancelLabel = 'Cancel', destructive = false, onConfirm,

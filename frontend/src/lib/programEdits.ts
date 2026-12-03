@@ -40,14 +40,15 @@ export function withSessionAdded(
   return { ...program, weeks }
 }
 
-/** Removes a session the athlete added; a planned session is never removed. */
+/** Removes a session from its day: one the athlete added, or the program's own.
+ *  Whether it may go is `canRemoveSession`; the clients ask first. */
 export function withSessionRemoved(
   program: GeneratedProgram, weekIndex: number, day: string, sessionIndex: number,
 ): GeneratedProgram {
   const weeks = program.weeks.map((week, i) => {
     if (i !== weekIndex) return week
     const sessions = [...(week.schedule[day] ?? [])]
-    if (!sessions[sessionIndex]?.added) return week
+    if (sessionIndex < 0 || sessionIndex >= sessions.length) return week
     sessions.splice(sessionIndex, 1)
     return { ...week, schedule: { ...week.schedule, [day]: sessions } }
   })
@@ -120,6 +121,46 @@ export function moveTargets(
     if (days.length) others.push({ weekIndex, label, days })
   }
   return { own: open(from.weekIndex).map((d) => d.day).filter((d) => d !== from.day), others }
+}
+
+/**
+ * Whether a session may be removed. Not one that is done or linked; not one on
+ * a day behind the athlete (the save would be refused: `past_day_changed`); and
+ * not one with a done or linked session after it on its day — those are keyed
+ * by their place, which the removal would shift. A program without a start date
+ * has no dates to check. `today` is the athlete's day, yyyy-MM-dd. The iOS copy
+ * is RemoveRule: change both.
+ */
+export function canRemoveSession(
+  program: GeneratedProgram | null, startDate: string | null,
+  at: SessionAddress, today: string, doneOrLinked: (index: number) => boolean,
+): boolean {
+  const sessions = program?.weeks[at.weekIndex]?.schedule[at.day] ?? []
+  if (!sessions[at.index] || !WEEK_DAYS.includes(at.day)) return false
+  for (let i = at.index; i < sessions.length; i++) if (doneOrLinked(i)) return false
+  if (!startDate) return true
+  return format(programDayDate(startDate, at.weekIndex, WEEK_DAYS.indexOf(at.day))!, 'yyyy-MM-dd') >= today
+}
+
+/** What the confirmation says before a session goes: an added one just goes,
+ *  the program's own comes with a warning. The iOS copy is RemoveRule.words. */
+export function removeSessionWords(session: Session, day: string): {
+  title: string; description: string; confirmLabel: string; item: string
+} {
+  const name = session.archetype?.name ?? session.modality.replace(/_/g, ' ')
+  return session.added
+    ? {
+        title: 'Remove this session?',
+        description: `${name} is one you added. It comes off ${day}; the rest of your program stays as it is.`,
+        confirmLabel: 'Remove',
+        item: 'Remove…',
+      }
+    : {
+        title: 'Remove this session from your program?',
+        description: `${name} is part of your program. Removing it leaves ${day} with one session fewer than the program is written with. To train it another day, move it instead.`,
+        confirmLabel: 'Remove from program',
+        item: 'Remove…',
+      }
 }
 
 export function withExerciseReplaced(
