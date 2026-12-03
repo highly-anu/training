@@ -557,6 +557,8 @@ struct PlayerControls: View {
         case .logRoundAndNext: return laps ? "Last lap" : "Last round"
         case .nextSide:        return "Switch side"
         case .next:
+            // Nothing follows ("Next: Finish"): the button ends the workout and says so.
+            if st.nextTitle == WatchSteps.finishTitle { return "Finish" }
             switch screen.template {
             case .forTime: return "Finish"
             case .distance: return "Done"

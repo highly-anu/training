@@ -2166,7 +2166,8 @@ reads the steps on the phone: no heart rate is shown or kept.
 - **The lines:** the two lines (`.title3`, then
   `.title3` secondary), **Notes** as a disclosure (load note, coach cue, focus).
 - **Controls:** one 64 pt capsule in the modality colour saying what the spec's LAP does
-  (Complete set n, Start/End hold, + Round, Switch side, Next, Finish), **Pause** and **Skip** under it
+  (Complete set n, Start/End hold, + Round, Switch side, Next, Finish — Next reads Finish on the last step, when the line above
+  says "Next: Finish"), **Pause** and **Skip** under it
   as secondary capsules (a rest has Pause beside +30 s). **Pause holds the whole workout**
   (`WorkoutSessionState.pauseWorkout`): the session's time, a rest, an interval, a hold
   and a for-time clock all stand still, the page becomes `PlayerPausedView` — "Paused",

@@ -116,16 +116,19 @@ enum WatchSteps {
     /// The "Next:" line's title and value (WorkoutController.nextStep): the
     /// next set over a rest, "Rest" before one, else the next step — or
     /// "Finish".
+    /// What "Next:" says when nothing follows.
+    static let finishTitle = "Finish"
+
     static func nextStep(_ session: WatchSession, index: Int, setsDone: Int,
                          resting: Bool) -> (title: String, value: String?) {
         let list = session.exercises
-        guard index < list.count else { return ("Finish", nil) }
+        guard index < list.count else { return (finishTitle, nil) }
         let ex = list[index], screen = session.screen(for: ex)
         let n = WatchSpecText.setCount(ex, screen)
         let following = indexAfter(session, index)
         let upcoming = following < list.count ? list[following] : nil
         func stepOf(_ e: WatchExercise?) -> (String, String?) {
-            e.map { ($0.name, preview($0, session.screen(for: $0))) } ?? ("Finish", nil)
+            e.map { ($0.name, preview($0, session.screen(for: $0))) } ?? (finishTitle, nil)
         }
         if resting {
             // A rest after the last set leads on to the next step.
