@@ -31,7 +31,7 @@ import { cn } from '@/lib/utils'
 import type { CustomInjuryFlag, InjuryFlagId, TrainingPhase } from '@/api/types'
 import { regenerateSource, tailResume } from '@/lib/programSource'
 import { sessionCalendarDate } from '@/lib/workoutMatcher'
-import { ReplaceSessionSheet } from '@/components/session/ReplaceSessionSheet'
+import { AddSessionSheet } from '@/components/session/add/AddSessionSheet'
 
 type ProgramTab = 'overview' | 'calendar' | 'history'
 // Overview leads since 2026-10-17, the same order as the phone's (information-architecture.md §2).
@@ -302,9 +302,9 @@ export function ProgramView() {
         </SheetContent>
       </Sheet>
       {addTarget && program.weeks[addTarget.weekIndex] && (
-        <ReplaceSessionSheet open mode="add" onOpenChange={(o) => !o && setAddTarget(null)}
+        <AddSessionSheet open onOpenChange={(o) => !o && setAddTarget(null)}
           weekIndex={addTarget.weekIndex} weekData={program.weeks[addTarget.weekIndex]}
-          day={addTarget.day} program={program} />
+          day={addTarget.day} />
       )}
     </Page>
   )

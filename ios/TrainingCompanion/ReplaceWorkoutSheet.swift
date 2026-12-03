@@ -1,24 +1,16 @@
 import SwiftUI
 
-/// Replace a planned session, or (`mode: .add`) add one on the fly to today or
-/// a later day — a rest day's mobility (design-system §6.43). An added session
-/// may come from any package, and counts only once it is done.
+/// Replace a planned session with another of its kind (design-system §6.43).
+/// Adding a session is `AddSessionSheet` (§6.69).
 struct ReplaceWorkoutSheet: View {
-    enum Mode { case replace, add }
-
     let api: APIClient
     let weekIndex: Int
     let dayName: String
     var sessionIndex: Int = 0
-    /// The session replaced; none when adding.
+    /// The session replaced.
     var session: ProgramSession? = nil
-    var mode: Mode = .replace
 
-    /// The kinds offered when adding: what a rest day usually takes.
-    static let addKinds = ["mobility", "movement_skill", "aerobic_base", "durability", "rehab"]
-    @State private var kind = "mobility"
-    private var adding: Bool { mode == .add }
-    private var modality: String { adding ? kind : (session?.modality ?? kind) }
+    private var modality: String { session?.modality ?? "mobility" }
 
     @EnvironmentObject var appState: AppState
     @Environment(\.dismiss) private var dismiss
@@ -83,13 +75,12 @@ struct ReplaceWorkoutSheet: View {
                     errorBanner(error)
                 }
             }
-            .navigationTitle(adding ? "Add a Session" : "Replace Workout")
+            .navigationTitle("Replace Workout")
             .navigationDestination(isPresented: $showPreview) {
                 if let preview {
                     SessionPreviewView(
                         session: preview,
-                        confirmTitle: adding ? "Add Session" : "Replace Workout",
-                        note: adding ? "An extra: it counts once you do it, and you can remove it." : nil,
+                        confirmTitle: "Replace Workout",
                         // Searched: another of the kind; picked by hand: back to the list.
                         onSearchAgain: selectedArchId == nil ? {
                             generateError = nil
@@ -107,7 +98,6 @@ struct ReplaceWorkoutSheet: View {
                 }
             }
             .task {
-                if adding { selectedTab = .generate }
                 guard archetypes.isEmpty else { return }
                 isLoadingArchetypes = true
                 archetypes = (try? await api.fetchArchetypes()) ?? []
@@ -195,20 +185,7 @@ struct ReplaceWorkoutSheet: View {
 
     private var generateTab: some View {
         Form {
-            if adding {
-                Section {
-                    Picker("Kind", selection: $kind) {
-                        ForEach(Self.addKinds, id: \.self) { k in
-                            Label(ModalityStyle.label(for: k), systemImage: ModalityStyle.icon(for: k)).tag(k)
-                        }
-                    }
-                    .onChange(of: kind) { _, _ in preview = nil; generateError = nil; selectedArchId = nil }
-                } header: {
-                    Text(dayName)
-                } footer: {
-                    Text("An extra: it counts once you do it, and you can remove it.")
-                }
-            } else if let session {
+            if let session {
                 Section("Current Workout") {
                     Text(session.archetype?.name
                          ?? session.modality.replacingOccurrences(of: "_", with: " ").capitalized)
@@ -278,11 +255,7 @@ struct ReplaceWorkoutSheet: View {
     }
 
     private func confirm(_ p: ProgramSession) {
-        if adding {
-            appState.addSession(weekIndex: weekIndex, day: dayName, session: p)
-        } else {
-            appState.replaceSession(weekIndex: weekIndex, day: dayName, sessionIndex: sessionIndex, session: p)
-        }
+        appState.replaceSession(weekIndex: weekIndex, day: dayName, sessionIndex: sessionIndex, session: p)
         dismiss()
     }
 
@@ -303,17 +276,17 @@ struct ReplaceWorkoutSheet: View {
             phase: session?.lanePhase ?? week?.phase ?? "base",
             weekInPhase: session?.laneWeekInPhase ?? weekIndex + 1,
             isDeload: session?.laneKey != nil ? (session?.isDeload ?? false) : (week?.isDeload ?? false),
-            constraints: GenerateSessionConstraints(sessionTimeMinutes: minutes,
-                                                    fatigueState: fatigueState.rawValue),
+            // The athlete's own equipment, injuries and level, as a swap sends them.
+            constraints: GenerateSessionConstraints(
+                sessionTimeMinutes: minutes, fatigueState: fatigueState.rawValue,
+                equipment: appState.profile.equipment.isEmpty ? nil : appState.profile.equipment,
+                injuryFlags: appState.profile.injuryFlags, trainingLevel: appState.profile.trainingLevel),
             archetypeId: archetypeId,
             phaseId: session?.lanePhaseId ?? week?.phaseId,
             frameworkId: session?.laneFramework ?? week?.frameworkId,
-            laneKey: adding ? nil : session?.laneKey
+            laneKey: session?.laneKey
         )
-        if adding {
-            r.add = true
-            r.currentArchetypeId = excluding
-        }
+        r.currentArchetypeId = excluding
         return r
     }
 

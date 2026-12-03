@@ -24,7 +24,7 @@ The visual language, interaction patterns, and implementation decisions for the 
 | Navigation | 6.8 sub-tabs · 6.9 cross-tab routes · 6.13 tab structure · 6.48 sheets, pushes and zoom · 6.49 pager · 6.50 week strip |
 | Actions | 6.43 session actions · 6.51 row actions · 6.24 filter menu · 6.38 constraint toggles · 6.52 tips |
 | Sessions and the player | 6.1 session card · 6.2 modality badge · 6.5 load text · 6.14 exercise detail · 6.16 logging · 6.40 session icon · 6.44 player · 6.45 start and resume · 6.54 after the session · 6.61 briefing · 6.62 workout blocks · 6.63 shared links |
-| Today and Program | 6.53 Today · 6.17 regenerate offer · 6.18 methodology · 6.22 tracks and phases · 6.26 phase changes · 6.28 header card · 6.36 phase bar · 6.39 preview · 6.64 refusals · 6.65 choice effects · 6.66 fit choice · 6.67 temporary change · 6.55 builder · 6.60 your methods and the method builder |
+| Today and Program | 6.53 Today · 6.17 regenerate offer · 6.18 methodology · 6.22 tracks and phases · 6.26 phase changes · 6.28 header card · 6.36 phase bar · 6.39 preview · 6.64 refusals · 6.65 choice effects · 6.66 fit choice · 6.67 temporary change · 6.69 add session · 6.55 builder · 6.60 your methods and the method builder |
 | Analytics | 6.11 period filter · 6.20 Blocks · 6.21 readiness · 6.25 score · 6.35 zone plan · 6.41 progress chart |
 | Log and workouts | 6.10 route and charts · 6.12 activity icons · 6.19 Log · 6.23 workout row · 6.30 Workout complete |
 | Standards | 6.31 ladder · 6.32 detail · 6.33 test badge · 6.34 suggestion |
@@ -2122,19 +2122,16 @@ week the sheet is `.flexible`. The session moves as written, after that day's ot
 (`ProgramEdits.movingSession`; `SessionMoveTests`). The web's rule is
 `lib/programEdits.moveTargets`: change both.
 
-**Adding** is `ReplaceWorkoutSheet` with `mode: .add`. Its tabs, as when replacing, are
-**Browse** (every archetype, picked by hand) and **Search** (first when adding): a Kind picker
-(Mobility, Movement / Skill, Aerobic Base, Durability, Rehab) under the day's name, its footer
-"An extra: it counts once you do it, and you can remove it.", then one centered, prominent
-**Search** button — the server finds a fitting session from the library, never invents one.
-A found or picked session is pushed in full before anything is saved (`SessionPreviewView`):
-its kind, name, minutes, exercise count and source ("via Kelly Starrett / Built to Move"),
-every exercise with its prescription (`LoadFormat.describe`) and load note, then **Add
-Session** / **Replace Workout** and, for a searched one, **Search Again** (another of the
-kind; its refusal shows on this screen). "Add Session" saves (`AppState.addSession`), and the
-Apple Watch is resynced once the save lands (`.programSaved` → `WatchSessionManager.syncProgram`). An added session
-shows a dashed "Added" capsule on Today's card and "Added" in the calendar row. Week dots leave
-an undone one out (`WorkoutCompletion.weekDots`). A refusal shows the server's sentence
+**Adding** is `AddSessionSheet` (§6.69). **Replacing** is `ReplaceWorkoutSheet`: **Browse**
+(every archetype, picked by hand) and **Search** (another of the session's kind, found from
+the library, never invented), with the athlete's own equipment, injuries and level sent. A
+found or picked session is pushed in full before anything is saved (`SessionPreviewView`):
+its kind, name, minutes and source ("via Kelly Starrett / Built to Move"), its exercises in
+their blocks (§6.62) with each prescription (`LoadFormat.describe`), then **Replace Workout**
+and **Search Again** (its refusal shows on this screen). A save resyncs the Apple Watch once
+it lands (`.programSaved` → `WatchSessionManager.syncProgram`). An added session shows a
+dashed "Added" capsule on Today's card and "Added" in the calendar row. Week dots leave an
+undone one out (`WorkoutCompletion.weekDots`). A refusal shows the server's sentence
 (`APIError.serverErrorDetail`).
 
 ### 6.44 Workout Player
@@ -2815,6 +2812,48 @@ waiting for its first answer reads in full. Used by the builder's track list, a 
 tracks and Fitting Your Days (§6.66). Not for lists that take several answers (the
 methodology cards, equipment): there every row is as live as the next. A new single-choice
 list takes the modifier rather than an opacity of its own.
+
+### 6.69 Add Session
+
+`Views/AddSessionSheet.swift` over `AddSessionModels.swift` (since 1.60): a session added to
+today or a later day, from the "…" on a session, **+ Add session** on a rest day and the long
+press (§6.43). Web twin: frontend-design §7.6.1; the words are `AddSessionWords` and the web's
+`lib/addSession.ts` — change both.
+
+Everything on the sheet is one answer, `POST /sessions/add-options` (`AddOptions`): the
+settings in force, the profile's own, every session in view with whether it fits and why
+not, and whether a session can be described. It is asked again, after a short pause, whenever
+this session's settings change, and the last answer stays up meanwhile. No view computes a fit.
+
+- **Two tabs** (`AppSubTabPicker`): **Describe** and **Library**. Where describing is not
+  turned on for the account there is no picker and the sheet is the library.
+- **For This Session** is one row in both tabs — the settings in a line
+  (`AddSessionWords.summary`), "From your profile" or "Changed for this session" — pushing
+  `AddSessionSettingsView`: Length, Level, Today You Feel, `EquipmentToggleSection`,
+  `InjuryToggleSection` (§6.38) and **Reset to Profile**. Its footer says the rule: only this
+  session, the profile stays as it is. Only what differs from the profile is sent
+  (`AddSettings.overrides(from:)`).
+- **Describe** is a `Form`: the words (`AppLongTextField`), "Or Start From" (three examples
+  written from the day, each fills the field), How Hard, and the action bar's **Write the
+  Session** (`sparkles`). The footer says what happens and how many are left today. Words too
+  short are said under the field only after the first try; a refusal is the server's sentence;
+  when it cannot run now (today's used, no model) the reason is said and the button is off.
+- **Library** is a list: Kind and Method pickers with counts, **Only What Fits**, **Surprise
+  Me** (a row: the search field already floats at the foot), then the sessions in the server's
+  order with the system's search. A session the settings rule out is shown only with Only What
+  Fits off, with the server's reason in the warning colour and its glyph, and — for missing
+  equipment only — the fix as a row under it ("Add sandbag for this session") that changes this
+  session's settings.
+- **Preview** is `SessionPreviewView` pushed (never a sheet on a sheet): **Add Session**,
+  **Another**, and for a written session **Change It** (an alert with one field; the last
+  draft goes back with the sentence) and **Keep in My Sessions** where the account may build
+  sessions. A written session says "Written from your words" and the writer's reason.
+
+*When not to use it:* replacing a planned session (`ReplaceWorkoutSheet`), or a stand-in for a
+period (§6.67), which answers for the method's own session and is chosen in that flow.
+
+Debug builds open it on launch with `SIMCTL_CHILD_TC_ADD=<week index>-<Day>[:describe|library|settings]`
+and the calendar's route. `AddSessionTests` decodes `data/add_session_fixture.json`.
 
 ## 7. Motion & Animation
 

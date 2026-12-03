@@ -2804,6 +2804,34 @@ what the days around them load; extend, shorten and several changes at a time
 3. The Garmin's "· stand-in" is built, not yet seen on a watch; the web's sheet is held by a
    component test and was not driven in a browser.
 
+### 30. Add a session: any method's library, or described — P1 · M
+
+**Done 2026-12-02** (`feat/add-session-rework`). Adding a one-off session was a random pick
+among five kinds, on settings that were not the athlete's (the web used the program's, the
+phone sent none). Now one sheet on both clients (web `AddSessionSheet`, frontend-design
+§7.6.1; iOS `AddSessionSheet`, design-system §6.69):
+
+1. **The profile's settings, changeable for this session** — equipment, injuries, level,
+   length, how the athlete feels (`session_add.effective`, `POST /sessions/add-options`).
+2. **Every method's library** with whether each session fits, why not in words, and the fix
+   for missing equipment as a patch; ordered by what the days around the day load.
+3. **A session written from the athlete's words** (`POST /sessions/compose`,
+   `src/session_composer.py`): a model composes from the exercises the settings allow, the
+   engine validates, fills and loads it; Another, Change it, Keep in My sessions. Behind
+   `SESSION_COMPOSER` (default `dev`) with a daily cap (`migrations/016`).
+
+Still to do:
+- **Run `migrations/016_session_compositions.sql` on production** (after
+  `scripts/backup_prod.sh`; the store creates the table lazily without its policy until then).
+- **One real call, then open it up.** Every test scripts the model; read a handful of real
+  sessions (quality, seconds, tokens in `session_compositions.usage`) before `SESSION_COMPOSER=all`.
+- Add in Program ▸ Preview's draft (the options and the composer read the stored program's
+  neighbouring days; a draft's are not on the server).
+- Add from the watches; a Garmin resync after a phone add.
+- No rules-only fallback: where the model is off, the library is the whole sheet.
+- The session card says "Added" but not "written for you"; the session detail does not draw
+  the writer's reason after it is added.
+
 ## Later
 
 Larger items from the IA review. Each needs a backend step first; none is

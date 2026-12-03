@@ -134,6 +134,44 @@ def require_builder(f):
     return wrapper
 
 
+# Described sessions (src/session_composer.py, roadmap 30): its own switch, so
+# it can be opened to every athlete without opening the method builder.
+# SESSION_COMPOSER = off | dev (the default: the `dev` role) | all; local dev is
+# allowed unless it is off. The model's key is a second condition.
+def _composer_mode() -> str:
+    mode = os.environ.get('SESSION_COMPOSER', '').strip().lower() or 'dev'
+    return mode if mode in _BUILDER_MODES else 'dev'
+
+
+def _composer_allowed() -> bool:
+    mode = _composer_mode()
+    if mode == 'off':
+        return False
+    if mode == 'all' or not os.environ.get('SUPABASE_URL'):
+        return True
+    from src import auth as _auth
+    return _auth.has_role('dev')
+
+
+def _composer_state(user_id: str) -> dict:
+    """Whether the signed-in athlete can describe a session now, for the Add
+    Session sheet: `{available, reason, daily, remaining}` — `reason` one of
+    `not_enabled`, `no_model_key`, `daily_limit`."""
+    from src import session_compose_store, session_composer
+    daily = session_composer.daily_limit()
+    if not _composer_allowed():
+        return {'available': False, 'reason': 'not_enabled', 'daily': daily, 'remaining': 0}
+    if not os.environ.get('ANTHROPIC_API_KEY'):
+        return {'available': False, 'reason': 'no_model_key', 'daily': daily, 'remaining': 0}
+    remaining = max(0, daily - session_compose_store.count(user_id, _user_today(user_id)))
+    return {'available': remaining > 0, 'reason': None if remaining else 'daily_limit',
+            'daily': daily, 'remaining': remaining}
+
+
+_COMPOSING: set = set()          # athletes with a described session in flight (one process: see CLAUDE.md)
+_COMPOSING_LOCK = threading.Lock()
+
+
 def require_methods(f):
     """Gate for what an athlete does with a method they hold — rename it,
     remove it, save one shared with them: no model is called, so it needs no
@@ -3262,6 +3300,8 @@ def generate_session():
     """
     import traceback as _tb
     body = request.get_json(silent=True) or {}
+    if body.get('add'):
+        body = _add_profile_defaults(body)
     try:
         return _generate_session_inner(body)
     except Exception as e:
@@ -3270,6 +3310,42 @@ def generate_session():
             import json as _json
             _f.write(f'session-generate body: {_json.dumps(body)}\n{msg}\n---\n')
         raise
+
+
+def _add_settings(overrides: dict | None, custom_injury_flags: list | None = None) -> dict:
+    """The settings a one-off session runs on for the signed-in athlete
+    (`session_add.effective`): their profile, the stored program's session
+    length, and what the sheet changed for this session over them."""
+    from src import session_add
+    from src.db import get_user_profile, get_user_program
+    try:
+        profile = get_user_profile(g.user_id) or {}
+    except Exception:  # noqa: BLE001 — no profile to read: the defaults, named in `assumed`
+        profile = {}
+    try:
+        program = ((get_user_program(g.user_id) or {}).get('currentProgram') or {}).get('constraints') or {}
+    except Exception:  # noqa: BLE001
+        program = {}
+    return session_add.effective(profile, overrides, program, custom_injury_flags)
+
+
+def _add_profile_defaults(body: dict) -> dict:
+    """An add whose body leaves a setting out takes the athlete's profile for
+    it. The phone sent only minutes and fatigue until 1.60, and the route
+    assumed an intermediate with a barbell gym; what a body does say stands."""
+    sent = dict(body.get('constraints') or {})
+    try:
+        settings = _add_settings(None)
+    except Exception:  # noqa: BLE001 — never fail an add for its defaults
+        return body
+    out = dict(body)
+    out['constraints'] = {**settings['constraints'], **sent}
+    if 'custom_injury_flags' not in body:
+        # The profile's own custom injuries, for the flags this session keeps:
+        # a client that sends the ids (the phone) need not send what they mean.
+        kept = set(out['constraints'].get('injury_flags') or [])
+        out['custom_injury_flags'] = [f for f in settings['custom_injury_flags'] if f['id'] in kept]
+    return out
 
 
 def _prog_model_for(modality: str, body: dict, data: dict) -> str:
@@ -3408,22 +3484,10 @@ def _generate_session_inner(body):
         # written, in any phase they name, within the session's time (else the
         # shortest), one at random so Try Again offers another.
         import random
-        from src import standard_tests
-        from src.generator import _fits_as_written
-        def _probe_add(a, kind):
-            return populate_session({'modality': a.get('modality')}, goal, constraints, lib['exercises'],
-                                    archetypes_filtered, merged_injury_flags, kind, week_in_phase,
-                                    forced_archetype=a, exercises_by_package=lib.get('exercises_by_package'),
-                                    policy=policy, level_seeds=lib.get('level_seeds'),
-                                    exclude_exercise_ids=phase_excluded, pinned_lifts=None, unfilled_cache={})
-        fits = []
-        for a in archetypes_filtered:
-            if a.get('modality') != modality or standard_tests.is_test_only(a):
-                continue
-            kinds = a.get('applicable_phases') or [phase]
-            kind = phase if phase in kinds else kinds[0]
-            if _fits_as_written(a, constraints, kind, lambda x, k=kind: _probe_add(x, k)):
-                fits.append((a, kind))
+        from src import session_add
+        fits = [(a, kind) for a, kind, misfit in session_add.survey(
+                    data, constraints, merged_injury_flags, phase, week_in_phase,
+                    exclude=phase_excluded, modality=modality) if misfit is None]
         if body.get('list_candidates'):
             # Every session that fits, for a caller that lets the athlete pick
             # (a temporary change's stand-ins) instead of one at random.
@@ -3530,6 +3594,161 @@ def _generate_session_inner(body):
     })
 
 
+def _add_target(body: dict) -> tuple[list, int, str | None, dict]:
+    """(stored weeks, week index, day name, the week) an add is for, from the
+    body's `week_index` + `day`. A draft's day (nothing stored) has no weeks
+    to read around it."""
+    from src.db import get_user_program
+    try:
+        weeks = ((get_user_program(g.user_id) or {}).get('currentProgram') or {}).get('weeks') or []
+    except Exception:  # noqa: BLE001
+        weeks = []
+    try:
+        index = int(body.get('week_index'))
+    except (TypeError, ValueError):
+        index = -1
+    week = weeks[index] if 0 <= index < len(weeks) else {}
+    return weeks, index, body.get('day'), week
+
+
+def _add_library(body: dict, settings: dict) -> tuple[dict, dict]:
+    """(the library document, what the days around the target day load)."""
+    from src import session_add
+    data = loader.load_all_data()
+    constraints = dict(settings['constraints'])
+    _fill_sex(constraints)
+    flags = {**data['injury_flags'], **{f['id']: f for f in settings['custom_injury_flags']}}
+    weeks, index, day, week = _add_target(body)
+    phase = body.get('phase') or week.get('phase') or 'base'
+    near = session_add.neighbours(weeks, index, day, data['modalities']) if index >= 0 and day else []
+    found = session_add.survey(data, constraints, flags, phase, body.get('week_in_phase') or 1)
+    try:
+        from src.db import get_user_program
+        goal = ((get_user_program(g.user_id) or {}).get('currentProgram') or {}).get('goal') or {}
+    except Exception:  # noqa: BLE001
+        goal = {}
+    doc = session_add.document(
+        found, data, constraints,
+        {fid: (f.get('name') or f.get('description') or fid.replace('_', ' ')) for fid, f in flags.items()},
+        {p.get('id'): p.get('name') for p in loader.load_philosophies()},
+        goal.get('primary_sources') or [], session_add.own_package_ids(), near)
+    return doc, session_add.day_loaded(near)
+
+
+@app.post('/api/sessions/add-options')
+@require_auth
+def session_add_options():
+    """What the athlete can add to a day, on which settings (src/session_add.py).
+
+    Body `{week_index?, day?, phase?, week_in_phase?, overrides?: {equipment,
+    injury_flags, training_level, session_time_minutes, fatigue_state},
+    custom_injury_flags?}`. Answers the settings (`constraints`, the
+    `profile`'s own, which keys `differs`, what was `assumed`), what the days
+    around the day load (`day`), every session in view with whether it fits
+    and why not (`sessions`, `kinds`, `packages`), and whether a session can
+    be described (`compose`). The profile is never written."""
+    from src import session_add
+    body = request.get_json(silent=True) or {}
+    try:
+        settings = _add_settings(body.get('overrides'), body.get('custom_injury_flags'))
+    except session_add.Invalid as exc:
+        return jsonify({'detail': str(exc)}), 422
+    library, day = _add_library(body, settings)
+    return jsonify({**{k: settings[k] for k in ('constraints', 'profile', 'differs', 'assumed')},
+                    'customInjuryFlags': settings['custom_injury_flags'],
+                    'day': day, **library, 'compose': _composer_state(g.user_id)})
+
+
+_COMPOSE_WORDS = {
+    'not_enabled': 'Describing a session is not available for this account. Pick one from the library.',
+    'no_model_key': 'Sessions cannot be written from a description right now. Pick one from the library.',
+    'daily_limit': "You have used today's described sessions. Pick one from the library, or come back tomorrow.",
+}
+
+
+@app.post('/api/sessions/compose')
+@require_auth
+def compose_session():
+    """A one-off session written from the athlete's words (src/session_composer.py).
+
+    Body `{description, intensity?, overrides?, custom_injury_flags?,
+    week_index?, day?, phase?, previous?: {draft, feedback?}}` → 200
+    `{session, draft, why, compose}`: the session as an add answers it
+    (`added`, `generated`, its archetype inline), the hand-built draft it was
+    read from (what "Keep in My sessions" posts to /manual/sessions) and the
+    model's sentence. Nothing is stored. 422 `{detail, reasons}` for words
+    that are no session or a draft the engine refuses; 403 `not_enabled`;
+    429 `busy` (one a athlete at a time) or `daily_limit`; 503
+    `composer_unavailable`."""
+    from src import refusals, session_add, session_compose_store, session_composer
+    body = request.get_json(silent=True) or {}
+    user_id = g.user_id
+    state = _composer_state(user_id)
+    if not state['available']:
+        code = state['reason']
+        status = {'not_enabled': 403, 'no_model_key': 503, 'daily_limit': 429}[code]
+        return jsonify({'error': 'composer_unavailable' if code == 'no_model_key' else code,
+                        'detail': _COMPOSE_WORDS[code], 'compose': state}), status
+    asked, problem = session_composer.read_request(body)
+    if asked is None:
+        return jsonify({'detail': problem, 'reasons': [refusals.reason(
+            'COMPOSE_REQUEST', problem, cause='request')]}), 422
+    try:
+        settings = _add_settings(body.get('overrides'), body.get('custom_injury_flags'))
+    except session_add.Invalid as exc:
+        return jsonify({'detail': str(exc)}), 422
+    with _COMPOSING_LOCK:
+        if user_id in _COMPOSING:
+            return jsonify({'error': 'busy', 'busy': True,
+                            'detail': 'A session is still being written. Give it a moment.'}), 429
+        _COMPOSING.add(user_id)
+    today = _user_today(user_id)
+    try:
+        data = loader.load_all_data()
+        constraints = dict(settings['constraints'])
+        _fill_sex(constraints)
+        flags = {**data['injury_flags'], **{f['id']: f for f in settings['custom_injury_flags']}}
+        weeks, index, day, week = _add_target(body)
+        near = session_add.neighbours(weeks, index, day, data['modalities']) if index >= 0 and day else []
+        phase = body.get('phase') or week.get('phase') or 'base'
+        try:
+            made = session_composer.compose(asked, data, constraints, flags,
+                                            session_add.day_loaded(near)['text'], phase)
+        except session_composer.Declined as exc:
+            session_compose_store.record(user_id, today, asked['description'], 'declined')
+            return jsonify({'detail': str(exc), 'compose': _composer_state(user_id),
+                            'reasons': [refusals.reason('COMPOSE_DECLINED', str(exc), cause='request')]}), 422
+        except session_composer.Unbuildable as exc:
+            session_compose_store.record(user_id, today, asked['description'], 'unbuildable',
+                                         usage=getattr(exc, 'usage', None))
+            text = 'That session could not be written for your settings. Try other words, or pick one from the library.'
+            return jsonify({'detail': text, 'compose': _composer_state(user_id),
+                            'reasons': [refusals.reason('COMPOSE_UNBUILDABLE', text, cause='method',
+                                                        needs={'problems': exc.problems})]}), 422
+        except session_composer.ModelError as exc:
+            app.logger.warning('session compose: %s (%s)', exc.code, exc)
+            return jsonify({'error': 'composer_unavailable', 'detail': exc.message}), 503
+        session_compose_store.record(user_id, today, asked['description'], 'composed', made['model'], made['usage'])
+        populated = made['session']
+        arch = populated.get('archetype') or {}
+        icon = _session_icon.session_icon(populated)
+        cleaned = [_clean_exercise_assignment(ea) for ea in populated.get('exercises', [])]
+        blocks = _session_blocks.for_session({'archetype': arch, 'exercises': cleaned})
+        session = {
+            'modality': arch.get('modality'), 'archetype': arch,
+            **({'icon': icon} if icon else {}), **({'blocks': blocks} if blocks else {}),
+            'added': True,
+            'generated': {'description': asked['description'], **({'why': made['why']} if made['why'] else {})},
+            'provenance': {'package': None, 'borrowed': False, 'generated': True},
+            'is_deload': False, 'duration_min': arch.get('duration_estimate_minutes'), 'exercises': cleaned,
+        }
+        return jsonify({'session': session, 'draft': made['draft'], 'why': made['why'],
+                        'compose': _composer_state(user_id)})
+    finally:
+        with _COMPOSING_LOCK:
+            _COMPOSING.discard(user_id)
+
+
 @app.post('/api/exercises/substitute')
 @require_auth
 def substitute_exercise():
@@ -3573,6 +3792,11 @@ def substitute_exercise():
     session_role = slot_role
     archetype_id, slot_role = source_slot(archetype_id, slot_role)
     arch = next((a for a in data['archetypes'] if a.get('id') == archetype_id), None)
+    if arch is None and str(archetype_id).startswith('gen_'):
+        # A session written from the athlete's words (src/session_composer.py)
+        # names each movement itself; no slot of it is open to a swap.
+        return jsonify({'detail': 'This session was written from your description, movement by movement. '
+                                  'Add another and say what to change.'}), 422
     if arch is None:
         return jsonify({'detail': f'Archetype {archetype_id!r} not found'}), 404
     if _stored_contract(body.get('lane_key'), arch.get('_package')):
@@ -5170,21 +5394,8 @@ def _temporary_served(program: dict, today: _date) -> list:
 def _temporary_neighbours(weeks: list, week_index: int, day: str) -> list:
     """The heavily loaded regions (src/recovery_regions.py) of the sessions on
     the day before and the day after, across the week's edge."""
-    from src import recovery_regions
-    from src.workout_matcher import DAY_NAMES
-    modalities = loader.load_all_data()['modalities']
-    at = week_index * 7 + DAY_NAMES.index(day)
-    out = []
-    for n in (at - 1, at + 1):
-        wi, offset = divmod(n, 7)
-        if n < 0 or wi >= len(weeks):
-            continue
-        for other in (weeks[wi].get('schedule') or {}).get(DAY_NAMES[offset]) or []:
-            try:
-                out.append(recovery_regions.heavy(recovery_regions.session_load(other, modalities)))
-            except Exception:  # noqa: BLE001 — a session with nothing to read loads nothing
-                continue
-    return out
+    from src import session_add
+    return session_add.neighbours(weeks, week_index, day, loader.load_all_data()['modalities'])
 
 
 def _temporary_candidates(session: dict, week: dict, constraints: dict, neighbours: list | None = None,
@@ -5193,7 +5404,7 @@ def _temporary_candidates(session: dict, week: dict, constraints: dict, neighbou
     method cannot run: the same modality first, then its family's others;
     within a kind, the ones that load least what the days around it load
     heavily (`neighbours`), then the closest to its length."""
-    from src import recovery_regions
+    from src import session_add
     from src.analytics import families as _families
     modality = session.get('modality')
     if not modality:
@@ -5210,14 +5421,7 @@ def _temporary_candidates(session: dict, week: dict, constraints: dict, neighbou
     by_id = {a.get('id'): a for a in data['archetypes']}
 
     def clash(candidate) -> int:
-        arch = by_id.get(candidate.get('archetype_id'))
-        if not arch or not neighbours:
-            return 0
-        try:
-            regions = recovery_regions.heavy(recovery_regions.archetype_load(arch, data['exercises'], data['modalities']))
-        except Exception:  # noqa: BLE001
-            return 0
-        return sum(len(regions & near) for near in neighbours)
+        return session_add.clash(by_id.get(candidate.get('archetype_id')), data, neighbours)
     out, seen = [], set()
     for rank, kind in enumerate([modality] + related):
         resp = _generate_session_inner({

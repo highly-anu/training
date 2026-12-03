@@ -1,6 +1,6 @@
 import { Spinner } from '@/components/ui/spinner'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Clock, Plus, RefreshCw, Search } from 'lucide-react'
+import { ChevronDown, ChevronUp, Clock, RefreshCw, Search } from 'lucide-react'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -20,14 +20,14 @@ import { useArchetypes } from '@/api/archetypes'
 import { useGenerateSession } from '@/api/programs'
 import { useProgramStore } from '@/store/programStore'
 import { cn } from '@/lib/utils'
-import { MODALITY_COLORS } from '@/lib/modalityColors'
-import type { Archetype, EquipmentId, FatigueState, GeneratedProgram, InjuryFlagId, ModalityId, Session, WeekData } from '@/api/types'
+import { addRefusal } from '@/lib/addSession'
+import type { Archetype, EquipmentId, FatigueState, GeneratedProgram, InjuryFlagId, Session, WeekData } from '@/api/types'
 
 interface ReplaceSessionSheetProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** The session replaced; none when adding. */
-  session?: Session
+  /** The session replaced. */
+  session: Session
   weekIndex: number
   weekData: WeekData
   day: string
@@ -35,14 +35,10 @@ interface ReplaceSessionSheetProps {
   program: GeneratedProgram
   /** A draft program (the preview): the new session goes here instead of the active program. */
   onReplace?: (session: Session) => void
-  /** `add`: a session the athlete adds on the fly to `day` (a rest day's
-   *  mobility) — any package, any kind, an extra that counts once done. */
-  mode?: 'replace' | 'add'
 }
 
-/** The kinds offered first when adding: what a rest day usually takes. */
-const ADD_KINDS: ModalityId[] = ['mobility', 'movement_skill', 'aerobic_base', 'durability', 'rehab']
-
+/** Replace one planned session with another of its kind. Adding a session is
+ *  `add/AddSessionSheet`. */
 export function ReplaceSessionSheet({
   open,
   onOpenChange,
@@ -53,14 +49,10 @@ export function ReplaceSessionSheet({
   sessionIndex,
   program,
   onReplace,
-  mode = 'replace',
 }: ReplaceSessionSheetProps) {
-  const adding = mode === 'add'
   const storeReplaceSession = useProgramStore((s) => s.replaceSession)
-  const addSession = useProgramStore((s) => s.addSession)
-  const [kind, setKind] = useState<ModalityId>(session?.modality ?? 'mobility')
-  const [tab, setTab] = useState(adding ? 'generate' : 'browse')
-  const modality = adding ? kind : (session?.modality ?? kind)
+  const [tab, setTab] = useState('browse')
+  const modality = session.modality
   const replaceSession = (w: number, d: string, i: number, s: Session) =>
     onReplace ? onReplace(s) : storeReplaceSession(w, d, i, s)
   const generateSession = useGenerateSession()
@@ -124,14 +116,13 @@ export function ReplaceSessionSheet({
     goalId: program.goal?.id,
     modality,
     // A composed program's session runs its own track's phase and framework.
-    phase: session?.phase ?? weekData.phase,
-    weekInPhase: session?.week_in_phase ?? weekData.week_in_phase,
-    isDeload: session?.lane_key ? !!session.is_deload : weekData.is_deload,
-    phaseId: session?.phase_id ?? weekData.phase_id,
-    frameworkId: session?.framework ?? weekData.framework,
-    laneKey: adding ? undefined : session?.lane_key,
+    phase: session.phase ?? weekData.phase,
+    weekInPhase: session.week_in_phase ?? weekData.week_in_phase,
+    isDeload: session.lane_key ? !!session.is_deload : weekData.is_deload,
+    phaseId: session.phase_id ?? weekData.phase_id,
+    frameworkId: session.framework ?? weekData.framework,
+    laneKey: session.lane_key,
     constraints: effectiveConstraints,
-    ...(adding ? { add: true } : {}),
   }
 
   function handleArchetypeClick(arch: Archetype) {
@@ -152,8 +143,7 @@ export function ReplaceSessionSheet({
 
   function handleConfirm() {
     if (!pendingSession) return
-    if (adding) addSession(weekIndex, day, pendingSession)
-    else replaceSession(weekIndex, day, sessionIndex ?? 0, pendingSession)
+    replaceSession(weekIndex, day, sessionIndex ?? 0, pendingSession)
     onOpenChange(false)
   }
 
@@ -177,35 +167,12 @@ export function ReplaceSessionSheet({
       <SheetContent side="right" className="sm:max-w-md flex flex-col p-0">
         <SheetHeader className="px-5 py-4 border-b shrink-0">
           <SheetTitle className="flex items-center gap-2">
-            {adding ? <Plus className="size-4" /> : <RefreshCw className="size-4" />}
-            {adding ? 'Add a session' : 'Replace Session'}
+            <RefreshCw className="size-4" /> Replace Session
           </SheetTitle>
-          {adding ? (
-            <div className="space-y-2 mt-1">
-              <p className="text-xs text-muted-foreground">
-                {day} — an extra: it counts once you do it, and you can remove it.
-              </p>
-              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Kind of session">
-                {ADD_KINDS.map((k) => (
-                  <button key={k} type="button" role="radio" aria-checked={kind === k}
-                    onClick={() => { setKind(k); setPendingSession(null); setSelectedArchId(null); generateSession.reset() }}
-                    className={cn('rounded-full border px-2.5 py-1 text-xs transition-colors',
-                      kind === k ? 'border-primary/60 bg-primary/10 text-foreground'
-                                 : 'border-border text-muted-foreground hover:border-primary/40')}
-                    style={kind === k ? { borderLeftColor: MODALITY_COLORS[k].hex, borderLeftWidth: 3 } : undefined}>
-                    {MODALITY_COLORS[k].label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : session && (
-            <div className="flex items-center gap-2 mt-1">
-              <ModalityBadge modality={session.modality} size="sm" />
-              <span className="text-xs text-muted-foreground truncate">
-                {session.archetype?.name}
-              </span>
-            </div>
-          )}
+          <div className="flex items-center gap-2 mt-1">
+            <ModalityBadge modality={session.modality} size="sm" />
+            <span className="text-xs text-muted-foreground truncate">{session.archetype?.name}</span>
+          </div>
         </SheetHeader>
 
         <div className="flex-1 flex flex-col overflow-hidden">
@@ -393,11 +360,9 @@ export function ReplaceSessionSheet({
 
           {/* Error state */}
           {generateSession.isError && !pendingSession && (
-            <div className="mx-5 mb-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
-              {adding && generateSession.error instanceof Error && generateSession.error.message
-                ? generateSession.error.message
-                : 'Failed to generate session. Check API connection and try again.'}
-            </div>
+            <p role="alert" className="mx-5 mb-4 text-xs text-warn">
+              {addRefusal(generateSession.error, 'That session could not be found. Check your connection and try again.')}
+            </p>
           )}
 
           </>)}
@@ -406,12 +371,12 @@ export function ReplaceSessionSheet({
           {pendingSession && (
             <SessionPreviewPanel
               session={pendingSession}
-              confirmLabel={adding ? 'Add session' : 'Replace session'}
+              confirmLabel="Replace session"
               onConfirm={handleConfirm}
               onBack={handleBack}
               onSearchAgain={selectedArchId ? undefined : handleSearchAgain}
               searching={generateSession.isPending}
-              error={generateSession.isError && generateSession.error instanceof Error ? generateSession.error.message : null}
+              error={generateSession.isError ? addRefusal(generateSession.error) : null}
             />
           )}
         </div>

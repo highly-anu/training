@@ -7,7 +7,7 @@ import { ArrowRight, Clock, Dumbbell, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { WorkoutIcon } from '@/components/icons/WorkoutIcon'
 import { ModalityBadge } from '@/components/shared/ModalityBadge'
-import { ReplaceSessionSheet } from '@/components/session/ReplaceSessionSheet'
+import { AddSessionSheet } from '@/components/session/add/AddSessionSheet'
 import { useProfileStore } from '@/store/profileStore'
 import type { GeneratedProgram } from '@/api/types'
 import { COMPLETION } from '@/lib/completionColors'
@@ -33,8 +33,8 @@ export function TodaySession({ program, weekIndex }: TodaySessionProps) {
         <Plus className="size-3.5 mr-1.5" /> Add a session
       </Button>
       {adding && (
-        <ReplaceSessionSheet open mode="add" onOpenChange={(o) => !o && setAdding(false)}
-          weekIndex={weekIndex} weekData={weekData} day={today} program={program} />
+        <AddSessionSheet open onOpenChange={(o) => !o && setAdding(false)}
+          weekIndex={weekIndex} weekData={weekData} day={today} />
       )}
     </>
   )

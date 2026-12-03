@@ -574,9 +574,27 @@ struct AnyCodable: Codable {
 struct GenerateSessionConstraints: Encodable {
     let sessionTimeMinutes: Int
     let fatigueState: String
+    /// The athlete's own equipment, injuries and level. Until 1.60 the phone
+    /// sent none and the server assumed an intermediate with a barbell gym;
+    /// nil leaves a setting to the server (an add reads the profile).
+    var equipment: [String]? = nil
+    var injuryFlags: [String]? = nil
+    var trainingLevel: String? = nil
     enum CodingKeys: String, CodingKey {
         case sessionTimeMinutes = "session_time_minutes"
         case fatigueState       = "fatigue_state"
+        case equipment
+        case injuryFlags        = "injury_flags"
+        case trainingLevel      = "training_level"
+    }
+
+    init(sessionTimeMinutes: Int, fatigueState: String, equipment: [String]? = nil,
+         injuryFlags: [String]? = nil, trainingLevel: String? = nil) {
+        self.sessionTimeMinutes = sessionTimeMinutes
+        self.fatigueState = fatigueState
+        self.equipment = equipment
+        self.injuryFlags = injuryFlags
+        self.trainingLevel = trainingLevel
     }
 }
 
