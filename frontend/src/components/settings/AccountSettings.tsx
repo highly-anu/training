@@ -4,18 +4,40 @@ import { useNavigate } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { apiClient } from '@/api/client'
+import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/store/authStore'
 import { SharedLinksCard } from '@/components/share/SharedLinksCard'
 
 /**
  * Settings → Account: who is signed in, the saved accounts to switch
- * between, and sign-out. Lived on Profile ▸ Athlete until Settings existed;
+ * between, sign-out and deleting the account — both asked first
+ * (frontend-design §11.6). Lived on Profile ▸ Athlete until Settings existed;
  * an account is configuration, not something about the athlete's training.
  */
 export function AccountSettings() {
   const navigate = useNavigate()
   const { user, savedAccounts, signOutCurrent, switchToAccount } = useAuthStore()
   const [switching, setSwitching] = useState(false)
+  const [confirmSignOut, setConfirmSignOut] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+
+  // The rows go first, then the session: a failure leaves the athlete signed in to try again.
+  const deleteAccount = async () => {
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await apiClient.delete('/account')
+      await signOutCurrent()
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : 'Could not delete the account. Try again.')
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   return (
     <ScrollPanel>
@@ -61,7 +83,7 @@ export function AccountSettings() {
               <span className="text-xs text-muted-foreground">Local development — no account.</span>
             )}
             {user && (
-              <Button variant="ghost" size="sm" onClick={signOutCurrent} className="h-8 text-xs text-muted-foreground hover:text-destructive">
+              <Button variant="ghost" size="sm" onClick={() => setConfirmSignOut(true)} className="h-8 text-xs text-muted-foreground hover:text-destructive">
                 <LogOut className="size-3.5 mr-1.5" /> Sign out
               </Button>
             )}
@@ -77,6 +99,44 @@ export function AccountSettings() {
           <h3 className="text-xs uppercase tracking-wider text-muted-foreground/50 font-medium">Sharing</h3>
           <SharedLinksCard />
         </div>
+
+        {user && supabase && (
+          <div className="space-y-3">
+            <h3 className="text-xs uppercase tracking-wider text-muted-foreground/50 font-medium">Delete account</h3>
+            <div className="rounded-lg border border-border/30 bg-card/40 p-4 space-y-3">
+              <p className="text-xs text-muted-foreground max-w-prose">
+                Deletes this account and everything stored with it: programs, logs, workouts, health data and
+                connections. It can't be undone.
+              </p>
+              <Button variant="destructive" size="sm" loading={deleting} onClick={() => setConfirmDelete(true)}>
+                Delete account…
+              </Button>
+              {deleteError && <p role="alert" className="text-xs text-bad">{deleteError}</p>}
+            </div>
+          </div>
+        )}
+
+        <ConfirmDialog
+          open={confirmSignOut}
+          onOpenChange={setConfirmSignOut}
+          title="Sign out?"
+          description={
+            savedAccounts.length > 1
+              ? 'This browser forgets this account and switches to another you saved. Nothing stored with the account is removed.'
+              : 'This browser forgets this account. Nothing stored with it is removed; sign in again to carry on.'
+          }
+          confirmLabel="Sign out"
+          onConfirm={() => void signOutCurrent()}
+        />
+        <ConfirmDialog
+          open={confirmDelete}
+          onOpenChange={setConfirmDelete}
+          title="Delete your account?"
+          description="Your programs, logs, workouts, health data and connections are deleted for good. Apple Health and your watches keep their own copies."
+          confirmLabel="Delete account"
+          destructive
+          onConfirm={() => void deleteAccount()}
+        />
       </div>
     </ScrollPanel>
   )

@@ -1629,7 +1629,9 @@ for accounts made on the web.
 
 **Settings ▸ Account** (`AccountSection`): the email — "Hidden email (Apple)"
 for a relay address — with how the account signs in, *Sign Out*, and
-*Delete Account…*, a sheet confirmed by typing DELETE.
+*Delete Account…*, a sheet armed by typing DELETE. Both ask in a confirmation
+dialog before anything happens: Sign Out on its row, Delete Account on the
+sheet's button.
 
 
 ### 6.30 Workout Complete
