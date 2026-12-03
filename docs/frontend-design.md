@@ -1698,7 +1698,7 @@ index). The program's saves go one at a time (`programStore.persistProgram`), ea
 revision the one before left, so an Undo pressed at once is not refused as stale.
 
 An action that cannot be undone from here — disconnecting an account, replacing a program,
-removing a session —
+removing a session, signing out, deleting the account (Settings ▸ Account) —
 asks through `<ConfirmDialog>`: the title is the question, the description says what stops
 and what stays, the confirm button carries the verb.
 
