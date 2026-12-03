@@ -30,7 +30,9 @@ import { useProgramStore } from '@/store/programStore'
 import { hasSessionMatch, sessionKeyVariants } from '@/lib/sessionMatching'
 import type { Session, WeekData, WorkoutMatch } from '@/api/types'
 import { COMPLETION } from '@/lib/completionColors'
-import { moveTargets, type MoveWeekTargets } from '@/lib/programEdits'
+import { moveTargets, removeSessionWords, type MoveWeekTargets } from '@/lib/programEdits'
+import { RemoveSessionDialog, type RemoveTarget } from '@/components/session/RemoveSession'
+import { useRemoveRule } from '@/lib/useRemoveRule'
 import { programDayDate } from '@/lib/programDates'
 import { Tip } from '@/components/shared/Tip'
 import { AddSessionSheet } from '@/components/session/add/AddSessionSheet'
@@ -70,6 +72,8 @@ interface SessionCardProps {
   /** The other days of its own week it may move to; every one when not given. */
   ownDays?: string[]
   onMove: (toDay: string, toWeek?: MoveWeekTargets) => void
+  /** Asks to remove the session; none when it may not go (`canRemoveSession`). */
+  onRemove?: () => void
 }
 
 /**
@@ -91,6 +95,7 @@ function SessionCard({
   otherWeeks = [],
   ownDays = DAYS.filter((d) => d !== day),
   onMove,
+  onRemove,
 }: SessionCardProps) {
   const colors = MODALITY_COLORS[session.modality]
   const exercises = mainExercises(session)
@@ -206,6 +211,14 @@ function SessionCard({
                     {week.label}
                   </DropdownMenuItem>
                 ))}
+              </>
+            )}
+            {onRemove && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem destructive onSelect={onRemove}>
+                  {removeSessionWords(session, day).item}
+                </DropdownMenuItem>
               </>
             )}
           </DropdownMenuContent>
@@ -584,6 +597,8 @@ function WeekGrid({ weekData, weekIndex, selectedDay, onDaySelect }: WeekOvervie
   const moveSession = useProgramStore(s => s.moveSession)
   const currentProgram = useProgramStore(s => s.currentProgram)
   const targetsFor = useMoveRule()
+  const mayRemove = useRemoveRule()
+  const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null)
 
   function hasLinkedWorkout(weekNum: number, day: string, si: number, matches: WorkoutMatch[]): boolean {
     return hasSessionMatch(
@@ -663,6 +678,9 @@ function WeekGrid({ weekData, weekIndex, selectedDay, onDaySelect }: WeekOvervie
                     onOpen={() => onDaySelect?.(isSelected ? null : day)}
                     otherWeeks={targets.others}
                     ownDays={targets.own}
+                    onRemove={mayRemove(weekIndex, day, si)
+                      ? () => setRemoveTarget({ weekIndex, day, index: si, session })
+                      : undefined}
                     onMove={(toDay, toWeek) => {
                       const name = session.archetype?.name ?? 'Session'
                       // Asked again at the time of the move, as a drop is.
@@ -707,6 +725,16 @@ function WeekGrid({ weekData, weekIndex, selectedDay, onDaySelect }: WeekOvervie
         })}
       </div>
       </div>
+
+      <RemoveSessionDialog
+        target={removeTarget}
+        onClose={() => setRemoveTarget(null)}
+        onRemoved={(removed) => {
+          announce(`${removed.session.archetype?.name ?? 'Session'} removed from ${removed.day}.`)
+          // The day's last session gone: nothing of it is left to show.
+          if (selectedDay === removed.day && (weekData?.schedule[removed.day]?.length ?? 0) <= 1) onDaySelect?.(null)
+        }}
+      />
 
       {addDay && weekData && currentProgram && (
         <AddSessionSheet open onOpenChange={(o) => !o && setAddDay(null)}

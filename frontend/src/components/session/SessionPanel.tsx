@@ -1,6 +1,5 @@
 import { DoneMark } from '@/components/shared/DoneMark'
 import { announce } from '@/lib/announce'
-import { toast } from '@/lib/toast'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, Circle, RefreshCw, Activity, Trash2 } from 'lucide-react'
@@ -11,6 +10,8 @@ import { SessionHeader } from '@/components/session/SessionHeader'
 import { ShareButton } from '@/components/share/ShareButton'
 import { sessionCalendarDate } from '@/lib/workoutMatcher'
 import { ReplaceSessionSheet } from '@/components/session/ReplaceSessionSheet'
+import { RemoveSessionDialog, type RemoveTarget } from '@/components/session/RemoveSession'
+import { useRemoveRule } from '@/lib/useRemoveRule'
 import { SwapExerciseSheet } from '@/components/session/SwapExerciseSheet'
 import { ExerciseRow } from '@/components/session/ExerciseRow'
 import { SessionExercises } from './SessionExercises'
@@ -44,8 +45,8 @@ interface SessionPanelProps {
  * in the other.
  */
 export function SessionPanel({ program, weekData, weekIndex, day, compact = false }: SessionPanelProps) {
-  const removeSession = useProgramStore((s) => s.removeSession)
-  const addSession = useProgramStore((s) => s.addSession)
+  const mayRemove = useRemoveRule()
+  const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null)
   const sessions = weekData.schedule[day] ?? []
   const sessionKey = `${weekData.week_number}-${day}`
 
@@ -154,14 +155,11 @@ export function SessionPanel({ program, weekData, weekIndex, day, compact = fals
                       Workout
                     </Link>
                   )}
-                  {session.added && !complete && (
-                    // Only an extra the athlete added can go; the plan's sessions stay.
+                  {mayRemove(weekIndex, day, si) && (
+                    // It asks first: an added session just goes, the program's own with a warning.
                     <Button variant="ghost" size="sm"
-                      onClick={() => {
-                        removeSession(weekIndex, day, si)
-                        toast.undo('Session removed', { undo: () => addSession(weekIndex, day, session, si) })
-                      }}
-                      aria-label="Remove this added session">
+                      onClick={() => setRemoveTarget({ weekIndex, day, index: si, session })}
+                      aria-label={session.added ? 'Remove this added session' : 'Remove this session from the program'}>
                       <Trash2 className="size-3.5 mr-1.5" />
                       Remove
                     </Button>
@@ -259,6 +257,8 @@ export function SessionPanel({ program, weekData, weekIndex, day, compact = fals
           exerciseIndex={swapTarget.ei}
         />
       )}
+
+      <RemoveSessionDialog target={removeTarget} onClose={() => setRemoveTarget(null)} />
 
       {replaceTarget && (
         <ReplaceSessionSheet

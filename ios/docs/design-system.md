@@ -2105,8 +2105,8 @@ Calendar's day row:
   the shortcut (§6.51).
 
 Per session it offers **Move to Another Day** (`MoveWorkoutSheet`), **Replace**
-(`ReplaceWorkoutSheet`) and, for a session the athlete added that is not done, **Remove
-Added Session** (destructive); a calendar row with several sessions groups them in sections
+(`ReplaceWorkoutSheet`) and **Remove** (destructive): "Remove Added Session" for one the
+athlete added, "Remove from Program" for the program's own; a calendar row with several sessions groups them in sections
 by name. Today or a later day also offers **Add Session**. `SessionDetailView` carries none
 of these — it keeps the exercise swap (one slot). Until 1.38 the long press was the only
 way in and no screen showed an Add button; a tip (§6.52) now points at the "…" once.
@@ -2121,6 +2121,14 @@ have such days, each row its day, date and "Rest day" or its session count
 week the sheet is `.flexible`. The session moves as written, after that day's others
 (`ProgramEdits.movingSession`; `SessionMoveTests`). The web's rule is
 `lib/programEdits.moveTargets`: change both.
+
+**Removing** is offered by `RemoveRule.canRemove` — not for a session that is done or
+linked, one on a day behind the athlete, or one with a done session after it on its day
+(their keys go by place) — and always asks in a confirmation dialog first: an added session
+plainly, the program's own with what the program loses and Move as the other way
+(`RemoveRule.words`; `AddedSessionTests`). The web's copy is `lib/programEdits`'
+`canRemoveSession` and `removeSessionWords`: change both. Debug builds open the question
+with `SIMCTL_CHILD_TC_REMOVE=<week index>-<Day>`.
 
 **Adding** is `AddSessionSheet` (§6.69). **Replacing** is `ReplaceWorkoutSheet`: **Browse**
 (every archetype, picked by hand) and **Search** (another of the session's kind, found from

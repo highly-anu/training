@@ -696,8 +696,15 @@ Kelly Starrett / Built to Move", or "Written from your words" with the writer's 
 exercises in their blocks (§13.12) with each prescription, then **Add session** and
 **Another**. A written session also has **Change it** (a sentence; the last draft goes back
 with it) and, where the account may build sessions, **Keep in My sessions** (the draft posted
-to `/manual/sessions`). An added session carries a dashed "Added" badge on its card, and the
-session panel offers "Remove" while it is undone. A refusal shows the server's sentence.
+to `/manual/sessions`). An added session carries a dashed "Added" badge on its card.
+
+**Removing** a session — one the athlete added or the program's own — is "Remove" on the
+session panel and "Remove…" in the week grid's "…" menu, offered by `canRemoveSession`
+(`lib/programEdits`): not for a session that is done or linked, one on a day behind the
+athlete, or one with a done session after it on its day. It always asks first
+(`components/session/RemoveSession.tsx`, `lib/useRemoveRule.ts`, §11.6): an added session plainly, the program's own
+with what the program loses and Move as the other way (`removeSessionWords`; the phone's copy
+is `RemoveRule`: change both). A refusal shows the server's sentence.
 
 **Replacing** stays `ReplaceSessionSheet`: **Browse** lists every archetype to pick by hand,
 **Search** finds another of the session's kind, and the same preview ends in **Replace
@@ -1690,7 +1697,8 @@ made and `undo` reverses it (an added session: removed, then added again at its 
 index). The program's saves go one at a time (`programStore.persistProgram`), each on the
 revision the one before left, so an Undo pressed at once is not refused as stale.
 
-An action that cannot be undone from here — disconnecting an account, replacing a program —
+An action that cannot be undone from here — disconnecting an account, replacing a program,
+removing a session —
 asks through `<ConfirmDialog>`: the title is the question, the description says what stops
 and what stays, the confirm button carries the verb.
 
@@ -1754,7 +1762,7 @@ of the button (`WeekOverview`'s `SessionCard`, `WorkoutRow`).
 touch it keeps the card's right corner and the menu takes the left, so their 44 px
 targets never share a tap; the drag handle is left to the menu's *Move to*). What a
 row can do beyond its first action is in its "…" menu (`ui/dropdown-menu`): Open · Mark
-complete · Move to a day. Only a pointer's shortcut for something the menu also does may
+complete · Move to a day · Remove. Only a pointer's shortcut for something the menu also does may
 wait — the drag handle — and it takes the class `reveal` inside a `reveal-host`, which
 shows it on hover, on focus within the row, and always where there is no hover.
 

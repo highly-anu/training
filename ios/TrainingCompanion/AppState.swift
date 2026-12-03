@@ -1374,10 +1374,22 @@ final class AppState: ObservableObject {
                                                  session: session).weeks, to: sp)
     }
 
-    /// Removes a session the athlete added (never a planned one).
+    /// Whether a session may be removed (`RemoveRule`): not a done or linked
+    /// one, not one behind the athlete.
+    func canRemoveSession(weekIndex: Int, dayName: String, sessionIndex: Int) -> Bool {
+        guard let program = serverProgram?.currentProgram, let week = program.weeks[safe: weekIndex] else { return false }
+        return RemoveRule.canRemove(program: program, start: programStart, weekIndex: weekIndex, day: dayName,
+                                    sessionIndex: sessionIndex, today: Date()) { i in
+            let key = makeSessionKey(weekNumber: week.weekNumber, dayName: dayName, index: i)
+            return isSessionComplete(key) || linkedWorkout(forSessionKey: key) != nil
+        }
+    }
+
+    /// Removes a session — one the athlete added or the program's own — once
+    /// the screen has asked (`SessionActions`).
     func removeSession(weekIndex: Int, day: String, sessionIndex: Int) {
         guard let sp = serverProgram, let program = sp.currentProgram,
-              program.weeks[safe: weekIndex]?.schedule[day]?[safe: sessionIndex]?.isAdded == true else { return }
+              canRemoveSession(weekIndex: weekIndex, dayName: day, sessionIndex: sessionIndex) else { return }
         commit(weeks: ProgramEdits.removingSession(in: program, weekIndex: weekIndex, day: day,
                                                    sessionIndex: sessionIndex).weeks, to: sp)
     }

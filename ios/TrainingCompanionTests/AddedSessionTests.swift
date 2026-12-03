@@ -2,8 +2,8 @@ import XCTest
 @testable import TrainingCompanion
 
 /// A session the athlete adds on the fly (a rest day's mobility): the request
-/// asks the server for an extra, the edit appends it marked `added` and only an
-/// added one can be removed, and the week's dots count it once it is done
+/// asks the server for an extra, the edit appends it marked `added`, a session is
+/// removed (added or the program's own, `RemoveRule`), and the week's dots count it once it is done
 /// (design-system §6.43; the server's rule is `analytics.context.Context.sessions`).
 final class AddedSessionTests: XCTestCase {
 
@@ -54,12 +54,49 @@ final class AddedSessionTests: XCTestCase {
                        "no such week: unchanged")
     }
 
-    func testOnlyAnAddedSessionIsRemoved() {
+    func testASessionIsRemovedAddedOrPlanned() {
         let added = ProgramEdits.addingSession(in: program, weekIndex: 0, day: "Monday", session: session("mobility"))
         XCTAssertEqual(ProgramEdits.removingSession(in: added, weekIndex: 0, day: "Monday", sessionIndex: 1)
                         .weeks[0].schedule["Monday"]?.count, 1)
         XCTAssertEqual(ProgramEdits.removingSession(in: program, weekIndex: 0, day: "Monday", sessionIndex: 0)
-                        .weeks[0].schedule["Monday"]?.count, 1, "the plan's own session stays")
+                        .weeks[0].schedule["Monday"]?.count, 0, "the program's own session goes too")
+        XCTAssertEqual(ProgramEdits.removingSession(in: program, weekIndex: 0, day: "Monday", sessionIndex: 4)
+                        .weeks[0].schedule["Monday"]?.count, 1, "no such session: unchanged")
+    }
+
+    /// Not a done or linked session, not one behind the athlete, not one whose
+    /// removal would shift a done session of its day (the web's `canRemoveSession`).
+    func testWhichSessionsMayBeRemoved() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        func day(_ d: Int) throws -> Date {
+            try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: d)))
+        }
+        let start = try day(7)   // a Monday: week 0's Monday
+        let two = ProgramEdits.addingSession(in: program, weekIndex: 0, day: "Monday", session: session("mobility"))
+        func can(_ index: Int, today: Date, start: Date? = start, weekday: String = "Monday",
+                 done: @escaping (Int) -> Bool = { _ in false }) -> Bool {
+            RemoveRule.canRemove(program: two, start: start, weekIndex: 0, day: weekday, sessionIndex: index,
+                                 today: today, doneOrLinked: done, calendar: calendar)
+        }
+        XCTAssertTrue(can(0, today: try day(7)), "the program's own, today")
+        XCTAssertTrue(can(1, today: try day(5)), "an added one, ahead")
+        XCTAssertFalse(can(0, today: try day(8)), "behind the athlete")
+        XCTAssertFalse(can(0, today: try day(7), done: { $0 == 0 }), "done")
+        XCTAssertFalse(can(0, today: try day(7), done: { $0 == 1 }), "a done session after it would shift")
+        XCTAssertTrue(can(1, today: try day(7), done: { $0 == 0 }), "a done session before it stays put")
+        XCTAssertTrue(can(0, today: try day(30), start: nil), "no start date: no dates to check")
+        XCTAssertFalse(can(0, today: try day(7), weekday: "Tuesday"), "no session there")
+    }
+
+    func testRemovingTheProgramsOwnSessionWarns() {
+        let planned = RemoveRule.words(session("max_strength"), day: "Monday")
+        XCTAssertEqual(planned.title, "Remove this session from your program?")
+        XCTAssertTrue(planned.message.contains("one session fewer"))
+        XCTAssertEqual(planned.item, "Remove from Program")
+        let added = RemoveRule.words(session("mobility", added: true), day: "Monday")
+        XCTAssertEqual(added.title, "Remove this session?")
+        XCTAssertTrue(added.message.contains("one you added"))
     }
 
     func testWeekDotsCountAnExtraOnceDone() {
