@@ -103,6 +103,8 @@ function SessionCard({
   const extra = exercises.length - shown.length
   const duration = session.archetype?.duration_estimate_minutes
   const name = session.archetype?.name ?? session.modality.replace(/_/g, ' ')
+  /** Remove was chosen in the menu: asked once the menu has closed. */
+  const removeAsked = useRef(false)
 
   return (
     <div
@@ -191,7 +193,18 @@ function SessionCard({
               <MoreHorizontal className="size-3.5" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-[min(28rem,var(--radix-dropdown-menu-content-available-height))] w-44 overflow-y-auto">
+          {/* Remove's dialog opens once the menu has closed. Opened beside it, the dialog
+              took the menu's `pointer-events: none` on the body for the page's own and
+              put it back on closing: nothing could be clicked until a reload. */}
+          <DropdownMenuContent
+            align="end"
+            className="max-h-[min(28rem,var(--radix-dropdown-menu-content-available-height))] w-44 overflow-y-auto"
+            onCloseAutoFocus={() => {
+              if (!removeAsked.current) return
+              removeAsked.current = false
+              onRemove?.()
+            }}
+          >
             <DropdownMenuItem onSelect={onOpen}>Open</DropdownMenuItem>
             <DropdownMenuItem onSelect={onToggleComplete}>
               {isComplete ? 'Mark not done' : 'Mark complete'}
@@ -216,7 +229,7 @@ function SessionCard({
             {onRemove && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem destructive onSelect={onRemove}>
+                <DropdownMenuItem destructive onSelect={() => { removeAsked.current = true }}>
                   {removeSessionWords(session, day).item}
                 </DropdownMenuItem>
               </>
