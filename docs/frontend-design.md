@@ -1702,6 +1702,13 @@ removing a session, signing out, deleting the account (Settings ▸ Account) —
 asks through `<ConfirmDialog>`: the title is the question, the description says what stops
 and what stays, the confirm button carries the verb.
 
+**A dialog asked for from a "…" menu opens after the menu has closed** — on the menu
+content's `onCloseAutoFocus`, the item only noting what was chosen (`WeekOverview`'s
+Remove). The menu and the dialog come from Radix packages that each keep their own record of
+the body's `pointer-events`; opened while the menu was still up, the dialog recorded the
+menu's `none` as the page's own and restored it on closing, and nothing could be clicked
+until a reload.
+
 The toast (`lib/toast.ts`, the only importer of sonner) has **two uses** and no others:
 
 | Use | When |
