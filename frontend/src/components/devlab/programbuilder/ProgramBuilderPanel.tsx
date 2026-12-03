@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, useSensor, useSensors, type DragEndEvent,
 } from '@dnd-kit/core'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { ChevronLeft, ChevronRight, Copy, FilePlus2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Copy, FilePlus2, Library, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   trackRefusal, useDeleteManualTrack, useManualSessions, useManualTrackPreview, useManualTracks, useSaveManualTrack,
   type DescribedTrack,
@@ -20,9 +20,9 @@ import { dropTargetCoordinates } from '@/lib/dndKeyboard'
 import { EQUIPMENT_LABELS } from '@/lib/gen/clientVocab'
 import { PHASE_COLORS } from '@/lib/phaseColors'
 import {
-  addPhase, addWeek, clearWeek, duplicateOf, duplicateWeek, fromWire, isBlank, lighterWeeks, moveSession, nudgePhase,
+  MAX_DAY_SESSIONS, addPhase, addWeek, canPlace, clearWeek, dayAt, duplicateOf, duplicateWeek, fromWire, isBlank, lighterWeeks, moveSession, nudgePhase,
   phaseStarts, placeSession, placedSessions, problemsAt, removePhase, removeSession, removeWeek, repeatLine, shelfSessions, toWire,
-  toggleLight, totalWeeks, trackProblems, updatePhase, type Cell, type TrackProblem,
+  toggleLight, totalWeeks, trackProblems, updatePhase, DAYS, type Cell, type TrackProblem,
 } from '@/lib/programBuilder'
 import { regenerateSource, tailResume } from '@/lib/programSource'
 import { usePreviewStore } from '@/store/previewStore'
@@ -44,6 +44,23 @@ import { WeekGrid, type GridActions } from './WeekGrid'
 const field = 'h-9 rounded-md border border-input bg-background px-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 const iconButton = 'rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30'
 const BACK = '/dev?tab=program'
+
+/** Where the focus goes after an edit, so the keyboard never loses its place. */
+type Focus =
+  /** That day's field; a full day has none, so the next day's that does, else Add week. */
+  | { cell: Cell }
+  | { at: 'name' | 'first' | 'phase' }
+
+function focusTarget(root: HTMLElement, want: Focus): HTMLElement | null {
+  const fields = [...root.querySelectorAll<HTMLInputElement>('[data-day-field]')]
+  if ('cell' in want) {
+    const { week, day } = want.cell
+    return fields.find((f) => Number(f.dataset.week) > week || (Number(f.dataset.week) === week && Number(f.dataset.day) >= day))
+      ?? root.querySelector<HTMLElement>('[data-focus="add-week"]:not(:disabled)') ?? fields[0] ?? null
+  }
+  if (want.at === 'first') return fields[0] ?? null
+  return root.querySelector<HTMLElement>(want.at === 'name' ? '[data-focus="name"]' : '[data-focus="phase"][aria-pressed="true"]')
+}
 
 /** Start date and length, then the existing Program ▸ Preview. */
 function StartDialog({ track, packageId, onClose }: { track: DescribedTrack; packageId: string; onClose: () => void }) {
@@ -150,6 +167,11 @@ function RunningNote({ track }: { track: DescribedTrack }) {
  * Dev Lab ▸ Program builder (docs/roadmap.md item 24.4): lay sessions — the
  * athlete's own or any method's — on the days of a week, the weeks into phases, see what the server
  * reads of it, save, and open it in Program ▸ Preview.
+ *
+ * As the session builder: the screen starts as a name and a week of day fields, and the
+ * shelf of sessions is asked for. Tab runs in the order of the work (name, phases, each
+ * day of each week, Add week, New, Save); a day's field finds any session as it is typed;
+ * after every edit the focus is put on what comes next (`Focus`); ⌘/Ctrl+Enter saves.
  */
 export function ProgramBuilderPanel() {
   const sessionsQuery = useManualSessions()
@@ -162,6 +184,31 @@ export function ProgramBuilderPanel() {
   const [replacing, setReplacing] = useState<(() => void) | null>(null)
   const [deleting, setDeleting] = useState<DescribedTrack | null>(null)
   const [starting, setStarting] = useState<DescribedTrack | null>(null)
+  const [shelfOpen, setShelfOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const browse = useRef<HTMLButtonElement>(null)
+  const wanted = useRef<Focus | null>(null)
+  const focused = useRef<{ el: HTMLElement; at: number } | null>(null)
+  const [focusTick, setFocusTick] = useState(0)
+
+  // After the edit is drawn, the focus goes where the work continues.
+  useEffect(() => {
+    const want = wanted.current
+    wanted.current = null
+    const el = want && root.current ? focusTarget(root.current, want) : null
+    if (!el) return
+    el.focus()
+    focused.current = { el, at: Date.now() }
+  }, [focusTick])
+  const focusOn = (want: Focus) => { wanted.current = want; setFocusTick((t) => t + 1) }
+  /** A menu gives the focus back to its button as it closes; an action that just moved it keeps it. */
+  const onMenuClosed = (e: Event) => {
+    const last = focused.current
+    if (!last || Date.now() - last.at > 1000 || !last.el.isConnected) return
+    e.preventDefault()
+    last.el.focus()
+  }
+  const closeShelf = () => { setShelfOpen(false); browse.current?.focus() }
 
   // Every other session in view — any method's — may be laid on a day beside the athlete's own.
   const archetypesQuery = useArchetypes()
@@ -205,14 +252,36 @@ export function ProgramBuilderPanel() {
   )
   const change: typeof edit = (fn) => { setRefused(null); edit(fn) }
 
+  const nameOf = (sessionId: string | undefined) => sessions.find((s) => s.id === sessionId)?.name ?? 'The session'
+  const where = (cell: Cell) => `${DAYS[cell.day]}, week ${cell.week + 1}`
   const actions: GridActions = {
-    place: (cell, sessionId) => change((d) => placeSession(d, phase.uid, cell, sessionId)),
-    remove: (cell, index) => change((d) => removeSession(d, phase.uid, cell, index)),
-    move: (from, index, to) => change((d) => moveSession(d, phase.uid, from, index, to)),
+    place: (cell, sessionId) => {
+      const day = dayAt(draft, phase.uid, cell)
+      if (!canPlace(day, sessionId)) return
+      change((d) => placeSession(d, phase.uid, cell, sessionId))
+      announce(`${nameOf(sessionId)} on ${where(cell)}.`)
+      // A day that is now full has no field left: on to the next day's.
+      if ((day?.sessions.length ?? 0) + 1 >= MAX_DAY_SESSIONS) focusOn({ cell })
+    },
+    remove: (cell, index) => {
+      announce(`${nameOf(dayAt(draft, phase.uid, cell)?.sessions[index])} taken off ${where(cell)}.`)
+      change((d) => removeSession(d, phase.uid, cell, index))
+      focusOn({ cell })
+    },
+    move: (from, index, to) => {
+      change((d) => moveSession(d, phase.uid, from, index, to))
+      focusOn({ cell: to })
+    },
     toggleLight: (cell) => change((d) => toggleLight(d, phase.uid, cell)),
     duplicateWeek: (week) => change((d) => duplicateWeek(d, phase.uid, week, limits.templateWeeks)),
-    clearWeek: (week) => change((d) => clearWeek(d, phase.uid, week)),
-    removeWeek: (week) => change((d) => removeWeek(d, phase.uid, week)),
+    clearWeek: (week) => {
+      change((d) => clearWeek(d, phase.uid, week))
+      focusOn({ cell: { week, day: 0 } })
+    },
+    removeWeek: (week) => {
+      change((d) => removeWeek(d, phase.uid, week))
+      focusOn({ cell: { week: Math.max(0, week - 1), day: 0 } })
+    },
   }
 
   function onDragEnd(e: DragEndEvent) {
@@ -220,8 +289,9 @@ export function ProgramBuilderPanel() {
     const from = e.active.data.current as { type: 'session'; sessionId: string } | { type: 'placed'; from: Cell; index: number } | undefined
     const to = e.over?.data.current as { type: 'cell'; cell: Cell } | undefined
     if (!from || !to || !phase) return
-    if (from.type === 'session') actions.place(to.cell, from.sessionId)
-    else actions.move(from.from, from.index, to.cell)
+    // A drop is the pointer's (or the drag's own keys'): the focus stays where the drag left it.
+    if (from.type === 'session') change((d) => placeSession(d, phase.uid, to.cell, from.sessionId))
+    else change((d) => moveSession(d, phase.uid, from.from, from.index, to.cell))
   }
 
   const replaceDraft = (next: () => void) => (dirty && !blank ? setReplacing(() => next) : next())
@@ -273,16 +343,30 @@ export function ProgramBuilderPanel() {
         },
       }}
     >
-      <div className="grid gap-6 p-6 lg:grid-cols-[16rem_minmax(0,1fr)] 2xl:grid-cols-[16rem_minmax(0,1fr)_22rem]">
-        <aside className="flex max-h-[calc(100vh-10rem)] flex-col gap-4 lg:sticky lg:top-0">
-          <SessionShelf sessions={sessions} placed={placedSessions(draft)} libraryLoading={archetypesQuery.isLoading} />
-        </aside>
+      {/* ⌘/Ctrl+Enter saves from any field of the builder: the keys of its controls, heard here. */}
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
+      <div ref={root}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || blank || save.isPending) return
+          e.preventDefault()
+          saveNow()
+        }}
+        className={cn('grid gap-6 p-6', shelfOpen ? 'lg:grid-cols-[18rem_minmax(0,1fr)] 2xl:grid-cols-[18rem_minmax(0,1fr)_22rem]'
+          : 'xl:grid-cols-[minmax(0,1fr)_22rem]')}>
+        {shelfOpen && (
+          <aside className="flex max-h-[calc(100vh-10rem)] flex-col gap-4 lg:sticky lg:top-0">
+            <SessionShelf id="program-builder-shelf" sessions={sessions} placed={placedSessions(draft)}
+              libraryLoading={archetypesQuery.isLoading} onClose={closeShelf} />
+          </aside>
+        )}
 
         <main className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex min-w-48 flex-1 flex-col gap-1">
               <span className="text-xs text-muted-foreground">Program name</span>
-              <input value={draft.name} onChange={(e) => change((d) => ({ ...d, name: e.target.value }))}
+              <input data-focus="name" value={draft.name} onChange={(e) => change((d) => ({ ...d, name: e.target.value }))}
+                // Enter is "next": on to the days.
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); focusOn({ at: 'first' }) } }}
                 placeholder="Strength block" aria-invalid={problems.some((p) => p.field === 'name') || undefined} className={field} />
             </label>
             <label className="flex w-56 flex-col gap-1">
@@ -290,11 +374,13 @@ export function ProgramBuilderPanel() {
               <select value={draft.deload_every ?? ''} className={field}
                 onChange={(e) => change((d) => ({ ...d, deload_every: e.target.value ? Number(e.target.value) : null }))}>
                 <option value="">Never</option>
-                {[3, 4, 5, 6, 8].map((n) => <option key={n} value={n}>Every {n}th week of a phase</option>)}
+                {[3, 4, 5, 6, 8].map((n) => <option key={n} value={n}>Every {n === 3 ? '3rd' : `${n}th`} week of a phase</option>)}
               </select>
             </label>
-            <Button variant="outline" onClick={() => replaceDraft(reset)}><FilePlus2 className="size-4" /> New</Button>
-            <Button onClick={saveNow} loading={save.isPending} disabled={blank}>{draft.id ? 'Save changes' : 'Save program'}</Button>
+            <Button ref={browse} variant="outline" aria-expanded={shelfOpen} aria-controls="program-builder-shelf"
+              onClick={() => (shelfOpen ? closeShelf() : setShelfOpen(true))}>
+              <Library className="size-4" /> Browse sessions
+            </Button>
           </div>
           {refused && refused.problems.length === 0 && <p role="alert" className="text-sm text-bad">{refused.message}</p>}
           {!blank && trackProblems(problems).map((p) => <p key={p.message} role="alert" className="text-sm text-bad">{p.message}</p>)}
@@ -313,7 +399,7 @@ export function ProgramBuilderPanel() {
                 const colour = PHASE_COLORS[p.kind as PhaseKind]
                 const bad = problems.some((x) => x.phase === i)
                 return (
-                  <button key={p.uid} type="button" aria-pressed={i === phaseIndex} onClick={() => selectPhase(p.uid)}
+                  <button key={p.uid} type="button" data-focus="phase" aria-pressed={i === phaseIndex} onClick={() => selectPhase(p.uid)}
                     style={{ flexGrow: Math.max(1, Number(p.weeks) || 1), borderTopColor: colour?.hex }}
                     className={cn('min-w-24 basis-0 rounded-md border border-t-4 px-2 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                       i === phaseIndex ? 'bg-card' : 'bg-muted/40 text-muted-foreground hover:text-foreground', bad && 'border-bad')}>
@@ -349,7 +435,11 @@ export function ProgramBuilderPanel() {
                   <Tip label="Later"><button type="button" aria-label="Move this phase later" disabled={phaseIndex === draft.phases.length - 1}
                     onClick={() => change((d) => nudgePhase(d, phase.uid, 1))} className={iconButton}><ChevronRight className="size-4" /></button></Tip>
                   <Tip label="Remove this phase"><button type="button" aria-label="Remove this phase" disabled={draft.phases.length <= 1}
-                    onClick={() => { change((d) => removePhase(d, phase.uid)); selectPhase(draft.phases[phaseIndex === 0 ? 1 : phaseIndex - 1]?.uid ?? '') }}
+                    onClick={() => {
+                      change((d) => removePhase(d, phase.uid))
+                      selectPhase(draft.phases[phaseIndex === 0 ? 1 : phaseIndex - 1]?.uid ?? '')
+                      focusOn({ at: 'phase' })
+                    }}
                     className={iconButton}><Trash2 className="size-4" /></button></Tip>
                 </span>
               </div>
@@ -357,23 +447,37 @@ export function ProgramBuilderPanel() {
                 <p key={p.message} role="alert" className="text-sm text-bad">{p.message}</p>
               ))}
               <WeekGrid phase={phase} phaseIndex={phaseIndex} sessions={sessions} actions={actions} problems={blank ? [] : problems}
-                dragging={dragging} maxWeeks={limits.templateWeeks} />
+                dragging={dragging} maxWeeks={limits.templateWeeks} onMenuClosed={onMenuClosed} />
+              <p className="text-xs text-muted-foreground">
+                Tab goes day to day. Type in a day to find a session and press Enter to place it. In an empty field the arrow keys
+                move between days and Backspace takes the day's last session off.
+              </p>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm text-muted-foreground">
                   {repeatLine(phase)}
                   {lighter.length > 0 && ` Week${lighter.length === 1 ? '' : 's'} ${lighter.join(', ')} of the phase ${lighter.length === 1 ? 'is' : 'are'} lighter: every day a light day.`}
                 </p>
-                <Button variant="ghost" size="sm" disabled={phase.template.length >= limits.templateWeeks}
-                  onClick={() => change((d) => addWeek(d, phase.uid, limits.templateWeeks))}><Plus className="size-4" /> Add week</Button>
+                <Button variant="ghost" size="sm" data-focus="add-week" disabled={phase.template.length >= limits.templateWeeks}
+                  onClick={() => {
+                    change((d) => addWeek(d, phase.uid, limits.templateWeeks))
+                    focusOn({ cell: { week: phase.template.length, day: 0 } })
+                  }}><Plus className="size-4" /> Add week</Button>
               </div>
             </section>
           )}
+
+          <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+            <Button variant="outline" onClick={() => replaceDraft(() => { reset(); focusOn({ at: 'name' }) })}><FilePlus2 className="size-4" /> New</Button>
+            <Tip label={draft.id ? 'Save changes' : 'Save program'} keys="⌘ ↵">
+              <Button onClick={saveNow} loading={save.isPending} disabled={blank}>{draft.id ? 'Save changes' : 'Save program'}</Button>
+            </Tip>
+          </div>
         </main>
 
-        <aside className="flex flex-col gap-6 lg:col-span-2 2xl:col-span-1">
+        <aside className={cn('flex flex-col gap-6', shelfOpen && 'lg:col-span-2 2xl:col-span-1')}>
           <section aria-label="Summary" className="flex flex-col gap-3">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">What it adds up to</h3>
-            {blank && <p className="text-sm text-muted-foreground">Drag a session onto a day and the program is read here.</p>}
+            {blank && <p className="text-sm text-muted-foreground">Type a session into a day and the program is read here.</p>}
             {!blank && preview.isError && <FailedState size="compact" title="Could not read the draft" error={preview.error} onRetry={() => preview.refetch()} />}
             {shown?.track && (
               <>

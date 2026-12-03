@@ -265,14 +265,54 @@ export function libraryMethods(sessions: ShelfSession[]): { id: string; name: st
   return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
 }
 
+const haystack = (s: ShelfSession): string =>
+  [s.name, s.from?.name ?? '', ...s.preview.flatMap((b) => b.movements.map((m) => m.name))].join(' ').toLowerCase()
+
+const wordsOf = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean)
+
 /** The library's sessions a search leaves: every word in the name, the method or a movement; one method when chosen. */
 export function searchLibrary(sessions: ShelfSession[], query: string, method: string | null): ShelfSession[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const words = wordsOf(query)
   return sessions.filter((s) => {
     if (s.own) return false
     if (method && s.from?.id !== method) return false
     if (words.length === 0) return true
-    const hay = [s.name, s.from?.name ?? '', ...s.preview.flatMap((b) => b.movements.map((m) => m.name))].join(' ').toLowerCase()
+    const hay = haystack(s)
     return words.every((w) => hay.includes(w))
   })
+}
+
+/**
+ * What a day's field offers as it is typed: the sessions the day can take whose
+ * name, method or movements hold every word — a name that starts with what was
+ * typed first, then a word of the name that does, then the name, then the rest;
+ * the athlete's own ahead of the others at each step.
+ */
+export function findSessions(sessions: ShelfSession[], query: string, day: ManualDay | undefined, limit = 8): ShelfSession[] {
+  const words = wordsOf(query)
+  if (words.length === 0) return []
+  const typed = words.join(' ')
+  const rank = (s: ShelfSession): number => {
+    const name = s.name.toLowerCase()
+    if (name.startsWith(typed)) return 0
+    if (name.split(/\s+/).some((w) => w.startsWith(words[0]))) return 1
+    if (words.every((w) => name.includes(w))) return 2
+    return 3
+  }
+  return sessions
+    .filter((s) => canPlace(day, s.id) && words.every((w) => haystack(s).includes(w)))
+    .map((s, i) => ({ s, i, rank: rank(s) * 2 + (s.own ? 0 : 1) }))
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .slice(0, limit)
+    .map((x) => x.s)
+}
+
+/** The day fields of a phase's grid in reading order, and the one a key in an empty field moves to. */
+export function neighbourCell(cells: Cell[], from: Cell, key: 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown'): Cell | null {
+  const at = cells.findIndex((c) => c.week === from.week && c.day === from.day)
+  if (at < 0) return null
+  if (key === 'ArrowLeft') return cells[at - 1] ?? null
+  if (key === 'ArrowRight') return cells[at + 1] ?? null
+  const week = from.week + (key === 'ArrowUp' ? -1 : 1)
+  return cells.find((c) => c.week === week && c.day === from.day) ?? null
 }
