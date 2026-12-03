@@ -157,7 +157,7 @@ whole contract, and each gets its module and its check in the phase that lands i
 | No control waits for a hover | the row's "…" menu (`ui/dropdown-menu`); `.reveal` inside `.reveal-host` (`globals.css`) for a pointer's shortcut, shown on focus and on touch | `designRules` — no `opacity-0` / `invisible` with `group-hover` |
 | Focus, press and the touch target are written once | `globals.css`: the `:focus-visible` ring, the press on a button, the 44 px hit area under `pointer: coarse` | `designRules` — the three blocks exist; no `outline-none` without a focus style on the same element |
 | A button explains itself | `components/shared/Tip.tsx` (`Tip`, `Keys`, `TipProvider` in `App.tsx`) | `designRules` — no `title` on a button, no second `TooltipProvider` |
-| A drag has a keyboard and a menu | `lib/dndKeyboard.ts`, dnd-kit `KeyboardSensor` and announcements, *Move to* in the card's menu (`WeekOverview`); Linking's select-then-pick | `dndKeyboard.test.ts`; `designRules` |
+| A drag has a keyboard and a menu | `lib/dndKeyboard.ts`, dnd-kit `KeyboardSensor` and announcements, *Move to* in the card's menu (`WeekOverview`) | `dndKeyboard.test.ts`; `designRules` |
 | One list of keyboard shortcuts | `lib/shortcuts.ts`, `components/layout/Shortcuts.tsx` (`?` lists them) | `shortcuts.test.ts`; `designRules` — no other `keydown` listener on the window |
 | Back returns to where you were | `lib/useScrollRestore.ts` (per history entry); `TabPanels` carries it; `components/layout/ScrollPanel.tsx` for a tab's or topic's body that scrolls by itself | `useScrollRestore.test.ts` |
 | Done is `--done`; a verdict is `--good` / `--warn` / `--bad` | the tokens per theme (`globals.css`); `lib/completionColors.ts`, `lib/statusColors.ts` (§8.3, §8.8, §8.12) | `semanticContrast` — each token AA as text on the page, a card and its own tint in every theme; `designRules` — no raw `emerald-` / `green-` class, and no raw `amber-` / `orange-` / `yellow-` / `red-` / `rose-` outside the colour modules |
@@ -1801,8 +1801,20 @@ drop, for the pointer and the arrow keys alike.
 grids, has a "+" at the right of its header (`Tip` "Add a session") that opens
 `ReplaceSessionSheet` in add mode. A rest day ahead is a button too: on hover or focus its
 battery becomes a plus — a pointer's shortcut for the header's "+", which is always there.
-Log ▸ Linking's twin is select-then-pick: choose a workout, then the session; the banner
-is a `role="status"` and the link is announced.
+
+**Log ▸ Linking is session by session, with no drag** (since 2026-12-03, as the phone's
+since 2026-11-26; `components/log/LinkingTab.tsx`, rows from `lib/linking.ts`:
+`sessionRows`, `sessionDays`, `linkCandidates` — the phone's `Linking.rows`, `visible`,
+`candidates`; change both). It is Log's first section and the one `/log` opens on. One card
+per day **that has a planned session**, a row per session, the session first: the workout
+linked to it (a check, Change… and Unlink), the one suggested for it (Link · Not this ·
+Other…), or Link workout…. A workout is never a row of its own, so a day whose session has
+its recording shows no other workout of that day; Change…, Other… and Link workout… open a
+dialog of that day's other workouts (one linked elsewhere says so), then the unlinked ones
+of the week either side, and picking one sets aside the workout the session held. "To link"
+is a day with a suggestion, or an open session beside a recorded workout (`dayToLink`); a
+session nobody recorded is not a task. Every action is a visible button and every link and
+unlink is announced.
 
 **Shortcuts** (`lib/shortcuts.ts`, one table). `g` then `t` `p` `a` `l` `e` `u` `s` goes to
 a section, `[` and `]` change the week, `?` lists them all. They never fire while typing
@@ -3132,7 +3144,7 @@ Status as of 2026-10-01, after the information-architecture restructure
 |---|---|---|---|---|---|---|
 | **Home** | `House` | "Home" | None | None | None | ✅ — see §17.9 |
 | **Program** | `CalendarDays` | Program name | None | Overview · Calendar · History (`?tab=`) | Share · Program settings (the gear: event date, temporary changes, Manage injuries, rebuild from tomorrow) · week selector (Calendar); "Start a new program" is content, at the bottom of Overview (§17.7) | ⚠️ two-row — the `PhaseBar` control strip, see below |
-| **Log** | `ClipboardList` | "Log" | None | Activity · Linking (count) | Import (opens a sheet) | ✅ |
+| **Log** | `ClipboardList` | "Log" | None | Linking (count) · Activity | Import (opens a sheet) | ✅ |
 | **Analytics** | `BarChart3` | "Analytics" | None | Progress · Blocks · Load · Recovery (`?tab=`; `program` and `development` alias Progress and Blocks) | None (the period selector is content-level) | ✅ |
 | **Explore** | `Compass` | "Explore" | None | Section pills **+** topic selector: Philosophies · Frameworks · Modalities · Archetypes · Exercises · Movements · Equipment · Standards | None | ✅ two-tier variant — see below |
 | **Profile** | `User` | "Profile" | None | Athlete (incl. heart rate) · Equipment · Injuries · Schedule · Standards | None | ✅ |

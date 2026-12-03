@@ -285,7 +285,7 @@ export function WorkoutDetail() {
               <EmptyState
                 title="Workout not found"
                 description="It may have been removed, or merged into another recording of the same activity."
-                action={{ label: 'Back to Log', onClick: () => navigate('/log') }}
+                action={{ label: 'Back to Log', onClick: () => navigate('/log?tab=activity') }}
               />
             )}
           </div>

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { buildLinkingDays, dismissKey, programSessions, suggestForDay } from './linking'
+import {
+  buildLinkingDays, dayToLink, dismissKey, linkCandidates, programSessions, sessionDays, sessionRows, suggestForDay,
+} from './linking'
 import type { GeneratedProgram, ImportedWorkout, PlannedSession, WorkoutMatch } from '@/api/types'
 
 // Starts Monday 2026-10-05.
@@ -215,5 +217,63 @@ describe('buildLinkingDays — earlier programs', () => {
     const thu = days.find((d) => d.date === '2026-10-01')!
     expect(thu.links.map((l) => l.session.uid)).toEqual(['old:w0-Thursday-0'])
     expect(thu.elsewhere).toEqual([])
+  })
+})
+
+describe('the page, session by session', () => {
+  it('lists only days with a session', () => {
+    const tue = workout('tue', '2026-10-06', 'max_strength', 60)   // no session that day
+    const days = buildLinkingDays({ ...base, workouts: [tue], matches: [] })
+    expect(days.some((d) => d.date === '2026-10-06')).toBe(true)
+    expect(sessionDays(days, true).map((d) => d.date)).toEqual(['2026-10-07', '2026-10-05'])
+    // An unlinked workout on a day with no session is no day to link.
+    expect(sessionDays(days, false)).toEqual([])
+  })
+
+  it('orders a day’s rows: to answer, open, linked', () => {
+    const run = workout('run', '2026-10-05', 'aerobic_base', 44)
+    const days = buildLinkingDays({ ...base, workouts: [run], matches: [] })
+    const mon = days.find((d) => d.date === '2026-10-05')!
+    expect(sessionRows(mon).map((r) => [r.session.key, r.suggestion?.workout.id])).toEqual([
+      ['1-Monday-1', 'run'], ['1-Monday-0', undefined],
+    ])
+    expect(dayToLink(mon)).toBe(true)
+  })
+
+  it('shows a cross-day pair on the session’s day only', () => {
+    const tue = workout('tue', '2026-10-06', 'aerobic_base', 88)
+    const days = buildLinkingDays({ ...base, workouts: [tue], matches: [match('tue', '1-Wednesday-0')] })
+    expect(sessionDays(days, true).map((d) => d.date)).toEqual(['2026-10-07', '2026-10-05'])
+    const wed = days.find((d) => d.date === '2026-10-07')!
+    expect(sessionRows(wed).map((r) => r.linked?.id)).toEqual(['tue'])
+  })
+
+  it('does not call a day with a linked session and a spare workout a day to link', () => {
+    const run = workout('run', '2026-10-07', 'aerobic_base', 90)
+    const walk = workout('walk', '2026-10-07', 'max_strength', 20)
+    const days = buildLinkingDays({ ...base, workouts: [run, walk], matches: [match('run', '1-Wednesday-0')] })
+    const wed = days.find((d) => d.date === '2026-10-07')!
+    expect(wed.workouts.map((w) => w.id)).toEqual(['walk'])
+    expect(sessionRows(wed)).toHaveLength(1)
+    expect(dayToLink(wed)).toBe(false)
+  })
+
+  it('offers a session its day’s other workouts, then the unlinked ones nearby', () => {
+    const run = workout('run', '2026-10-07', 'aerobic_base', 90)
+    const walk = workout('walk', '2026-10-07', 'max_strength', 20)
+    const tue = workout('tue', '2026-10-06', 'max_strength', 60)
+    const lift = workout('lift', '2026-10-05', 'max_strength', 60)
+    const days = buildLinkingDays({
+      ...base, workouts: [run, walk, tue, lift],
+      matches: [match('run', '1-Wednesday-0'), match('lift', '1-Monday-0')],
+    })
+    const wed = days.find((d) => d.date === '2026-10-07')!
+    const c = linkCandidates(days, sessionRows(wed)[0])
+    expect(c.sameDay.map((x) => x.workout.id)).toEqual(['walk'])     // never the one it holds
+    expect(c.otherDays.map((x) => x.workout.id)).toEqual(['tue'])    // Monday's is linked: not offered across days
+
+    const mon = days.find((d) => d.date === '2026-10-05')!
+    const open = sessionRows(mon).find((r) => r.session.key === '1-Monday-1')!
+    expect(linkCandidates(days, open).sameDay.map((x) => [x.workout.id, x.note])).toEqual([['lift', 'Linked to Heavy Day']])
   })
 })
