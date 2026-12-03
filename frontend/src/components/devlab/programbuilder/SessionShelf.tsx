@@ -1,6 +1,6 @@
-import { useDeferredValue, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useDraggable } from '@dnd-kit/core'
-import { GripVertical, Pencil } from 'lucide-react'
+import { GripVertical, Pencil, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { libraryMethods, searchLibrary, type ShelfSession } from '@/lib/programBuilder'
 import { modalityHex, modalityLabel } from '@/lib/modalityColors'
@@ -49,12 +49,17 @@ function ShelfChip({ session, placed }: { session: ShelfSession; placed: boolean
 }
 
 /**
- * The sessions to drag onto the days of a week: the athlete's own, then every
- * other session in view — any method's — found by name, method or movement.
+ * The sessions to drag onto the days of a week, opened on demand: the
+ * athlete's own, then every other session in view — any method's — found by
+ * name, method or movement. Escape (or Close) puts it away.
  */
-export function SessionShelf({ sessions, placed, libraryLoading }: {
-  sessions: ShelfSession[]; placed: Set<string>; libraryLoading?: boolean
+export function SessionShelf({ id, sessions, placed, libraryLoading, onClose }: {
+  id?: string; sessions: ShelfSession[]; placed: Set<string>; libraryLoading?: boolean; onClose: () => void
 }) {
+  const root = useRef<HTMLDivElement>(null)
+  const search = () => root.current?.querySelector<HTMLInputElement>('input[type="search"]')
+  // Opened to look something up: the search is where the typing goes.
+  useEffect(() => { search()?.focus() }, [])
   const [query, setQuery] = useState('')
   const [method, setMethod] = useState<string | null>(null)
   const asked = useDeferredValue(query)
@@ -63,9 +68,26 @@ export function SessionShelf({ sessions, placed, libraryLoading }: {
   const found = useMemo(() => searchLibrary(sessions, asked, method), [sessions, asked, method])
   const total = sessions.length - own.length
   return (
-    <div className="flex min-h-0 flex-col gap-4">
+    // Escape from any of its controls puts the shelf away.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div ref={root} id={id} className="flex min-h-0 flex-col gap-4"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        e.stopPropagation()
+        // In the search, Escape first empties it.
+        if (e.target === search() && query) setQuery('')
+        else onClose()
+      }}>
       <section aria-label="Your sessions" className="flex max-h-[40%] min-h-0 shrink-0 flex-col gap-2">
-        <h3 className={heading}>Your sessions</h3>
+        <div className="flex items-center justify-between">
+          <h3 className={heading}>Your sessions</h3>
+          <Tip label="Close" keys="Esc">
+            <button type="button" aria-label="Close the sessions" onClick={onClose}
+              className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <X className="size-4" />
+            </button>
+          </Tip>
+        </div>
         {own.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             None of your own yet.{' '}

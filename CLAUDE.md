@@ -2274,7 +2274,15 @@ function, the draft lives in `store/programBuilderStore.ts`, the server reads it
 (`startWith`). Preview opens the existing `/program/preview` with `?back=<path>`: a draft that
 did not come from the four-step builder returns there on Back and on a reload, and Start
 leaves the four-step builder's own state alone. `test_manual_builder.py --write` re-records
-`mocks/fixtures/manual-tracks.json` too.
+`mocks/fixtures/manual-tracks.json` too. **It is laid out and worked as the session builder is**
+(since 2026-12-03): the shelf is a column behind Browse sessions (Escape puts it away), New and
+Save close the page, ⌘/Ctrl+Enter saves. Every day that has room leads with one field
+(`DayField.tsx`): type and any session in view shows under it (`lib/programBuilder.findSessions`:
+the athlete's own first), the arrow keys choose, Enter places; empty, the arrow keys move between
+days and Backspace takes the day's last session off. Tab goes day to day — a placed session is
+dragged by the pointer and moved from its menu, so it is one tab stop — and after every edit the
+panel puts the focus on what comes next (`Focus` in `ProgramBuilderPanel.tsx`: the next day's
+field when a day fills, a new week's Monday); `ProgramBuilderPanel.test.tsx` holds each case.
 
 **The trace says what each engine decided** (roadmap 20.9): every week its `engine` and `tests`;
 a contract's `scheduler.contract_week` (modules, minutes, steps, the placement chosen and the next

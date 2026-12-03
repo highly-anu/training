@@ -1,7 +1,8 @@
+import { useRef } from 'react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
-import { Copy, Eraser, Feather, MoreHorizontal, Plus, Trash2 } from 'lucide-react'
+import { Copy, Eraser, Feather, MoreHorizontal, Trash2 } from 'lucide-react'
 import {
-  DAYS, DAY_SHORT, MAX_DAY_SESSIONS, canPlace, problemsAt, sessionsInWeek,
+  DAYS, DAY_SHORT, MAX_DAY_SESSIONS, canPlace, neighbourCell, problemsAt, sessionsInWeek,
   type Cell, type DraftPhase, type ManualDay, type ShelfSession, type TrackProblem,
 } from '@/lib/programBuilder'
 import { modalityHex } from '@/lib/modalityColors'
@@ -10,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/shared/Tip'
 import { cn } from '@/lib/utils'
+import { DayField } from './DayField'
 
 export interface GridActions {
   place: (cell: Cell, sessionId: string) => void
@@ -24,8 +26,9 @@ export interface GridActions {
 const iconButton = 'rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30'
 const cellName = (cell: Cell) => `week ${cell.week + 1}, ${DAYS[cell.day]}`
 
-function PlacedChip({ phase, cell, index, session, name, actions }: {
+function PlacedChip({ phase, cell, index, session, name, actions, onMenuClosed }: {
   phase: DraftPhase; cell: Cell; index: number; session: ShelfSession | undefined; name: string; actions: GridActions
+  onMenuClosed: (e: Event) => void
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `p|${phase.uid}|${cell.week}|${cell.day}|${index}`,
@@ -36,7 +39,8 @@ function PlacedChip({ phase, cell, index, session, name, actions }: {
   return (
     <div className={cn('flex items-stretch rounded-md border bg-background', isDragging && 'opacity-40')}
       style={{ borderLeftWidth: 3, borderLeftColor: session ? modalityHex(session.modality) : undefined }}>
-      <button type="button" ref={setNodeRef} {...attributes} {...listeners}
+      {/* The pointer drags it; the keyboard moves it from the menu beside it, so a day keeps few tab stops. */}
+      <button type="button" ref={setNodeRef} {...attributes} {...listeners} tabIndex={-1}
         aria-label={`${name}, ${cellName(cell)}. Drag to another day`}
         className="min-w-0 flex-1 cursor-grab touch-none rounded-l px-1.5 py-1 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing">
         <span className="block line-clamp-2 break-words text-xs font-medium">{name}</span>
@@ -52,7 +56,7 @@ function PlacedChip({ phase, cell, index, session, name, actions }: {
             <MoreHorizontal className="size-3.5" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" onCloseAutoFocus={onMenuClosed}>
           <DropdownMenuLabel>Move to</DropdownMenuLabel>
           {DAYS.map((day, d) => (d === cell.day ? null : (
             <DropdownMenuItem key={day} disabled={!canPlace(week[d], sessionId)}
@@ -66,9 +70,11 @@ function PlacedChip({ phase, cell, index, session, name, actions }: {
   )
 }
 
-function DayCell({ phase, cell, day, sessions, actions, problems, dragging }: {
+function DayCell({ phase, cell, day, sessions, actions, problems, dragging, onMenuClosed, onFieldMove }: {
   phase: DraftPhase; cell: Cell; day: ManualDay; sessions: ShelfSession[]; actions: GridActions
   problems: TrackProblem[]; dragging: { sessionId: string } | null
+  onMenuClosed: (e: Event) => void
+  onFieldMove: (from: Cell, key: 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown') => void
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `cell|${cell.week}|${cell.day}`, data: { type: 'cell', cell, title: cellName(cell) },
@@ -76,9 +82,6 @@ function DayCell({ phase, cell, day, sessions, actions, problems, dragging }: {
   const byId = new Map(sessions.map((s) => [s.id, s]))
   const takes = dragging ? canPlace(day, dragging.sessionId) : false
   const full = day.sessions.length >= MAX_DAY_SESSIONS
-  // The menu offers the athlete's own and whatever else the phase already has; the rest is dragged from the shelf.
-  const inPhase = new Set(phase.template.flatMap((w) => w.flatMap((d) => d.sessions)))
-  const addable = sessions.filter((s) => (s.own || inPhase.has(s.id)) && canPlace(day, s.id))
   const minutes = day.sessions.reduce((n, id) => n + (byId.get(id)?.minutes ?? 0), 0)
   return (
     <div ref={setNodeRef} role="group" aria-label={`${DAYS[cell.day]}, week ${cell.week + 1}`}
@@ -86,48 +89,38 @@ function DayCell({ phase, cell, day, sessions, actions, problems, dragging }: {
         day.sessions.length === 0 && 'bg-muted/30',
         dragging && takes && 'border-primary/50', isOver && takes && 'bg-primary/10 ring-2 ring-primary/40',
         isOver && !takes && dragging && 'ring-2 ring-bad/40', problems.length > 0 && 'border-bad')}>
+      {/* The day's first tab stop: any session in view, found as it is typed. */}
+      {!full && (
+        <DayField sessions={sessions} day={day} label={`Add a session to ${cellName(cell)}`} week={cell.week} dayIndex={cell.day}
+          onPick={(s) => actions.place(cell, s.id)} onMove={(key) => onFieldMove(cell, key)}
+          onRemoveLast={() => actions.remove(cell, day.sessions.length - 1)} />
+      )}
       {day.sessions.map((id, i) => (
         <PlacedChip key={`${id}-${i}`} phase={phase} cell={cell} index={i} session={byId.get(id)}
-          name={byId.get(id)?.name ?? 'A session no longer available'} actions={actions} />
+          name={byId.get(id)?.name ?? 'A session no longer available'} actions={actions} onMenuClosed={onMenuClosed} />
       ))}
       {day.sessions.length === 2 && (
         <p className="text-[11px] leading-tight text-muted-foreground">One session of both · {minutes} min</p>
       )}
       {day.sessions.length === 0 && <p className="flex-1 pt-1 text-center text-[11px] text-muted-foreground">Rest</p>}
-      <div className="mt-auto flex items-center justify-between">
-        {day.sessions.length > 0 ? (
+      {day.sessions.length > 0 && (
+        <div className="mt-auto flex items-center gap-1">
           <Tip label={day.light ? 'Light day: lighter weights' : 'Make this a light day'}>
             <button type="button" aria-pressed={!!day.light} aria-label={`Light day, ${cellName(cell)}`}
               onClick={() => actions.toggleLight(cell)} className={cn(iconButton, day.light && 'bg-muted text-foreground')}>
               <Feather className="size-3.5" />
             </button>
           </Tip>
-        ) : <span />}
-        {!full && (
-          <DropdownMenu>
-            <Tip label="Add a session">
-              <DropdownMenuTrigger asChild>
-                <button type="button" aria-label={`Add a session to ${cellName(cell)}`} disabled={addable.length === 0} className={iconButton}>
-                  <Plus className="size-3.5" />
-                </button>
-              </DropdownMenuTrigger>
-            </Tip>
-            <DropdownMenuContent align="end">
-              {addable.map((s) => (
-                <DropdownMenuItem key={s.id} onSelect={() => actions.place(cell, s.id)}>{s.name}</DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
-      {day.light && <p className="text-[11px] text-muted-foreground">Light</p>}
+          {day.light && <span className="text-[11px] text-muted-foreground">Light</span>}
+        </div>
+      )}
       {problems.map((p) => <p key={p.message} role="alert" className="text-[11px] leading-tight text-bad">{p.message}</p>)}
     </div>
   )
 }
 
 /** One phase's weeks: a row a template week, a column a weekday. */
-export function WeekGrid({ phase, phaseIndex, sessions, actions, problems, dragging, maxWeeks }: {
+export function WeekGrid({ phase, phaseIndex, sessions, actions, problems, dragging, maxWeeks, onMenuClosed }: {
   phase: DraftPhase
   /** The phase's place in the track, which is how the server names it in a problem. */
   phaseIndex: number
@@ -136,9 +129,19 @@ export function WeekGrid({ phase, phaseIndex, sessions, actions, problems, dragg
   problems: TrackProblem[]
   dragging: { sessionId: string } | null
   maxWeeks: number
+  /** A chip's menu gives the focus back as it closes; the panel keeps it where an action just put it. */
+  onMenuClosed: (e: Event) => void
 }) {
+  const grid = useRef<HTMLDivElement>(null)
+  /** From an empty field, the arrow keys go to the fields around it. */
+  function onFieldMove(from: Cell, key: 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown') {
+    const fields = [...(grid.current?.querySelectorAll<HTMLInputElement>('[data-day-field]') ?? [])]
+    const cells = fields.map((f) => ({ week: Number(f.dataset.week), day: Number(f.dataset.day) }))
+    const to = neighbourCell(cells, from, key)
+    if (to) fields[cells.findIndex((c) => c.week === to.week && c.day === to.day)]?.focus()
+  }
   return (
-    <div className="overflow-x-auto">
+    <div ref={grid} className="overflow-x-auto">
       <div className="min-w-[46rem]">
         <div className="mb-1 grid grid-cols-[5.5rem_repeat(7,minmax(0,1fr))] gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           <span />
@@ -171,7 +174,8 @@ export function WeekGrid({ phase, phaseIndex, sessions, actions, problems, dragg
             </div>
             {week.map((day, d) => (
               <DayCell key={d} phase={phase} cell={{ week: w, day: d }} day={day} sessions={sessions} actions={actions}
-                problems={problemsAt(problems, phaseIndex, { week: w, day: d })} dragging={dragging} />
+                problems={problemsAt(problems, phaseIndex, { week: w, day: d })} dragging={dragging}
+                onMenuClosed={onMenuClosed} onFieldMove={onFieldMove} />
             ))}
           </div>
         ))}

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   addPhase, addWeek, canPlace, clearWeek, dayAt, duplicateOf, duplicateWeek, emptyTrack, fromWire, isBlank, lighterWeeks,
   moveSession, nudgePhase, phaseStarts, placeSession, placedSessions, problemsAt, removePhase, removeSession, removeWeek,
-  repeatLine, sessionsInWeek, templateWeekOf, toWire, toggleLight, totalWeeks, updatePhase, type DraftTrack,
+  findSessions, neighbourCell, repeatLine, sessionsInWeek, templateWeekOf, toWire, toggleLight, totalWeeks, updatePhase,
+  type DraftTrack, type ShelfSession,
 } from './programBuilder'
 
 const start = (): [DraftTrack, string] => { const t = emptyTrack(); return [t, t.phases[0].uid] }
@@ -111,5 +112,36 @@ describe('the wire', () => {
     expect(problemsAt(problems, 0, WED).map((p) => p.message)).toEqual(['gone'])
     expect(problemsAt(problems, 0).map((p) => p.message)).toEqual(['weeks'])
     expect(problemsAt(problems, 1)).toEqual([])
+  })
+})
+
+describe('a day\'s field', () => {
+  const session = (id: string, name: string, own = false, movement?: string): ShelfSession => ({
+    id, name, modality: 'max_strength', minutes: 40, own, from: own ? undefined : { id: 'crossfit', name: 'CrossFit' },
+    preview: movement ? [{ id, stage: 'main', stageLabel: 'Main work', movements: [{ role: id, name: movement, exercises: [] }] }] as never : [],
+  })
+  const all = [session('fran', 'Fran', false, 'Thruster'), session('heavy', 'Heavy squat day'), session('squat', 'Squat day', true),
+    session('front', 'Front squat', true)]
+  it('offers nothing until something is typed', () => {
+    expect(findSessions(all, '  ', { sessions: [] })).toEqual([])
+  })
+  it('finds by name, method or movement: a name that starts with it first, the athlete\'s own ahead', () => {
+    expect(findSessions(all, 'squat', { sessions: [] }).map((s) => s.id)).toEqual(['squat', 'front', 'heavy'])
+    expect(findSessions(all, 'thrust', { sessions: [] }).map((s) => s.id)).toEqual(['fran'])
+    expect(findSessions(all, 'crossfit day', { sessions: [] }).map((s) => s.id)).toEqual(['heavy'])
+    expect(findSessions(all, 'squat', { sessions: [] }, 1)).toHaveLength(1)
+  })
+  it('leaves out what the day holds already, and everything on a full day', () => {
+    expect(findSessions(all, 'squat', { sessions: ['squat'] }).map((s) => s.id)).toEqual(['front', 'heavy'])
+    expect(findSessions(all, 'squat', { sessions: ['fran', 'squat'] })).toEqual([])
+  })
+  it('moves between the fields there are: a full day has none', () => {
+    const cells = [{ week: 0, day: 0 }, { week: 0, day: 2 }, { week: 1, day: 0 }, { week: 1, day: 1 }]
+    expect(neighbourCell(cells, cells[0], 'ArrowRight')).toEqual(cells[1])
+    expect(neighbourCell(cells, cells[1], 'ArrowRight')).toEqual(cells[2])
+    expect(neighbourCell(cells, cells[0], 'ArrowLeft')).toBeNull()
+    expect(neighbourCell(cells, cells[0], 'ArrowDown')).toEqual(cells[2])
+    expect(neighbourCell(cells, cells[1], 'ArrowDown')).toBeNull()
+    expect(neighbourCell(cells, cells[3], 'ArrowUp')).toBeNull()
   })
 })

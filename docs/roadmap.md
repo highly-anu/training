@@ -2383,6 +2383,9 @@ with the program builder; per-set weights are later; existing exercises only.
     draft from elsewhere). A track the active program runs offers "Preview changes from
     today" (the existing tail regenerate). Your methods hides Revise for the composed
     package on the web.
+  - *As the session builder (2026-12-03).* The shelf is behind Browse sessions; each day
+    leads with a field that finds any session as it is typed (Enter places it), Tab goes
+    day to day, the focus follows every edit, ⌘/Ctrl+Enter saves. The grid's Add menu is gone.
   - *Any existing session (2026-11-26).* A day takes any session in view, not only a saved
     one: the shelf's **All sessions** searches every method's by name, method or movement.
     Another package's session is pooled by reference, never copied — its own day category
