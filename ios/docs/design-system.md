@@ -1295,8 +1295,8 @@ selection; the sheet is the one methodology reference on the phone.
   never disabled while it runs — doing so froze scrolling and every button
   until the reload landed, which read as a hung screen. Debug builds open on
   All days with `SIMCTL_CHILD_TC_LINKING_ALL=1` and on the first session's
-  picker with `TC_LINKING_PICK=1`. The web still lists every day with its
-  workouts first (`components/log/LinkingTab.tsx`). Today
+  picker with `TC_LINKING_PICK=1`. The web draws the same rows since 2026-12-03
+  (`components/log/LinkingTab.tsx`, frontend-design §11.10). Today
   still shows the server's own suggestions (`SuggestionRowView`).
 - A session row of Activity: what was logged against a planned session —
   `LogSessions.rows` builds the rows from the server's session logs: the session's name when the key

@@ -18,7 +18,7 @@ import { useDismissedLinks } from '@/hooks/useDismissedLinks'
 import type { WorkoutMatchStatus } from '@/components/workout/WorkoutRow'
 import { parseAppleHealthXml, parseStravaJson } from '@/lib/importParsers'
 import { autoMatchWorkouts, sessionCalendarDate } from '@/lib/workoutMatcher'
-import { buildLinkingDays } from '@/lib/linking'
+import { buildLinkingDays, dayToLink, sessionDays } from '@/lib/linking'
 import type { LogShow } from '@/lib/logSessions'
 import { parseSessionKey, sessionLabel } from '@/lib/sessionKeys'
 import { formatActivityType } from '@/lib/activityType'
@@ -32,20 +32,20 @@ import type { ImportedWorkout, PendingMatch } from '@/api/types'
 /**
  * Log — the record of what happened and the decisions waiting on it.
  *
+ * Linking, the first section and the one Log opens on, as on the phone — each
+ * day's planned sessions with the workout linked to or suggested for each —
  * Activity — recorded workouts and what was logged against planned sessions,
  * across programs, in one list with a filter for each (Workouts and Sessions
- * were two sub-tabs until 2026-10-20), Linking — each day's workouts beside
- * its planned sessions, with the matcher's suggestions for that day — and
- * Import as an action rather than a page, as on the phone. Analytics
- * interprets; this is the ledger it reads.
+ * were two sub-tabs until 2026-10-20) — and Import as an action rather than a
+ * page. Analytics interprets; this is the ledger it reads.
  */
 
-type LogTab = 'activity' | 'linking'
+type LogTab = 'linking' | 'activity'
 type ParseStatus = 'idle' | 'parsing' | 'done' | 'error'
 
 const LARGE_XML_BYTES = 50 * 1024 * 1024
 
-const LOG_TABS: readonly LogTab[] = ['activity', 'linking']
+const LOG_TABS: readonly LogTab[] = ['linking', 'activity']
 
 // ── Import panel (inside the sheet) ────────────────────────────────────────────
 
@@ -183,10 +183,13 @@ export function Log() {
   const [searchParams, setSearchParams] = useSearchParams()
   const linkToSession = searchParams.get('linkTo')
   const tabParam = searchParams.get('tab')
-  // 'suggestions' is Linking's old name; Home's card and older links still send it.
-  const activeTab: LogTab = tabParam === 'linking' || tabParam === 'suggestions' ? 'linking' : 'activity'
   // ?show= picks Activity's type; the old ?tab=workouts and ?tab=sessions land on it.
   const showParam = searchParams.get('show') ?? tabParam
+  // Log opens on Linking; Activity is asked for by name, by its filter or by an old tab name.
+  // ('linking' and its old name 'suggestions' are still sent by Home's card and older links.)
+  const activeTab: LogTab =
+    tabParam === 'activity' || tabParam === 'workouts' || tabParam === 'sessions' || searchParams.has('show')
+      ? 'activity' : 'linking'
   const show: LogShow = showParam === 'workouts' || showParam === 'sessions' ? showParam : 'all'
   // ?linkTo= (from a session) and ?import=1 (from Home) open the sheet directly.
   const [importOpen, setImportOpen] = useState(() => !!linkToSession || searchParams.get('import') === '1')
@@ -228,7 +231,7 @@ export function Log() {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev)
-        if (tab === 'activity') next.delete('tab')
+        if (tab === 'linking') { next.delete('tab'); next.delete('show') }
         else next.set('tab', tab)
         return next
       },
@@ -240,7 +243,7 @@ export function Log() {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev)
-        next.delete('tab')
+        next.set('tab', 'activity')
         if (value === 'all') next.delete('show')
         else next.set('show', value)
         return next
@@ -391,11 +394,11 @@ export function Log() {
     today,
     dismissed: dismissedLinks,
   }), [importedWorkouts, workoutMatches, pendingMatches, program, programStartDate, programVersionId, planned, today, dismissedLinks])
-  const openLinkDays = linkingDays.filter((d) => d.needsAttention).length
+  const openLinkDays = sessionDays(linkingDays, true).filter(dayToLink).length
 
   const tabs: { id: LogTab; label: string }[] = [
-    { id: 'activity',    label: 'Activity' },
     { id: 'linking',     label: openLinkDays > 0 ? `Linking (${openLinkDays})` : 'Linking' },
+    { id: 'activity',    label: 'Activity' },
   ]
 
   return (

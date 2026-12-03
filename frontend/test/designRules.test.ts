@@ -180,7 +180,6 @@ describe('three states before content (§11)', () => {
       'components/explore/LineageSection.tsx',
       'components/explore/philosophy/Glance.tsx',
       'components/explore/philosophy/PhaseWeek.tsx',
-      'components/log/LinkingTab.tsx',
       'components/program/DayColumn.tsx',
       'components/program/PhaseChanges.tsx',
       'components/program/SessionCard.tsx',
@@ -314,7 +313,7 @@ describe('nothing behind hover (§11.10)', () => {
     }), 'App.tsx has <TipProvider>; use <Tip>, which finds it.').toEqual([])
     expect(findings({
       pattern: /addEventListener\('keydown'/,
-      allow: either(is('components/layout/Shortcuts.tsx', 'components/log/LinkingTab.tsx'), DEV_LAB),
+      allow: either(is('components/layout/Shortcuts.tsx'), DEV_LAB),
     }), 'A shortcut goes in lib/shortcuts.ts, so "?" lists it; Escape belongs to the dialog or sheet.').toEqual([])
   })
 })

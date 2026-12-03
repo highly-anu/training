@@ -66,7 +66,7 @@ web's Insight group into Train.
 | **Today** | — (web route `/`) | — |
 | **Program** | Overview · Calendar · History | Overview · Calendar · History |
 | **Analytics** | Progress · Blocks · Load · Recovery | Progress · Blocks · Load · Recovery |
-| **Log** | Activity · Linking | Linking · Activity (the phone leads with Linking since 2026-11-26; the web has not followed) |
+| **Log** | Linking · Activity | Linking · Activity (the phone leads with Linking since 2026-11-26, the web since 2026-12-03) |
 | **Explore** | Philosophies · Frameworks · Modalities · Archetypes · Exercises · Movements · Equipment · Standards | — |
 | **Profile** | Athlete · Equipment · Injuries · Schedule · Standards | Athlete (incl. injuries) · Equipment · Schedule · Standards — Injuries folded into Athlete on 2026-10-17; `section=injuries` lands there. Benchmarks was renamed Standards the same day (`?tab=benchmarks` / `section=benchmarks` land there): *This program* · *Your results* · *All standards*, each standard's history one tap away |
 | **Settings** | Connections · Appearance · Account (· Developer) | Connections · Devices · Pair · Notifications · Appearance · Account · developer sections (pushed from Profile's gear) |
@@ -104,7 +104,7 @@ with a new **Overview** (methodology, phases, priority mix) beside it.
 | Train | **Today** | `/` | — | — |
 | Train | **Program** | `/program` | Overview · Calendar · History | Share · Settings (event date, temporary changes, injuries, rebuild from tomorrow); **Start a new program** closes Overview |
 | Train | **Analytics** | `/analytics` | Progress · Blocks · Load · Recovery | — (period selector is a control strip) |
-| Train | **Log** | `/log` | Activity (All · Workouts · Sessions) · Linking (count badge) | Import (sheet) |
+| Train | **Log** | `/log` | Linking (count badge) · Activity (All · Workouts · Sessions) | Import (sheet) |
 | Library | **Explore** | `/explore` | Philosophies · Frameworks · Modalities · Archetypes · Exercises · Movements · Equipment · Standards | — |
 | You | **Profile** | `/profile` | Athlete (incl. heart-rate zones) · Equipment · Injuries · Schedule · Standards | — |
 | You | **Settings** | `/settings` | Connections · Appearance · Account (· Developer in dev builds and for `dev` users) | — |

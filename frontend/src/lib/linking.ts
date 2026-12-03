@@ -16,7 +16,9 @@
  * which finds nothing for a link across days and the wrong program for a
  * finished block's key.
  *
- * Pure: no store, no fetch. `components/log/LinkingTab.tsx` lays it out.
+ * Pure: no store, no fetch. `components/log/LinkingTab.tsx` lays it out,
+ * session by session (`sessionRows`, `sessionDays`, `linkCandidates` — the
+ * phone's `Linking.rows`, `visible` and `candidates`: change both).
  * `src/linking.py` is the server's copy for the phone (`GET
  * /api/health/linking`); change a rule in both, with `test_linking.py`.
  */
@@ -331,4 +333,87 @@ export function buildLinkingDays(input: LinkingInput): LinkingDay[] {
   }
 
   return [...days.values()].sort((a, b) => b.date.localeCompare(a.date))
+}
+
+// ── The page, session by session ───────────────────────────────────────────────
+
+/** One planned session of a day with the workout linked to it or suggested for it. */
+export interface SessionRow {
+  session: LinkSession
+  linked?: ImportedWorkout
+  suggestion?: LinkSuggestion
+}
+
+/**
+ * A day's sessions: what waits for an answer first, then the open ones, then
+ * the linked. A pair made across days shows on the session's day only, and a
+ * workout is never a row of its own.
+ */
+export function sessionRows(day: LinkingDay): SessionRow[] {
+  const seen = new Set<string>()
+  const out: SessionRow[] = []
+  for (const p of day.suggestions) {
+    if (seen.has(p.session.key)) continue
+    seen.add(p.session.key)
+    out.push({ session: p.session, suggestion: p })
+  }
+  for (const s of day.sessions) {
+    if (seen.has(s.key)) continue
+    seen.add(s.key)
+    out.push({ session: s })
+  }
+  for (const l of day.links) {
+    if (l.session.date === day.date) out.push({ session: l.session, linked: l.workout })
+  }
+  return out
+}
+
+/** A day waits on the athlete: a suggestion to answer, or a session still open on a day a workout was recorded. */
+export const dayToLink = (day: LinkingDay): boolean =>
+  day.suggestions.length > 0 || (day.sessions.length > 0 && day.workouts.length > 0)
+
+/** The days the page lists: only days with a planned session — those with something to link, or all of them. */
+export function sessionDays(days: LinkingDay[], showAll: boolean): LinkingDay[] {
+  return days.filter((d) => sessionRows(d).length > 0 && (showAll || dayToLink(d)))
+}
+
+export interface LinkCandidate {
+  workout: ImportedWorkout
+  /** Why it is not simply free: linked to another session, or set aside. */
+  note?: string
+}
+
+/**
+ * The workouts a session may be linked to by hand: every other workout of its
+ * own day (one linked elsewhere says so), then the unlinked ones of the week
+ * either side, nearest day first.
+ */
+export function linkCandidates(
+  days: LinkingDay[], row: SessionRow,
+): { sameDay: LinkCandidate[]; otherDays: LinkCandidate[] } {
+  const gap = (a: string, b: string) =>
+    Math.abs(Math.round((Date.parse(`${a}T12:00:00Z`) - Date.parse(`${b}T12:00:00Z`)) / 86_400_000))
+  const same: LinkCandidate[] = []
+  const other: { gap: number; c: LinkCandidate }[] = []
+  for (const d of days) {
+    const free: LinkCandidate[] = [
+      ...d.suggestions.map((p) => ({ workout: p.workout })),
+      ...d.workouts.map((workout) => ({ workout })),
+      ...d.declined.map((workout) => ({ workout, note: 'Set aside' })),
+    ]
+    if (d.date === row.session.date) {
+      same.push(...free)
+      same.push(...d.links.filter((l) => l.session.key !== row.session.key)
+        .map((l) => ({ workout: l.workout, note: `Linked to ${l.session.name}` })))
+      same.push(...d.elsewhere.map((e) => ({ workout: e.workout, note: 'Linked to another session' })))
+    } else {
+      const g = gap(d.date, row.session.date)
+      if (g <= 7) other.push(...free.map((c) => ({ gap: g, c })))
+    }
+  }
+  const seen = new Set<string>(row.linked ? [row.linked.id] : [])
+  const unique = (c: LinkCandidate) => !seen.has(c.workout.id) && Boolean(seen.add(c.workout.id))
+  const sameDay = same.filter(unique)
+  const otherDays = other.sort((a, b) => a.gap - b.gap).map((o) => o.c).filter(unique)
+  return { sameDay, otherDays }
 }

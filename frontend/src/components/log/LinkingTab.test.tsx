@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
- * Log ▸ Linking's three actions reach the store: a suggestion's Link confirms
- * it, a link's check unlinks it, and select-then-pick links across days —
- * the path that works without a pointer.
+ * Log ▸ Linking, session by session: a suggestion's Link confirms it, Unlink
+ * sets the workout aside, a session's picker links across days, a day with no
+ * session is not listed, and a linked session's day shows no other workout —
+ * though the picker still offers it.
  */
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
@@ -65,6 +66,8 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+const monday = () => screen.getByRole('region', { name: 'Mon, Oct 5' })
+
 describe('LinkingTab', () => {
   it('links a same-day suggestion', () => {
     renderTab()
@@ -72,11 +75,22 @@ describe('LinkingTab', () => {
     expect(confirmMatch).toHaveBeenCalledWith('run', '1-Monday-0', { sessionUid: 'cur:w0-Monday-0', markComplete: true })
   })
 
-  it('links across days by selecting the workout, then the session', () => {
+  it('lists only days with a session, and no workout as a row of its own', () => {
     renderTab()
-    fireEvent.click(screen.getByRole('button', { name: 'Select Strength to link' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Link to Heavy Day' }))
+    fireEvent.click(screen.getByRole('button', { name: /All days/ }))
+    // Tuesday has a recording and no session.
+    expect(screen.queryByRole('region', { name: 'Tue, Oct 6' })).toBeNull()
+    expect(screen.queryByText('Strength')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Wed, Oct 7' })).toBeTruthy()
+  })
+
+  it('links across days from the session’s picker', () => {
+    renderTab()
+    fireEvent.click(screen.getByRole('button', { name: /All days/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Link a workout to Heavy Day' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Link Strength to Heavy Day' }))
     expect(confirmMatch).toHaveBeenCalledWith('lift', '1-Wednesday-0', { sessionUid: 'cur:w0-Wednesday-0', markComplete: true })
+    expect(rejectMatch).not.toHaveBeenCalled()
   })
 
   it('links into an earlier program by its uid, leaving completion alone', () => {
@@ -86,13 +100,31 @@ describe('LinkingTab', () => {
     expect(confirmMatch).toHaveBeenCalledWith('ride', '1-Wednesday-0', { sessionUid: 'old:w0-Wednesday-0', markComplete: false })
   })
 
-  it('unlinks a link', () => {
+  it('unlinks a link, shown once on the session’s day', () => {
     renderTab([{ importedWorkoutId: 'lift', sessionKey: '1-Wednesday-0', matchConfidence: 'manual', matchedAt: '' }])
     fireEvent.click(screen.getByRole('button', { name: /All days/ }))
-    // The cross-day link sits on both Tuesday's and Wednesday's card.
     const unlink = screen.getAllByRole('button', { name: 'Unlink Strength from Heavy Day' })
-    expect(unlink).toHaveLength(2)
+    expect(unlink).toHaveLength(1)
     fireEvent.click(unlink[0])
     expect(rejectMatch).toHaveBeenCalledWith('lift')
+  })
+
+  it('hides the day’s other workout once the session is linked, and still offers it', () => {
+    const jog = workout('jog', '2026-10-05', 'aerobic_base', 20, 'Walking')
+    const matches = [{ importedWorkoutId: 'run', sessionKey: '1-Monday-0', matchConfidence: 'manual' as const, matchedAt: '' }]
+    const days = buildLinkingDays({
+      workouts: [run, jog], matches, pending: [], program,
+      programStartDate: '2026-10-05', programVersionId: 'cur', today: '2026-10-07',
+    })
+    render(<MemoryRouter><LinkingTab days={days} hasProgram onImport={() => {}} /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: /All days/ }))
+    expect(monday().textContent).toContain('Running')
+    expect(monday().textContent).not.toContain('Walking')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Link a different workout to Zone 2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Link Walking to Zone 2' }))
+    // The workout the session held is set aside, then the new one linked.
+    expect(rejectMatch).toHaveBeenCalledWith('run')
+    expect(confirmMatch).toHaveBeenCalledWith('jog', '1-Monday-0', { sessionUid: 'cur:w0-Monday-0', markComplete: true })
   })
 })

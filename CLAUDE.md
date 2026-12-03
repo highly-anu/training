@@ -401,13 +401,15 @@ a section on both clients in one change). Train — Today `/`
 History via `?tab=`, Overview first since 2026-10-17; the builder is the flow `/program/new`), Analytics `/analytics`
 (Progress · Blocks · Load · Recovery via `?tab=`; `development` aliases Blocks and `program`
 Progress — Program and Progress merged on 2026-10-23, `components/analytics/ProgressTab.tsx`;
-before Log since 2026-10-16, which folded the old Insight group into Train), Log `/log` (Activity ·
-Linking, Import as a sheet; Activity is recorded workouts and logged sessions in one
+before Log since 2026-10-16, which folded the old Insight group into Train), Log `/log` (Linking ·
+Activity, Import as a sheet; Linking leads and `/log` opens on it, as on the phone, since 2026-12-03 — `?tab=activity` or `?show=` is Activity; Activity is recorded workouts and logged sessions in one
 list with an All · Workouts · Sessions filter (`?show=`; the old `?tab=workouts|sessions`
 land on it), Workouts and Sessions until 2026-10-20 — `components/log/ActivityTab.tsx`,
-`lib/logSessions.mergeLogEntries`, iOS `LogActivityTab` + `WorkoutListFilter.entries`; Linking is one card per day, workouts beside
-sessions, suggestions scored within the day only, drag a workout onto any session to
-link across days — `lib/linking.ts`, `components/log/LinkingTab.tsx`; `?tab=suggestions`
+`lib/logSessions.mergeLogEntries`, iOS `LogActivityTab` + `WorkoutListFilter.entries`; Linking is one card per day that has a planned session, a row per session with the
+workout linked to or suggested for it (suggestions scored within the day only) — no workout
+is a row of its own, and a session's Link workout… / Change… picks from that day's other
+workouts and the unlinked ones of the week either side —
+`lib/linking.ts` (`sessionRows`, `sessionDays`, `linkCandidates`: the phone's `Linking.rows`, `visible`, `candidates`; change both), `components/log/LinkingTab.tsx`; `?tab=suggestions`
 aliases it. Earlier programs' days come from `GET /programs/planned-sessions` back to the
 oldest workout, and a date an earlier program has rows on is that program's day, as in
 the server matcher's index. Every link sends `sessionUid` (the server keeps a given uid
