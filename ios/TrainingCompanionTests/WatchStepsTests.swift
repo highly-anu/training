@@ -22,6 +22,19 @@ final class WatchStepsTests: XCTestCase {
         try ex(#"{"exerciseId": "bench", "name": "Bench Press", "slotType": "sets_reps", "sets": 3, "reps": "5", "weightKg": 70, "restSeconds": 120}"#)
     }
 
+    /// The phone player's primary button on a step it only moves on from: "Next",
+    /// and "Finish" once the Next line says nothing follows.
+    func testThePlayersButtonSaysFinishOnTheLastStep() throws {
+        let hold = try ex(#"{"exerciseId": "mob", "name": "Mobilization", "slotType": "time_domain", "durationSec": 540}"#)
+        let s = session([try squat(), hold])
+        let screen = s.screen(for: hold)
+        var st = WatchStepState()
+        st.nextTitle = "Mobilization"
+        XCTAssertEqual(PlayerControls.label(.next, st, hold, screen), "Next")
+        st.nextTitle = WatchSteps.nextStep(s, index: 1, setsDone: 1, resting: false).title
+        XCTAssertEqual(PlayerControls.label(.next, st, hold, screen), "Finish")
+    }
+
     func testTheNextLineWalksSetsRestsAndSteps() throws {
         let s = session([try squat(), try bench()])
         XCTAssertEqual(WatchSteps.nextStep(s, index: 0, setsDone: 0, resting: false).title, "Rest",
