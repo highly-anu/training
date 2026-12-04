@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A watch's workout on the phone (design-system §6.68): the step, the rest
+/// A watch's workout on the phone (design-system §6.70): the step, the rest
 /// or the pause the watch is on, drawn with the player's own views from the
 /// follower's engine (WorkoutFollower). The watch runs and records it; the
 /// phone shows it, and pauses and resumes an Apple Watch's. Closing the

@@ -3,7 +3,7 @@ import Foundation
 import UIKit
 import WatchConnectivity
 
-/// A watch's workout, followed on the phone (design-system §6.68,
+/// A watch's workout, followed on the phone (design-system §6.70,
 /// docs/watch.md): when the Apple Watch or the Garmin starts a session, the
 /// phone shows the same step and clocks. The watch stays the one that runs
 /// and records it; the phone plays each state the watch sends
@@ -98,7 +98,9 @@ final class WorkoutFollower: ObservableObject {
         }
         guard let session else { return }
         engine.follow(new, session: session, now: now)
+        let cadenceChanged = live?.source != new.source
         live = new
+        if cadenceChanged { restartPoll() }
         commandFailed = false
         startClock()
         redrawLockScreen(force: true)
@@ -123,7 +125,8 @@ final class WorkoutFollower: ObservableObject {
         clock?.invalidate()
         clock = nil
         engine.reset()
-        if hadActivity { WorkoutLockScreen.shared.end() }
+        // Never the phone's own workout's Live Activity.
+        if hadActivity, KeptWorkout.shared.record == nil { WorkoutLockScreen.shared.end() }
         restartPoll()
     }
 
@@ -143,7 +146,7 @@ final class WorkoutFollower: ObservableObject {
     /// A Garmin's is read only while the app is open, so it gets none: it
     /// would stand still on the Lock Screen.
     private func redrawLockScreen(force: Bool = false) {
-        guard let live, live.takesCommands, let session else { return }
+        guard let live, live.takesCommands, let session, KeptWorkout.shared.record == nil else { return }
         let key = engine.phaseKey + (engine.isPaused ? ":paused" : "")
         guard force || key != drawnKey else { return }
         drawnKey = key
@@ -206,14 +209,11 @@ final class WorkoutFollower: ObservableObject {
         guard let api else { return }
         do {
             let answer = try await api.fetchLiveWorkout()
-            let wasFollowing = live != nil
             if let answer {
                 await receive(answer)
             } else if live?.source == LiveWorkout.garmin {
                 stop()
-                return
             }
-            if wasFollowing != (live != nil) { restartPoll() }
         } catch {
             // Offline for a moment: the engine counts on; ask again.
         }

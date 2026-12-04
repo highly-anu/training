@@ -45,6 +45,41 @@ the body unchanged over WatchConnectivity (`WatchDayMessage`), and the watch dec
   without that answer is the copy queued (`WatchUploadMessage`). Queued alone, a workout
   reached the server whenever the system delivered it — between simulators, never.
 
+## The phone follows a watch's workout
+
+Starting a session on either watch starts it on the phone too, when the phone is in range
+(since 2026-12-04). The watch stays the one that runs and records it; the phone shows the
+same step and clocks. Both watches say where the workout stands in **one shape**
+(`src/live_workout.py`, `ios/TrainingCompanion/WorkoutLive.swift`, `Wire.live` on the
+Garmin): the step, the sets and rounds done on it, what each running clock read, and when
+(`at`). The phone plays it on its own copy of the engine (`WorkoutSessionState.follow`), which
+counts the seconds on, so a watch sends a state **when the workout moves** — a step, a set,
+a round counted, a rest, a clock started, pause, the end — never for a second of a clock.
+
+- **Apple Watch → phone**: `LiveWorkoutMessage` over WatchConnectivity (`sendMessage`, which
+  wakes the phone's app; nothing is queued for a phone out of range). The phone's Pause and
+  Resume go back the same way and are answered with the state after them; the phone asks
+  where a workout stands when its app comes to the front (`live_request`).
+- **Garmin → server → phone**: `PUT /api/user/live-workout` with the watch's device token
+  (it is in `auth.DEVICE_ROUTES`), also every two minutes while nothing moves — a long run
+  is one step, and the server drops a workout silent for ten. The phone reads
+  `GET /api/user/live-workout` when its app opens, every 20 s while it is open and every 5 s
+  while it follows one. Nothing can wake a closed app (there is no push), and the Garmin
+  hears nothing back: a Garmin's workout cannot be paused from the phone. An interval's
+  rounds turn on the clock, so the Garmin sends them only where a rest ends on heart rate,
+  which the phone cannot see.
+- **The state is kept in the API's process**, never in the database: it is worth seconds,
+  and a phone that follows asks for it every few. One more thing that assumes one process.
+- **The phone's own workout comes first**: with a workout kept by the player, a watch's is
+  not followed. The follower logs nothing — the watch's upload is the one log.
+- `data/live_workout_fixture.json` is the shape's contract: `test_live_workout.py`
+  validates every state, `LiveWorkoutTests` follows each one and checks an engine's own
+  state followed by another stands where the first does; the Garmin's is
+  `WireTests.mc` (`theLiveStateSaysWhereTheWorkoutStands`).
+- A Live Activity is started only while the app is in front (ActivityKit's rule): a phone
+  woken behind the Lock Screen follows at once and shows it from the next time it is opened.
+  Mirroring the HealthKit session to the phone would lift that; it is not built.
+
 ## One vocabulary
 
 `data/commons/watch_vocabulary.json` lists the templates, fields, title parts, lines,
@@ -126,7 +161,8 @@ As of 2026-10-18. *Server* is the payload key; *—* means the server has no par
 | Upload: sets by id, rounds, clock, distance | — | `Wire.mc` | `WatchUpload` | `WorkoutPlayerModel.sessionLog` → `PUT /health/sessions/by-uid/<sessionUid>`, `source: phone`, step windows with `startAt`/`endAt` |
 | Interval rounds, timed seconds; reps counted at the end | `logs` | `noteStepEnd`, Results menu | `stepLeft`, completion screen | the completion screen |
 | An interval's new round is shown as it begins | — | a 3 s "Work n/N" alert when the work is a minute or longer (`StepAlertView`) | "Round n" over the buttons for 2 s; the lead-in word counts a rest-less minute out | a band "ROUND n" across the step; the clock leads the page in a ring that empties with the round (`PlayerStepView`) |
-| Pause the whole workout (every clock, the session's time) | — | the watch's own Stop/Resume | *pending* — a timed step's clock only | Pause on every step and rest, `PlayerPausedView`, the Live Activity's Pause / Resume (`pauseWorkout`) |
+| Pause the whole workout (every clock, the session's time) | — | START: the red Paused menu (Resume / Save / Discard), the recording held with it | pause.fill on every page and in a rest, Pause on the commands page; `WorkoutPausedView` (Resume, End Session); the HealthKit session paused with the engine, and the watch's own pause (both buttons) holds the engine too | Pause on every step and rest, `PlayerPausedView`, the Live Activity's Pause / Resume (`pauseWorkout`) |
+| A workout started on the watch is followed on the phone | `PUT` / `GET /api/user/live-workout` (the Garmin's path; kept in the process) | its state to the server at each move and every two minutes (`Wire.live`, `sendLiveIfMoved`); the phone follows while its app is open, and cannot pause it | its state to the phone at each move over WatchConnectivity, which wakes the app (`WorkoutManager.liveState`); takes the phone's Pause and Resume | `WorkoutFollower`: the tab bar's accessory and `WorkoutFollowView` on the player's own views; a Live Activity for an Apple Watch's workout |
 | An alternating interval names each round's movement (Option C) | `alternateName` | `roundName` | `WatchSpecText.roundName` | the same |
 | Where a step sits: warm-up, finisher, cool-down | `stage` on a step off the main work, `stageLabels` once a session (`session_blocks.step_stages`) | *pending* (roadmap 26) | *pending* (roadmap 26) | *pending* (roadmap 26) |
 | An interval whose rounds are several movements | the movements folded into the interval's `focus` ("2 Clean · 1 Press · 3 Front squat"), its lines `focus` | yes — the served line | yes — the served line | yes — the served line |
@@ -146,6 +182,7 @@ As of 2026-10-18. *Server* is the payload key; *—* means the server has no par
 | Lead-in rule | — | `CuesTests.mc` | `WatchStepsTests.testTheLeadInTicksThreeThenGoes` |
 | Upload shape | — | `WireTests.mc` | `WatchUploadTests` |
 | Engine, clock, forecast (both Apple apps) | — | — | `WorkoutEngineTests`, `WorkoutLockScreenTests` (the phone's lock screen) |
+| The live state the phone follows | `test_live_workout.py` | `WireTests.mc` | `LiveWorkoutTests` on `data/live_workout_fixture.json` |
 
 `data/watch_fixtures.json` is the screens' contract: a server-shaped exercise, its spec
 and the engine's state in; the title, the two fields, the gauge field, the two lines and
@@ -155,7 +192,7 @@ vocabulary id is drawn by some case; `garmin/tools/gen_spec_fixtures.py` turns i
 in the JSON, never in one renderer. Swift logic the tests should reach goes in a file
 both the app and the watch compile (the watch target's membership exceptions:
 `WatchModels.swift`, `WatchVocab.swift`, `WatchSpecText.swift`, and the engine:
-`WorkoutSessionState.swift` with `+Page` and `+Clock`, `WorkoutCues.swift`). The engine
+`WorkoutSessionState.swift` with `+Page` and `+Clock`, `WorkoutCues.swift`, `WorkoutLive.swift`). The engine
 never touches a device: its cues go through `WorkoutCueOutput` (`WatchCueOutput` on the
 wrist, `PhoneCueOutput` on the phone), its clock is `tick`/`catchUp(to:)` (a locked
 phone's seconds caught up silently), and `forecast` says what the clock will do next —

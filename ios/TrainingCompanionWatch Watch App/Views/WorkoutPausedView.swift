@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The workout paused (design-system §9.7): every clock stands — the
+/// The workout paused (design-system §9.9): every clock stands — the
 /// session's time, a rest, an interval, a hold — until Resume. What the
 /// phone's player shows as PlayerPausedView and the Garmin as its Paused
 /// menu; End Session is here too, so a workout can be closed from a pause.

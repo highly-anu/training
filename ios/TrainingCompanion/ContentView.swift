@@ -159,7 +159,7 @@ struct MainTabView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var kept = KeptWorkout.shared
-    /// A watch's workout the phone follows (§6.68); the phone's own kept
+    /// A watch's workout the phone follows (§6.70); the phone's own kept
     /// workout comes first.
     @ObservedObject private var follower = WorkoutFollower.shared
     @State private var resumed: WorkoutPlayerModel.Target? = nil
