@@ -12,6 +12,18 @@ struct TrainingCompanionWatchApp: App {
                 .environmentObject(workoutManager)
                 .environmentObject(workoutManager.sessionState)
                 .task {
+                    // The phone follows a workout: the watch's state out,
+                    // the phone's Pause and Resume in.
+                    workoutManager.onLive = { [weak connectivity, weak workoutManager] live in
+                        connectivity?.sendLive(live) { workoutManager?.liveSendFailed() }
+                    }
+                    connectivity.liveState = { [weak workoutManager] in workoutManager?.liveState() }
+                    connectivity.onLiveCommand = { [weak workoutManager] command in
+                        switch command {
+                        case .pause: workoutManager?.pause()
+                        case .resume: workoutManager?.resume()
+                        }
+                    }
                     if !WatchDebugLaunch.skipHealth { await workoutManager.requestAuthorization() }
                     if let id = WatchDebugLaunch.session { connectivity.pendingDeepLinkSessionId = id }
                 }

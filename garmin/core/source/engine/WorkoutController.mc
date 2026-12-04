@@ -135,6 +135,9 @@ class WorkoutController {
     hidden var _paused;     // stop menu open: clock and recording held
     hidden var _discarded;  // ended without saving or uploading
     hidden var _countIn;    // Countdown Start: seconds left before the timer starts, 0 = none
+    hidden var _liveKey;    // the live state sent last (see sendLiveIfMoved)
+    hidden var _liveAt;     // _liveTicks when it was sent
+    hidden var _liveTicks;  // seconds of the workout's timer, paused or not
 
     function initialize(session, sync) {
         _session = session;
@@ -181,6 +184,7 @@ class WorkoutController {
         _discarded = false;
         _lapDue = false;
         _countIn = 0;
+        _liveKey = null; _liveAt = 0; _liveTicks = 0;
         seedSetEditor();
     }
 
@@ -263,6 +267,58 @@ class WorkoutController {
         // workout alive and remember what failed; the finish screen shows it.
         try { tick(); } catch (e) { _lastError = "tick: " + e.getErrorMessage(); }
         try { syncMetronome(); } catch (e) {}
+        try { sendLiveIfMoved(); } catch (e) {}
+    }
+
+    // ── live state (the phone follows) ──────────────────────────────────────────
+
+    // Seconds between two states when nothing moved: a long step (a run) still
+    // says it is going, and the server drops a workout silent for ten minutes.
+    const LIVE_HEARTBEAT_SEC = 120;
+
+    // The workout's state goes to the server when it moved — a step, a set, a
+    // round counted, a rest, a hold, pause — and every two minutes otherwise;
+    // never for a second of a clock, which the phone counts itself. An
+    // interval's rounds turn on the clock too, so only one whose rest ends on
+    // heart rate (which the phone cannot see) sends them.
+    hidden function sendLiveIfMoved() {
+        if (_sync == null || _state == IDLE || _state == COMPLETE) { return; }
+        _liveTicks += 1;
+        var ex = currentExercise();
+        var key = _state.toString() + ":" + _exIndex.toString() + ":" + (_paused ? "p" : "r")
+            + ":" + currentSetCount().toString() + ":" + _amrapRounds.toString()
+            + ":" + _side.toString() + ":" + (_holdRunning ? "h" : "-") + ":" + _restTotal.toString();
+        if (ex != null && ex.restUntilHr() != null) {
+            key += ":" + _emomRound.toString() + ":" + _intPhase.toString();
+        }
+        if (key.equals(_liveKey) && _liveTicks - _liveAt < LIVE_HEARTBEAT_SEC) { return; }
+        _liveKey = key;
+        _liveAt = _liveTicks;
+        _sync.sendLive(liveState(_paused ? "paused" : "running"));
+    }
+
+    // The end, once: saved or discarded.
+    hidden function sendLiveEnded() {
+        if (_sync == null || _startMoment == null) { return; }
+        try { _sync.sendLive(liveState("ended")); } catch (e) {}
+    }
+
+    hidden function liveState(status) {
+        var ex = (_state == ACTIVE || _state == RESTING) ? currentExercise() : null;
+        var interval = ex != null && ex.isTemplate("interval") && _workSec > 0;
+        return Wire.live(status.equals("ended") ? null : ex, {
+            "sessionId" => _session.sessionId(), "date" => Config.localDate(),
+            "startedAt" => isoFromMoment(_startMoment), "at" => isoFromMoment(Time.now()),
+            "status" => status, "elapsedSec" => _elapsed,
+            "step" => (_state == ACTIVE || _state == RESTING) ? _exIndex : _session.exerciseCount(),
+            "sets" => currentSetCount(), "rounds" => _amrapRounds, "sideIsLeft" => _side == SIDE_LEFT,
+            "resting" => _state == RESTING, "restLeft" => _restRemaining, "restTotal" => _restTotal,
+            "restAdvances" => _advanceAfterRest,
+            "stepSec" => _elapsed - _exStartSec,
+            "holdSec" => _holdRunning ? (holdTarget() - _holdLeft) : null,
+            "intRound" => _emomRound, "intWork" => _intPhase == PHASE_WORK,
+            "intLeft" => interval ? _intPhaseLeft : null
+        });
     }
 
     // A paced work period beats at the target RPM on its own timer (the third of
@@ -1391,6 +1447,7 @@ class WorkoutController {
         _state = COMPLETE;
         _paused = false;
         _discarded = true;
+        sendLiveEnded();
         if (_timer != null) { try { _timer.stop(); } catch (e) {} }
         stopMetronome();
         try {
@@ -1416,6 +1473,7 @@ class WorkoutController {
         if (_state != DONE) { try { noteStepEnd(currentExercise()); } catch (e) {} }
         _state = COMPLETE;
         _paused = false;
+        sendLiveEnded();
         if (_timer != null) { try { _timer.stop(); } catch (e) {} }
         stopMetronome();
         try {

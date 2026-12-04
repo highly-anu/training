@@ -219,6 +219,7 @@ All prefixed `/api/`:
 | GET/POST/DELETE | `/devices`, `/devices/claim`, `/devices/<token>` | Connect IQ watch pairing: list, claim a code, revoke by the display id the list shows (web: Profile ▸ Connections ▸ Devices; iOS: Settings) |
 | POST | `/health/wellness` | one day's watch reading into `daily_wellness`; 422 invalid, 503 on a failed write (the watch retries), 200 `stored: false` when the Garmin toggle is off |
 | GET | `/health/wellness/latest` | the newest watch reading, with the model named from its part number |
+| PUT / GET | `/user/live-workout` | Where a watch's workout stands now, for the phone to follow (`src/live_workout.py`, docs/watch.md): the Garmin PUTs its state at each move (a device route; 422 with `errors`), the phone GETs `{live, now}` (`live` null when none; `status: ended` for five minutes after the end; dropped after ten silent). Kept in the process, never stored |
 | GET | `/health/workouts/<id>` | one workout with its series and `analysis` — zones, TRIMP, training effect, recovery, decoupling, best efforts (`src/analytics/workout_analysis.py`) |
 | GET | `/health/linking?today=&dismissed=` | Log ▸ Linking's day cards for the phone — workouts beside each day's planned sessions across programs, links, same-day suggestions (`src/linking.py`, the server's copy of `lib/linking.ts`; change both) |
 | GET | `/health/load/summary?period=&today=` | Analytics ▸ Load's totals vs the prior period, modality/activity mix, 12-week consistency, zone minutes, 28-day focus (`src/analytics/load_summary.py`) |
@@ -1179,9 +1180,9 @@ training data; only sign-in goes to Supabase.
   while the watch showed 46, 45, 49). Garmin's exact daily resting HR reaches
   `daily_bio` through Garmin Connect → Apple Health → the iOS relay, which is
   why `daily_bio` wins ties.
-- **A device token reaches five routes.** `auth.DEVICE_ROUTES` lists the
+- **A device token reaches six routes.** `auth.DEVICE_ROUTES` lists the
   (method, rule) pairs a `ciqdev_` token may call — today's session,
-  readiness, workouts, session logs, wellness; every other protected route
+  readiness, workouts, session logs, wellness, its live workout (the PUT); every other protected route
   answers it 403 before the token is looked up. A new watch route goes in that
   list; `test_device_scope.py` sends a device token to every `@require_auth`
   view and fails on any other that answers.
@@ -1512,6 +1513,22 @@ way they own their analytics. Layout and the add-a-philosophy walk-through:
   watch stores them apart from the day (`weekAhead`), and `SyncCache` serves a
   cached day only if it is today's — yesterday's rest day used to stand in for
   a failed morning sync.
+- **Both watches pause the whole workout, and the phone follows a watch's workout**
+  (since 2026-12-04; docs/watch.md, *The phone follows a watch's workout*). The Apple
+  Watch's Pause is the engine's `pauseWorkout` with the HealthKit session
+  (`WorkoutManager.pause`, `WorkoutPausedView`, design-system §9.9); the Garmin's is START's
+  Paused menu, as before. A workout started on either watch is shown on the phone
+  (`WorkoutFollower`, `WorkoutFollowView`, design-system §6.70): both watches send one
+  shape, `LiveWorkout` (`src/live_workout.py`, `WorkoutLive.swift`, `Wire.live`) — the
+  Apple Watch to the phone over WatchConnectivity, the Garmin to `PUT
+  /api/user/live-workout` — **only when the workout moves**, and the phone plays it on its
+  own engine (`WorkoutSessionState.follow`), which counts the seconds between. A new
+  thing a step's page reads (a count, a clock) goes into that shape on **both** watches,
+  the server's validator and `data/live_workout_fixture.json`, or the phone's copy of the
+  step is wrong. The follower logs nothing and sounds nothing; only the Apple Watch takes
+  the phone's Pause. The state lives in the API's process (one more thing that assumes one
+  machine). Debug builds: `SIMCTL_CHILD_TC_FOLLOW=<session key>` on the phone
+  (`WorkoutFollowDebug`), `TC_PAUSE=1` on the watch.
 - **A step exists only where a slot does** (since 2026-11-30, roadmap 26). The phone's
   player and both watches draw one step a slot and run a clock only where the slot's type
   has one; a note is on no screen during the step (the Garmin never draws it). So a
@@ -2318,6 +2335,7 @@ watch vocabulary (the Monkey C tests need the Connect IQ simulator open):
 
 ```bash
 SUPABASE_URL='' .venv/bin/python test_watch_spec.py   # resolver, payload, generated files, core neutrality
+SUPABASE_URL='' .venv/bin/python test_live_workout.py   # a watch's workout in progress for the phone to follow: the state, how long it is kept, the routes
 SUPABASE_URL='' .venv/bin/python test_watch_coverage.py   # words with no step, screens written for nobody, per package; --update-baseline
 SUPABASE_URL='' .venv/bin/python tools/print_watch_steps.py <package|--all> [--findings]   # every session as the watches get it, for reading
 python3 tools/icons/gen_workout_icons.py [--check] [--html /tmp/icons.html]   # after a glyph or workout_icons.json change: the web's table and the served paths

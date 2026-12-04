@@ -1,0 +1,253 @@
+{
+  "about": "A watch's workout in progress as both watches send it (src/live_workout.py, ios/TrainingCompanion/WorkoutLive.swift): each state, and where the phone's engine stands once it follows it at the state's own moment. test_live_workout.py validates every state; LiveWorkoutTests follows each on `session`.",
+  "session": {
+    "sessionId": "1-Monday-0",
+    "modalityId": "max_strength",
+    "archetypeName": "Strength and a finisher",
+    "estimatedMinutes": 60,
+    "isDeload": false,
+    "exercises": [
+      {
+        "exerciseId": "back_squat",
+        "name": "Back Squat",
+        "slotType": "sets_reps",
+        "sets": 3,
+        "reps": "5",
+        "weightKg": 100,
+        "restSeconds": 120
+      },
+      {
+        "exerciseId": "plank",
+        "name": "Plank",
+        "slotType": "static_hold",
+        "sets": 2,
+        "holdSeconds": 30
+      },
+      {
+        "exerciseId": "swing",
+        "name": "Swing",
+        "slotType": "emom",
+        "targetRounds": 10,
+        "workSec": 40,
+        "intervalRestSec": 20
+      },
+      {
+        "exerciseId": "carry",
+        "name": "Farmer Carry",
+        "slotType": "time_domain",
+        "durationMinutes": 5
+      },
+      {
+        "exerciseId": "cindy",
+        "name": "Cindy",
+        "slotType": "amrap",
+        "timeMinutes": 10
+      },
+      {
+        "exerciseId": "fran",
+        "name": "Fran",
+        "slotType": "for_time"
+      },
+      {
+        "exerciseId": "run",
+        "name": "Run",
+        "slotType": "distance",
+        "distanceKm": 1
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "a set to do",
+      "live": {
+        "sessionId": "1-Monday-0",
+        "date": "2026-12-04",
+        "source": "apple_watch",
+        "startedAt": "2026-12-04T07:00:00Z",
+        "at": "2026-12-04T07:10:00Z",
+        "status": "running",
+        "elapsedSec": 600,
+        "step": 0,
+        "setsDone": 1,
+        "sideIsLeft": true
+      },
+      "expect": {
+        "phase": "active:0:1",
+        "setsDone": 1
+      }
+    },
+    {
+      "name": "a rest between sets",
+      "live": {
+        "sessionId": "1-Monday-0",
+        "date": "2026-12-04",
+        "source": "apple_watch",
+        "startedAt": "2026-12-04T07:00:00Z",
+        "at": "2026-12-04T07:10:00Z",
+        "status": "running",
+        "elapsedSec": 600,
+        "step": 0,
+        "setsDone": 2,
+        "resting": true,
+        "restLeftSec": 45,
+        "restTotalSec": 120,
+        "restAdvances": false
+      },
+      "expect": {
+        "phase": "resting:0:1:45",
+        "setsDone": 2
+      }
+    },
+    {
+      "name": "a hold running",
+      "live": {
+        "sessionId": "1-Monday-0",
+        "date": "2026-12-04",
+        "source": "apple_watch",
+        "startedAt": "2026-12-04T07:00:00Z",
+        "at": "2026-12-04T07:10:00Z",
+        "status": "running",
+        "elapsedSec": 600,
+        "step": 1,
+        "setsDone": 0,
+        "stepSec": 12
+      },
+      "expect": {
+        "phase": "active:1:0",
+        "holdLeftSec": 18
+      }
+    },
+    {
+      "name": "an interval's rest",
+      "live": {
+        "sessionId": "1-Monday-0",
+        "date": "2026-12-04",
+        "source": "apple_watch",
+        "startedAt": "2026-12-04T07:00:00Z",
+        "at": "2026-12-04T07:10:00Z",
+        "status": "running",
+        "elapsedSec": 600,
+        "step": 2,
+        "interval": {
+          "round": 3,
+          "work": false,
+          "leftSec": 15
+        }
+      },
+      "expect": {
+        "phase": "emomInterval:2:3:false:15"
+      }
+    },
+    {
+      "name": "a timed block",
+      "live": {
+        "sessionId": "1-Monday-0",
+        "date": "2026-12-04",
+        "source": "apple_watch",
+        "startedAt": "2026-12-04T07:00:00Z",
+        "at": "2026-12-04T07:10:00Z",
+        "status": "running",
+        "elapsedSec": 600,
+        "step": 3,
+        "stepSec": 125
+      },
+      "expect": {
+        "phase": "timedWork:3:125",
+        "elapsedSec": 125
+      }
+    },
+    {
+      "name": "an AMRAP under its cap",
+      "live": {
+        "sessionId": "1-Monday-0",
+        "date": "2026-12-04",
+        "source": "apple_watch",
+        "startedAt": "2026-12-04T07:00:00Z",
+        "at": "2026-12-04T07:10:00Z",
+        "status": "running",
+        "elapsedSec": 600,
+        "step": 4,
+        "stepSec": 120,
+        "rounds": 3
+      },
+      "expect": {
+        "phase": "amrapRunning:4:480",
+        "rounds": 3,
+        "elapsedSec": 120
+      }
+    },
+    {
+      "name": "a for-time clock",
+      "live": {
+        "sessionId": "1-Monday-0",
+        "date": "2026-12-04",
+        "source": "apple_watch",
+        "startedAt": "2026-12-04T07:00:00Z",
+        "at": "2026-12-04T07:10:00Z",
+        "status": "running",
+        "elapsedSec": 600,
+        "step": 5,
+        "stepSec": 95
+      },
+      "expect": {
+        "phase": "active:5:0",
+        "elapsedSec": 95,
+        "running": true
+      }
+    },
+    {
+      "name": "a step waiting for its Start",
+      "live": {
+        "sessionId": "1-Monday-0",
+        "date": "2026-12-04",
+        "source": "apple_watch",
+        "startedAt": "2026-12-04T07:00:00Z",
+        "at": "2026-12-04T07:10:00Z",
+        "status": "running",
+        "elapsedSec": 600,
+        "step": 6
+      },
+      "expect": {
+        "phase": "active:6:0",
+        "running": false
+      }
+    },
+    {
+      "name": "paused in a rest",
+      "live": {
+        "sessionId": "1-Monday-0",
+        "date": "2026-12-04",
+        "source": "apple_watch",
+        "startedAt": "2026-12-04T07:00:00Z",
+        "at": "2026-12-04T07:10:00Z",
+        "status": "paused",
+        "elapsedSec": 600,
+        "step": 0,
+        "setsDone": 1,
+        "resting": true,
+        "restLeftSec": 60,
+        "restTotalSec": 120
+      },
+      "expect": {
+        "phase": "resting:0:0:60",
+        "paused": true
+      }
+    },
+    {
+      "name": "ended",
+      "live": {
+        "sessionId": "1-Monday-0",
+        "date": "2026-12-04",
+        "source": "apple_watch",
+        "startedAt": "2026-12-04T07:00:00Z",
+        "at": "2026-12-04T07:10:00Z",
+        "status": "ended",
+        "elapsedSec": 600,
+        "step": 7
+      },
+      "expect": {
+        "phase": "sessionComplete"
+      }
+    }
+  ]
+}

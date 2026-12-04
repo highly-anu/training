@@ -23,7 +23,7 @@ The visual language, interaction patterns, and implementation decisions for the 
 | Surfaces and controls | 6.3 states · 6.4 section header · 6.6 buttons · 6.15 card and status · 6.37 card and detail · 6.47 floating controls and the action bar · 6.59 long text |
 | Navigation | 6.8 sub-tabs · 6.9 cross-tab routes · 6.13 tab structure · 6.48 sheets, pushes and zoom · 6.49 pager · 6.50 week strip |
 | Actions | 6.43 session actions · 6.51 row actions · 6.24 filter menu · 6.38 constraint toggles · 6.52 tips |
-| Sessions and the player | 6.1 session card · 6.2 modality badge · 6.5 load text · 6.14 exercise detail · 6.16 logging · 6.40 session icon · 6.44 player · 6.45 start and resume · 6.54 after the session · 6.61 briefing · 6.62 workout blocks · 6.63 shared links |
+| Sessions and the player | 6.1 session card · 6.2 modality badge · 6.5 load text · 6.14 exercise detail · 6.16 logging · 6.40 session icon · 6.44 player · 6.45 start and resume · 6.54 after the session · 6.61 briefing · 6.62 workout blocks · 6.63 shared links · 6.70 a watch's workout followed |
 | Today and Program | 6.53 Today · 6.17 regenerate offer · 6.18 methodology · 6.22 tracks and phases · 6.26 phase changes · 6.28 header card · 6.36 phase bar · 6.39 preview · 6.64 refusals · 6.65 choice effects · 6.66 fit choice · 6.67 temporary change · 6.69 add session · 6.55 builder · 6.60 your methods and the method builder |
 | Analytics | 6.11 period filter · 6.20 Blocks · 6.21 readiness · 6.25 score · 6.35 zone plan · 6.41 progress chart |
 | Log and workouts | 6.10 route and charts · 6.12 activity icons · 6.19 Log · 6.23 workout row · 6.30 Workout complete |
@@ -2866,6 +2866,35 @@ period (§6.67), which answers for the method's own session and is chosen in tha
 Debug builds open it on launch with `SIMCTL_CHILD_TC_ADD=<week index>-<Day>[:describe|library|settings]`
 and the calendar's route. `AddSessionTests` decodes `data/add_session_fixture.json`.
 
+### 6.70 A Watch's Workout, Followed
+
+When the Apple Watch or the Garmin starts a session, the phone shows it (`WorkoutFollower`,
+`Views/WorkoutFollowView.swift`; docs/watch.md). The watch runs and records the workout; the
+phone plays each state the watch sends (`LiveWorkout`) on an engine of its own and draws it
+with the player's views — so a followed step looks exactly as the player's does (§6.44).
+
+- **Above the tab bar:** `FollowedWorkoutAccessory`, where a kept workout sits (§6.45) and
+  after it (the phone's own workout comes first): the watch symbol with waves
+  (pause.circle.fill while paused), the session's name over "Step 4 of 9 · on Apple Watch".
+  A tap opens the screen, which grows out of it. No ⋯ menu: there is nothing to discard here.
+- **The screen:** `PlayerHeader` with a chevron.down (closing keeps following), "On your
+  Apple Watch" under it, then the step (`PlayerStepView`), the rest's ring
+  (`PlayerRestView(controls: false)`) or the pause (`PlayerPausedView`).
+- **One button.** Pause — and Resume on the paused screen — for a watch that hears the phone
+  (the Apple Watch): the command goes to the watch, the button spins until the watch answers
+  with where it stands, and "Couldn't reach the watch" says so when it does not. Sets, rests
+  and Skip stay on the wrist: two devices moving one workout would log it twice. A Garmin's
+  workout is read through the server and cannot be commanded: the footer says "Sets, rests
+  and Pause are on your Garmin", the paused screen "Resume on your Garmin".
+- **Live Activity:** for an Apple Watch's workout only (each move reaches the phone behind
+  the Lock Screen), with Pause / Resume and no Skip, its line ending "· on Apple Watch". A
+  Garmin's is read only while the app is open, so it gets none — it would stand still.
+- **Silent.** The follower's engine is muted: the watch gives the cues.
+- **Ends by itself** when the watch saves, discards or finishes; an open screen closes.
+
+Debug builds follow a made-up workout with `SIMCTL_CHILD_TC_FOLLOW=<session key>`
+(`WorkoutFollowDebug`: `_DATE`, `_SOURCE=garmin`, `_STEP`, `_STATE=rest|paused`, `_OPEN=1`).
+
 ## 7. Motion & Animation
 
 **An answered session is never one to confirm.** The server's `pending` lists only sessions
@@ -3045,3 +3074,14 @@ exceptions. It never touches a device — haptics, tones and words go through
 is `tick()` once a second plus `catchUp(to:)`, which runs missed seconds silently. A
 change to how a step behaves is made there, once, with a case in `WorkoutEngineTests`;
 `WorkoutManager` keeps only what is the watch's own (HealthKit, the route, the metronome).
+### 9.9 Pause
+
+**Pause holds the whole workout**, as the phone's player and the Garmin's START do: every
+clock of the engine (`pauseWorkout`) and HealthKit's session with it (`WorkoutManager.pause`).
+The button is pause.fill in the top-leading corner — free once a workout has started and the
+back button is hidden — on every page and in a rest, and **Pause** on the commands page.
+Paused, the workout is one screen (`WorkoutPausedView`): "Paused" in orange, the session's
+time, the step's name, **Resume** (green, prominent) and End Session. The watch's own pause
+(both buttons pressed) comes in through the session's delegate and shows the same screen.
+Until 1.62 only a timed step's clock could be held. `TC_PAUSE=1` reaches it (`WatchDebugLaunch`).
+

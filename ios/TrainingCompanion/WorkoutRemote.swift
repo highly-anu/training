@@ -16,6 +16,12 @@ enum WorkoutRemote {
     }
 
     static func perform(_ action: WorkoutActivityControl.Action) {
+        // A watch's workout the phone follows: Pause and Resume go to the
+        // watch, and its answer redraws the Live Activity.
+        if WorkoutFollower.shared.isFollowing {
+            if action == .pauseResume { WorkoutFollower.shared.togglePause() }
+            return
+        }
         if let player, player.startedAt != nil, !player.finished {
             player.remote(action)
             return

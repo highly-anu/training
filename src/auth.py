@@ -96,6 +96,7 @@ DEVICE_ROUTES = frozenset({
     ('POST', '/api/health/workouts'),
     ('PUT',  '/api/health/sessions/<path:session_key>'),
     ('POST', '/api/health/wellness'),
+    ('PUT',  '/api/user/live-workout'),
 })
 
 

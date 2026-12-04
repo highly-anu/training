@@ -90,9 +90,9 @@ final class WorkoutLockScreen: NSObject, UNUserNotificationCenterDelegate {
     /// The same from an engine alone: a button of the Live Activity pressed
     /// after the app was let go (WorkoutRemote), when the activity is the one
     /// the system still shows.
-    func update(engine: WorkoutSessionState, session: WatchSession, title: String) {
+    func update(engine: WorkoutSessionState, session: WatchSession, title: String, following: LiveWorkout? = nil) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let state = Self.state(engine, session: session)
+        let state = Self.state(engine, session: session, following: following)
         let content = ActivityContent(state: state, staleDate: state.endsAt?.addingTimeInterval(60))
         if activity == nil { activity = Activity<WorkoutActivityAttributes>.activities.first }
         if let activity {
@@ -113,7 +113,8 @@ final class WorkoutLockScreen: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// The activity's state from the engine. Pure, for the tests.
-    static func state(_ engine: WorkoutSessionState, session: WatchSession) -> WorkoutActivityAttributes.ContentState {
+    static func state(_ engine: WorkoutSessionState, session: WatchSession,
+                      following: LiveWorkout? = nil) -> WorkoutActivityAttributes.ContentState {
         let forecast = engine.forecast(limit: 2)
         let phase: WorkoutActivityAttributes.ContentState.Phase
         switch engine.phase {
@@ -123,10 +124,14 @@ final class WorkoutLockScreen: NSObject, UNUserNotificationCenterDelegate {
         default: phase = engine.clockDrivesNext ? .work : .waiting
         }
         let index = engine.phase.exerciseIndex ?? 0
+        // A followed workout is the watch's: only Pause reaches it, and only
+        // a watch that hears the phone.
         let canPause = engine.phase != .idle && engine.phase != .sessionComplete
+            && (following?.takesCommands ?? true)
         return .init(title: engine.cueText, phase: phase, endsAt: forecast.first?.at,
                      next: forecast.first?.text, step: min(index + 1, session.exercises.count),
                      steps: session.exercises.count,
-                     canPause: canPause, paused: engine.isPaused)
+                     canPause: canPause, paused: engine.isPaused,
+                     canSkip: following == nil, device: following?.deviceName)
     }
 }

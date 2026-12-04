@@ -168,6 +168,12 @@ Auth is a device token (`ciqdev_…`) sent as `Authorization: Bearer <token>`.
 5. **Upload** — on finish: `POST /health/workouts` (`source:"garmin"`) →
    `PUT /health/sessions/{key}`. Any failure buffers the whole payload in
    `Storage` and retries on next open.
+6. **Live** — while a workout runs: `PUT /user/live-workout` with where it stands
+   (`Wire.live`: the step, sets and rounds done, each running clock) when it moves —
+   a step, a set, a rest, pause, the end — and every two minutes otherwise
+   (`WorkoutController.sendLiveIfMoved`). The phone reads it there and shows the same
+   step (docs/watch.md). One request at a time, the newest waiting; never retried or
+   buffered, and a demo workout sends none.
 
 These flow into the same tables the Apple Watch app uses, so a Garmin session
 shows up in the iOS Analytics tab with no analytics changes.
@@ -228,7 +234,7 @@ Resolved (verified by compiling against SDK 9.2.0):
   (each exercise's reps, hold, weight and RPE for the run), Training Calendar,
   Progress, Readiness, Settings, Sync. With the header focused START starts the
   workout at once (after Countdown Start); DOWN moves into the list, START opens a
-  row, BACK returns to the header. Once started, START pauses and opens Resume / Save / Discard, in the red menu theme as the watch's own (`MENU_THEME_RED`, since 1.15.0) (Discard asks with the system's
+  row, BACK returns to the header. Once started, START pauses the whole workout — every clock and the recording — and opens Resume / Save / Discard, in the red menu theme as the watch's own (`MENU_THEME_RED`, since 1.15.0) (Discard asks with the system's
   delete confirmation: the red trash at START, the white keep arrow at DOWN); BACK is LAP — it ends a set (then the rest runs), ends a
   rest early, counts a round or lap, or moves to the next step — after "Skip <step>?"
   (`SkipConfirmView`; START skips, DOWN or LAP again keeps it) when the step would have

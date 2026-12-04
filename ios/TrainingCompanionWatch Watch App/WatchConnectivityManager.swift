@@ -164,6 +164,26 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         )
     }
 
+    // MARK: - Live state (the phone follows a workout)
+
+    /// The phone's Pause or Resume, and the workout's state when the phone
+    /// asks for it: the app sets both to the workout manager's.
+    var onLiveCommand: ((LiveWorkoutMessage.Command) -> Void)?
+    var liveState: (() -> LiveWorkout?)?
+
+    /// Where the workout stands, to the phone when it is in range — which
+    /// wakes its app. Out of range nothing is queued: a state is worth
+    /// seconds. `failed` runs when it did not get there.
+    func sendLive(_ live: LiveWorkout, failed: @escaping @MainActor () -> Void) {
+        guard WCSession.default.isReachable, let message = LiveWorkoutMessage.message(live) else {
+            failed()
+            return
+        }
+        WCSession.default.sendMessage(message, replyHandler: nil, errorHandler: { _ in
+            Task { @MainActor in failed() }
+        })
+    }
+
     /// Live when the phone is reachable; `queue` runs when it is not, when
     /// the send fails, or when the phone answers that the server does not
     /// have it yet.
@@ -358,6 +378,24 @@ extension WatchConnectivityManager: WCSessionDelegate {
             guard !self.hasTodaysDay else { return }
             requestSync()
         }
+    }
+
+    /// The phone following a workout: its Pause or Resume, answered with
+    /// where the workout stands after it, and its question where one stands.
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
+                             replyHandler: @escaping ([String: Any]) -> Void) {
+        let command = LiveWorkoutMessage.command(from: message)
+        let asked = message["type"] as? String == LiveWorkoutMessage.request
+        guard command != nil || asked else { replyHandler([:]); return }
+        Task { @MainActor in
+            if let command { self.onLiveCommand?(command) }
+            replyHandler(self.liveState?().flatMap(LiveWorkoutMessage.message) ?? [:])
+        }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        guard let command = LiveWorkoutMessage.command(from: message) else { return }
+        Task { @MainActor in self.onLiveCommand?(command) }
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {

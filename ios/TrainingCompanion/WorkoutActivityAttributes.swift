@@ -23,6 +23,12 @@ struct WorkoutActivityAttributes: ActivityAttributes {
         var canPause: Bool = false
         /// Held: the clock stands, the button says Resume.
         var paused: Bool = false
+        /// False while the phone follows a watch's workout: the steps are
+        /// the watch's to move on.
+        var canSkip: Bool = true
+        /// The watch the workout runs on while the phone follows it
+        /// ("Apple Watch"); nil for the phone's own.
+        var device: String? = nil
 
         enum Phase: String, Codable, Hashable { case work, rest, waiting, done }
     }

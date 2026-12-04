@@ -61,7 +61,8 @@ private struct WorkoutActivityLockScreen: View {
         let tint = WidgetModalityStyle.color(for: context.attributes.modalityId)
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("\(context.attributes.sessionName) · \(WorkoutActivityText.phaseWord(context.state))")
+                Text("\(context.attributes.sessionName) · \(WorkoutActivityText.phaseWord(context.state))"
+                     + (context.state.device.map { " · on \($0)" } ?? ""))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(tint)
                     .lineLimit(1)
@@ -114,9 +115,11 @@ private struct WorkoutActivityButtons: View {
                             .frame(maxWidth: .infinity, minHeight: 28)
                     }
                 }
-                Button(intent: WorkoutSkipIntent()) {
-                    Label(state.phase == .rest ? "Skip rest" : "Skip step", systemImage: "forward.end.fill")
-                        .frame(maxWidth: .infinity, minHeight: 28)
+                if state.canSkip {
+                    Button(intent: WorkoutSkipIntent()) {
+                        Label(state.phase == .rest ? "Skip rest" : "Skip step", systemImage: "forward.end.fill")
+                            .frame(maxWidth: .infinity, minHeight: 28)
+                    }
                 }
             }
             .font(.subheadline.weight(.semibold))

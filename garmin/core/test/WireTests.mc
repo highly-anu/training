@@ -95,3 +95,55 @@ function intervalRoundsCountOnlyFinishedWork(logger as Test.Logger) as Lang.Bool
     Test.assertEqualMessage(WorkoutController.intervalRoundsDone(1, true, 40), 0, "never below zero");
     return true;
 }
+
+// Where the workout stands, as the phone follows it (src/live_workout.py):
+// a set step says its sets, a round step its rounds, a rest its time left;
+// a clock is sent only where the step has one running.
+(:test)
+function theLiveStateSaysWhereTheWorkoutStands(logger as Test.Logger) as Lang.Boolean {
+    var squat = new WorkoutExercise({ "exerciseId" => "back_squat", "name" => "Back Squat", "slotType" => "sets_reps" }, {}, null);
+    var plank = new WorkoutExercise({ "exerciseId" => "plank", "name" => "Plank", "slotType" => "static_hold" }, {}, null);
+    var swing = new WorkoutExercise({ "exerciseId" => "swing", "name" => "Swing", "slotType" => "emom" }, {}, null);
+    var cindy = new WorkoutExercise({ "exerciseId" => "pull_up", "name" => "Pull-up", "slotType" => "amrap" }, {}, null);
+    var v = {
+        "sessionId" => "1-Monday-0", "date" => "2026-12-04", "startedAt" => "2026-12-04T07:00:00Z",
+        "at" => "2026-12-04T07:10:00Z", "status" => "running", "elapsedSec" => 600, "step" => 0,
+        "sets" => 2, "rounds" => 3, "sideIsLeft" => true, "resting" => false, "restLeft" => 0, "restTotal" => 0,
+        "restAdvances" => false, "stepSec" => 95, "holdSec" => null, "intRound" => 3, "intWork" => false,
+        "intLeft" => null
+    } as Lang.Dictionary<Lang.String, Lang.Object or Null>;
+
+    var set = Wire.live(squat, v);
+    Test.assertEqual(set["source"], "garmin");
+    Test.assertEqualMessage(set["setsDone"], 2, "a set step says its sets");
+    Test.assertMessage(!set.hasKey("stepSec") && !set.hasKey("rounds") && !set.hasKey("interval"), "sets have no clock");
+
+    v["resting"] = true; v["restLeft"] = 45; v["restTotal"] = 120;
+    var rest = Wire.live(squat, v);
+    Test.assertEqualMessage(rest["restLeftSec"], 45, "a rest's time left");
+    Test.assertEqual(rest["restTotalSec"], 120);
+    Test.assertEqual(rest["restAdvances"], false);
+    v["resting"] = false;
+
+    Test.assertMessage(!Wire.live(plank, v).hasKey("stepSec"), "a hold not started has no clock");
+    v["holdSec"] = 12;
+    Test.assertEqualMessage(Wire.live(plank, v)["stepSec"], 12, "a hold's seconds so far");
+
+    Test.assertMessage(!Wire.live(swing, v).hasKey("interval"), "no interval running");
+    v["intLeft"] = 15;
+    var iv = Wire.live(swing, v)["interval"] as Lang.Dictionary;
+    Test.assertEqual(iv["round"], 3);
+    Test.assertEqual(iv["work"], false);
+    Test.assertEqual(iv["leftSec"], 15);
+
+    var amrap = Wire.live(cindy, v);
+    Test.assertEqualMessage(amrap["rounds"], 3, "a round step says its rounds");
+    Test.assertEqualMessage(amrap["stepSec"], 95, "and its clock");
+    Test.assertMessage(!amrap.hasKey("setsDone"), "rounds are not sets");
+
+    v["status"] = "ended"; v["step"] = 4;
+    var ended = Wire.live(null, v);
+    Test.assertEqual(ended["status"], "ended");
+    Test.assertMessage(!ended.hasKey("setsDone"), "past the last step: only where it stands");
+    return true;
+}

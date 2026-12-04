@@ -291,6 +291,13 @@ extension WatchSessionManager: WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession,
                              didReceiveMessage message: [String: Any]) {
+        // Where the watch's workout stands: the phone follows it
+        // (WorkoutFollower). The message woke the app if it was not running.
+        if let live = LiveWorkoutMessage.live(from: message) {
+            AppLogger.logFromBackground("WCSession: live workout — \(live.sessionId) \(live.status) step \(live.step)")
+            Task { @MainActor in await WorkoutFollower.shared.receive(live) }
+            return
+        }
         guard let type = message["type"] as? String, type == "request_sync" else { return }
         Task { await syncProgram() }
     }
@@ -298,6 +305,11 @@ extension WatchSessionManager: WCSessionDelegate {
     nonisolated func session(_ session: WCSession,
                              didReceiveMessage message: [String: Any],
                              replyHandler: @escaping ([String: Any]) -> Void) {
+        if let live = LiveWorkoutMessage.live(from: message) {
+            Task { @MainActor in await WorkoutFollower.shared.receive(live) }
+            replyHandler([:])
+            return
+        }
         // A session sent live: stored on the server before the reply, which
         // tells the watch whether it still needs to queue its copy.
         if let summary = WatchUploadMessage.summary(from: message) {
