@@ -3083,5 +3083,5 @@ back button is hidden — on every page and in a rest, and **Pause** on the comm
 Paused, the workout is one screen (`WorkoutPausedView`): "Paused" in orange, the session's
 time, the step's name, **Resume** (green, prominent) and End Session. The watch's own pause
 (both buttons pressed) comes in through the session's delegate and shows the same screen.
-Through 1.61 only a timed step's clock could be held. `TC_PAUSE=1` reaches it (`WatchDebugLaunch`).
+Until 1.62 only a timed step's clock could be held. `TC_PAUSE=1` reaches it (`WatchDebugLaunch`).
 
