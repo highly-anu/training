@@ -316,6 +316,35 @@ class SyncManager {
         _uploadSummary = null;
     }
 
+    // ── live workout (the phone follows) ────────────────────────────────────────
+
+    // Where the workout stands, to PUT /user/live-workout (src/live_workout.py):
+    // the phone reads it there and shows the same step. One request at a time;
+    // a state that arrives while one is in flight waits, and only the newest
+    // waits. Nothing is retried or buffered: a state is worth seconds, and the
+    // next move or the two-minute heartbeat sends another.
+    hidden var _liveBusy = false;
+    hidden var _livePending = null;
+
+    function sendLive(state) {
+        if (DemoSession.enabled() || token() == null || state == null) { return; }
+        if (_liveBusy) { _livePending = state; return; }
+        _liveBusy = true;
+        Comm.makeWebRequest(
+            Config.apiBaseUrl() + "/user/live-workout",
+            state,
+            jsonBodyOptions(Comm.HTTP_REQUEST_METHOD_PUT),
+            method(:onLiveSent)
+        );
+    }
+
+    function onLiveSent(code as Lang.Number, data as WebData) as Void {
+        _liveBusy = false;
+        var next = _livePending;
+        _livePending = null;
+        if (next != null) { sendLive(next); }
+    }
+
     // The app is closing with an upload in flight: buffer it, drop the callback.
     function parkPending() {
         if (_uploadSummary == null) { return; }

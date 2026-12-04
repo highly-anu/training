@@ -33,6 +33,14 @@ final class WorkoutManager: NSObject, ObservableObject {
     // Session start time (used to compute integer offsets for samples)
     private var workoutStartedAt: Date?
 
+    /// Where the workout stands, handed to the phone at each move so it can
+    /// follow (WorkoutLive.swift); the app sets it to the connectivity
+    /// manager's send. The key of the state sent last, and when a failed
+    /// send may be tried again.
+    var onLive: ((LiveWorkout) -> Void)?
+    private var sentLiveKey: String?
+    private var liveRetryAt: Date?
+
     // MARK: - Authorization
 
     func requestAuthorization() async {
@@ -71,6 +79,9 @@ final class WorkoutManager: NSObject, ObservableObject {
         sessionState.startSession(session)
         startElapsedTimer()
         isWorkoutActive = true
+        sentLiveKey = nil
+        liveRetryAt = nil
+        sendLiveIfMoved()
 
         guard HKHealthStore.isHealthDataAvailable() else { return }
         let config = HKWorkoutConfiguration()
@@ -106,6 +117,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     func endWorkout() async {
         stopElapsedTimer()
         setMetronome(0)
+        sendLiveEnded()
         workoutSession?.end()
         var completedWorkout: HKWorkout?
         if let builder = workoutBuilder {
@@ -123,6 +135,79 @@ final class WorkoutManager: NSObject, ObservableObject {
         workoutBuilder = nil
         routeBuilder = nil
         isWorkoutActive = false
+    }
+
+    // MARK: - Pause
+
+    /// Pause the whole workout: every clock of the engine and the session's
+    /// time stand, and HealthKit's workout with them — as the phone's Pause
+    /// and the Garmin's START. The watch's own pause (both buttons pressed)
+    /// comes in through the session's delegate and holds the engine the same.
+    func pause() {
+        guard isWorkoutActive, !sessionState.isPaused else { return }
+        sessionState.pauseWorkout()
+        workoutSession?.pause()
+        setMetronome(0)
+        sendLiveIfMoved()
+    }
+
+    func resume() {
+        guard sessionState.isPaused else { return }
+        sessionState.resumeWorkout()
+        workoutSession?.resume()
+        sendLiveIfMoved()
+    }
+
+    func togglePause() {
+        sessionState.isPaused ? resume() : pause()
+    }
+
+    // MARK: - Live state (the phone follows)
+
+    /// The workout as the phone needs it to stand where the watch does; nil
+    /// when none is running.
+    func liveState() -> LiveWorkout? {
+        guard isWorkoutActive, let session = activeSession, let startedAt = workoutStartedAt else { return nil }
+        return sessionState.live(sessionId: session.sessionId, date: Self.day(startedAt),
+                                 source: LiveWorkout.appleWatch, startedAt: startedAt)
+    }
+
+    /// Sent when the workout moved — a step, a set, a round, a rest, a
+    /// clock started, pause — never for a second of a clock: the phone's
+    /// engine counts those itself.
+    private func sendLiveIfMoved() {
+        guard let live = liveState(), live.moveKey != sentLiveKey else { return }
+        if let retry = liveRetryAt, retry > Date() { return }
+        liveRetryAt = nil
+        sentLiveKey = live.moveKey
+        onLive?(live)
+    }
+
+    /// The send did not reach the phone: the same state goes again, a few
+    /// seconds on at the earliest.
+    func liveSendFailed() {
+        guard sentLiveKey != Self.endedKey else { return }
+        sentLiveKey = nil
+        liveRetryAt = Date().addingTimeInterval(5)
+    }
+
+    private static let endedKey = "ended"
+
+    /// The end, once — saved, discarded or finished alike.
+    private func sendLiveEnded() {
+        guard sentLiveKey != Self.endedKey, let session = activeSession, let startedAt = workoutStartedAt else { return }
+        sentLiveKey = Self.endedKey
+        let iso = ISO8601DateFormatter()
+        onLive?(LiveWorkout(sessionId: session.sessionId, date: Self.day(startedAt), source: LiveWorkout.appleWatch,
+                            startedAt: iso.string(from: startedAt), at: iso.string(from: Date()),
+                            status: LiveWorkout.ended, elapsedSec: sessionState.elapsedSeconds,
+                            step: session.exercises.count))
+    }
+
+    private static func day(_ date: Date) -> String {
+        let df = DateFormatter()
+        df.dateFormat = "yyyy-MM-dd"
+        return df.string(from: date)
     }
 
     // MARK: - Summary
@@ -198,7 +283,7 @@ final class WorkoutManager: NSObject, ObservableObject {
     /// Garmin's syncMetronome.
     private func syncMetronome() {
         var interval: TimeInterval = 0
-        if let session = activeSession, sessionState.metronomeOn, !sessionState.isTimerPaused,
+        if let session = activeSession, sessionState.metronomeOn, !sessionState.isTimerPaused, !sessionState.isPaused,
            let i = sessionState.phase.exerciseIndex, i < session.exercises.count {
             let ex = session.exercises[i]
             let screen = session.screen(for: ex)
@@ -252,6 +337,7 @@ final class WorkoutManager: NSObject, ObservableObject {
                 guard let self else { return }
                 self.sessionState.tick()
                 self.syncMetronome()
+                self.sendLiveIfMoved()
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -289,11 +375,21 @@ extension WorkoutManager: HKWorkoutSessionDelegate {
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession,
                                     didChangeTo toState: HKWorkoutSessionState,
                                     from fromState: HKWorkoutSessionState, date: Date) {
-        guard toState == .running else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
+            // The watch's own pause and resume (both buttons pressed) hold
+            // and release the engine as the app's Pause does.
+            if toState == .paused, !self.sessionState.isPaused {
+                self.sessionState.pauseWorkout()
+                self.setMetronome(0)
+                self.sendLiveIfMoved()
+            } else if toState == .running, fromState == .paused, self.sessionState.isPaused {
+                self.sessionState.resumeWorkout()
+                self.sendLiveIfMoved()
+            }
+            guard toState == .running else { return }
             // Start GPS only for outdoor sessions
-            if self.routeBuilder != nil {
+            if self.routeBuilder != nil, self.locationManager == nil {
                 let mgr = CLLocationManager()
                 mgr.delegate = self
                 mgr.desiredAccuracy = kCLLocationAccuracyBestForNavigation
@@ -337,6 +433,8 @@ extension WorkoutManager: HKLiveWorkoutBuilderDelegate {
             // between sets, so timed and interval work never alerted).
             let (lower, upper): (Int?, Int?)
             switch sessionState.phase {
+            case _ where sessionState.isPaused:
+                (lower, upper) = (nil, nil)   // nothing is held to a zone while paused
             case let .active(ei, _), let .timedWork(ei, _), let .emomInterval(ei, _, true, _),
                  let .amrapRunning(ei, _):
                 (lower, upper) = zoneBounds(for: ei)

@@ -47,6 +47,7 @@ final class SyncManager: ObservableObject {
         // again from ContentView; a second manager took over the WCSession
         // delegate and lost the first one's session names for uploads.
         if let watchSync { watchSync.api = client } else { watchSync = WatchSessionManager(api: client) }
+        WorkoutFollower.shared.api = client
         self.appState = appState
     }
 

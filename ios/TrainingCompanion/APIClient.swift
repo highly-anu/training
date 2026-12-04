@@ -77,6 +77,13 @@ final class APIClient {
         try await get("/user/today-session?date=\(date)&spec=1&week=1")
     }
 
+    /// The workout a watch is running now, as the Garmin left it on the
+    /// server (src/live_workout.py); nil when there is none.
+    func fetchLiveWorkout() async throws -> LiveWorkout? {
+        struct Answer: Decodable { let live: LiveWorkout? }
+        return try JSONDecoder().decode(Answer.self, from: try await get("/user/live-workout")).live
+    }
+
     /// Before a session: today's numbers beside the earlier times it was
     /// done, as its package says (src/briefing.py).
     func fetchBriefing(sessionKey: String, date: String?) async throws -> SessionBriefing {

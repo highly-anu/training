@@ -144,7 +144,9 @@ struct WorkoutPlayerView: View {
         let ex = session.exercises[index]
         let tint = ModalityStyle.color(for: session.modalityId)
         return VStack(spacing: 0) {
-            header(session, index: index, tint: tint)
+            PlayerHeader(engine: engine, session: session, index: index, tint: tint,
+                         leading: .init(systemImage: "xmark", label: "Leave workout") { confirmLeave = true },
+                         trailing: .init(systemImage: "list.bullet", label: "All steps") { showSteps = true })
             if engine.isPaused {
                 PlayerPausedView(engine: engine, exercise: ex, tint: tint) { player.togglePause() }
             } else if case let .resting(ei, cs, left) = engine.phase {
@@ -186,40 +188,6 @@ struct WorkoutPlayerView: View {
         }
     }
 
-    private func header(_ session: WatchSession, index: Int, tint: Color) -> some View {
-        let engine = player.engine
-        let steps = session.exercises.indices.filter { !WatchSteps.isFolded(session, $0) }
-        let place = (steps.firstIndex(of: index) ?? 0) + 1
-        return VStack(spacing: 8) {
-            HStack {
-                Button { confirmLeave = true } label: { Image(systemName: "xmark").font(.headline).appTapTarget() }
-                    .accessibilityLabel("Leave workout")
-                Spacer()
-                VStack(spacing: 0) {
-                    Text(session.archetypeName).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(WatchSpecText.mmss(engine.elapsedSeconds))
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button { showSteps = true } label: { Image(systemName: "list.bullet").font(.headline).appTapTarget() }
-                    .accessibilityLabel("All steps")
-            }
-            // One segment per step: done, current, to come.
-            HStack(spacing: 3) {
-                ForEach(steps, id: \.self) { i in
-                    Capsule()
-                        .fill(engine.completedExerciseIds.contains(session.exercises[i].exerciseId) ? tint
-                              : i == index ? tint.opacity(0.55) : Color.secondary.opacity(AppColor.Opacity.fillStrong))
-                        .frame(height: 4)
-                }
-            }
-            .accessibilityHidden(true)
-            Text("Step \(place) of \(steps.count)").font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(.horizontal)
-        .padding(.top, 8)
-    }
-
     /// "3, 2, 1, go": a Start's count, or a rest's last seconds, over everything.
     /// A rest-less interval counts its minute out in place (PlayerStepView):
     /// the work is still going on under it.
@@ -239,6 +207,68 @@ struct WorkoutPlayerView: View {
             .transition(.opacity)
             .allowsHitTesting(false)
         }
+    }
+}
+
+// MARK: - The header
+
+/// The top of a running workout — the player's and a followed watch's
+/// (WorkoutFollowView): a button each side, the session and its clock, one
+/// segment a step (done, current, to come) and "Step n of N".
+struct PlayerHeader: View {
+    struct Action {
+        let systemImage: String
+        let label: String
+        let run: () -> Void
+    }
+
+    @ObservedObject var engine: WorkoutSessionState
+    let session: WatchSession
+    let index: Int
+    let tint: Color
+    let leading: Action
+    var trailing: Action? = nil
+
+    var body: some View {
+        let steps = session.exercises.indices.filter { !WatchSteps.isFolded(session, $0) }
+        let place = (steps.firstIndex(of: index) ?? 0) + 1
+        VStack(spacing: 8) {
+            HStack {
+                button(leading)
+                Spacer()
+                VStack(spacing: 0) {
+                    Text(session.archetypeName).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(WatchSpecText.mmss(engine.elapsedSeconds))
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if let trailing {
+                    button(trailing)
+                } else {
+                    // Keeps the title centred.
+                    Image(systemName: leading.systemImage).font(.headline).appTapTarget().hidden()
+                        .accessibilityHidden(true)
+                }
+            }
+            // One segment per step: done, current, to come.
+            HStack(spacing: 3) {
+                ForEach(steps, id: \.self) { i in
+                    Capsule()
+                        .fill(engine.completedExerciseIds.contains(session.exercises[i].exerciseId) ? tint
+                              : i == index ? tint.opacity(0.55) : Color.secondary.opacity(AppColor.Opacity.fillStrong))
+                        .frame(height: 4)
+                }
+            }
+            .accessibilityHidden(true)
+            Text("Step \(place) of \(steps.count)").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal)
+        .padding(.top, 8)
+    }
+
+    private func button(_ action: Action) -> some View {
+        Button(action: action.run) { Image(systemName: action.systemImage).font(.headline).appTapTarget() }
+            .accessibilityLabel(action.label)
     }
 }
 
@@ -576,7 +606,12 @@ struct PlayerPausedView: View {
     @ObservedObject var engine: WorkoutSessionState
     let exercise: WatchExercise
     let tint: Color
-    let onResume: () -> Void
+    /// A Resume on its way to the watch the phone follows.
+    var sending = false
+    /// Said in place of Resume when only the watch can resume it.
+    var resumeElsewhere: String? = nil
+    /// nil while the phone follows a watch that takes no Resume from it.
+    let onResume: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 20) {
@@ -593,17 +628,28 @@ struct PlayerPausedView: View {
             }
             .multilineTextAlignment(.center)
             Spacer(minLength: 0)
-            Button {
-                AppHaptics.medium()
-                onResume()
-            } label: {
-                Label("Resume", systemImage: "play.fill")
+            if let onResume {
+                Button {
+                    AppHaptics.medium()
+                    onResume()
+                } label: {
+                    Group {
+                        if sending { ProgressView() } else { Label("Resume", systemImage: "play.fill") }
+                    }
                     .font(.title2.weight(.bold))
                     .frame(maxWidth: .infinity, minHeight: 64)
+                }
+                .appButton(.primary)
+                .tint(tint)
+                .disabled(sending)
+                .padding()
+            } else if let resumeElsewhere {
+                Text(resumeElsewhere)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding()
             }
-            .appButton(.primary)
-            .tint(tint)
-            .padding()
         }
         .padding(.horizontal)
     }
@@ -648,6 +694,9 @@ struct PlayerRestView: View {
     let completedSet: Int
     let left: Int
     let tint: Color
+    /// False while the phone follows a watch: the rest is the watch's to
+    /// extend or skip.
+    var controls = true
     /// Pause the whole workout.
     var onPause: () -> Void = {}
 
@@ -672,30 +721,32 @@ struct PlayerRestView: View {
             }
             .multilineTextAlignment(.center)
             Spacer(minLength: 0)
-            HStack(spacing: 16) {
-                Button { onPause() } label: {
-                    Image(systemName: "pause.fill").frame(minWidth: 52, minHeight: 52)
+            if controls {
+                HStack(spacing: 16) {
+                    Button { onPause() } label: {
+                        Image(systemName: "pause.fill").frame(minWidth: 52, minHeight: 52)
+                    }
+                    .appButton(.secondary)
+                    .accessibilityLabel("Pause workout")
+                    Button {
+                        engine.extendRest(exerciseIndex: index, completedSet: completedSet, current: left)
+                    } label: {
+                        Text("+30 s").frame(maxWidth: .infinity, minHeight: 52)
+                    }
+                    .appButton(.secondary)
+                    Button {
+                        AppHaptics.medium()
+                        engine.skipRest(exerciseIndex: index, completedSet: completedSet)
+                    } label: {
+                        Text("Skip rest").frame(maxWidth: .infinity, minHeight: 52)
+                    }
+                    .appButton(.primary)
+                    .tint(tint)
                 }
-                .appButton(.secondary)
-                .accessibilityLabel("Pause workout")
-                Button {
-                    engine.extendRest(exerciseIndex: index, completedSet: completedSet, current: left)
-                } label: {
-                    Text("+30 s").frame(maxWidth: .infinity, minHeight: 52)
-                }
-                .appButton(.secondary)
-                Button {
-                    AppHaptics.medium()
-                    engine.skipRest(exerciseIndex: index, completedSet: completedSet)
-                } label: {
-                    Text("Skip rest").frame(maxWidth: .infinity, minHeight: 52)
-                }
-                .appButton(.primary)
-                .tint(tint)
+                .font(.headline)
+                .padding()
+                .accessibilityHint("\(ex.name)")
             }
-            .font(.headline)
-            .padding()
-            .accessibilityHint("\(ex.name)")
         }
     }
 }

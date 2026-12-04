@@ -127,6 +127,7 @@
 				WatchSummaryText.swift,
 				WatchVocab.swift,
 				WorkoutCues.swift,
+				WorkoutLive.swift,
 				"WorkoutSessionState+Clock.swift",
 				"WorkoutSessionState+Page.swift",
 				WorkoutSessionState.swift,

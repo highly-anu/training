@@ -85,6 +85,7 @@ suites:
   - test_progression_review.py
   # The watches
   - test_today_session.py
+  - test_live_workout.py              # a watch's workout in progress, kept for the phone to follow: the state, how long, the routes
   - test_added_sessions.py
   - test_session_add.py               # what can be added to a day: settings, every package's sessions, why not, the route
   - test_session_compose.py           # a session written from the athlete's words, model scripted

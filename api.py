@@ -6579,6 +6579,32 @@ def _watch_progress(user_id: str, program: dict, weeks: list, start: _date, toda
     return out
 
 
+@app.put('/api/user/live-workout')
+@require_auth
+def put_live_workout():
+    """Where a watch's workout stands now (src/live_workout.py), for the phone
+    to follow. The Garmin sends it at each move — start, a step, a set, a
+    rest, pause, resume, the end; 422 with the error list for a state that is
+    not one (resending cannot fix it). Kept in the process, never stored."""
+    from src import live_workout
+    state, errors = live_workout.validate(request.get_json(silent=True))
+    if errors:
+        return jsonify({'detail': 'invalid live workout', 'errors': errors}), 422
+    live_workout.put(g.user_id, state)
+    return jsonify({'stored': True})
+
+
+@app.get('/api/user/live-workout')
+@require_auth
+def get_live_workout():
+    """The workout a watch is running, or one that ended in the last minutes
+    (`status: ended`); `live` is null when there is none. `now` is the
+    server's clock, for a reader that wants to see how old `at` is."""
+    from src import live_workout
+    return jsonify({'live': live_workout.get(g.user_id),
+                    'now': _datetime.now(_timezone.utc).isoformat().replace('+00:00', 'Z')})
+
+
 @app.get('/api/user/today-session')
 @require_auth
 def get_today_session():

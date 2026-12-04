@@ -159,7 +159,11 @@ struct MainTabView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var kept = KeptWorkout.shared
+    /// A watch's workout the phone follows (§6.68); the phone's own kept
+    /// workout comes first.
+    @ObservedObject private var follower = WorkoutFollower.shared
     @State private var resumed: WorkoutPlayerModel.Target? = nil
+    @State private var showFollowed = false
     @Namespace private var playerZoom
 
     var body: some View {
@@ -173,20 +177,32 @@ struct MainTabView: View {
         .tabBarMinimizeBehavior(.onScrollDown)
         // The workout the player kept: the way back into it from any tab
         // (§6.45). It was a card on Today until 1.37.
-        .tabViewBottomAccessory(isEnabled: kept.record != nil) {
+        .tabViewBottomAccessory(isEnabled: kept.record != nil || follower.isFollowing) {
             if let record = kept.record {
                 KeptWorkoutAccessory(record: record,
                                      open: { AppHaptics.medium(); resumed = record.target },
                                      discard: { kept.discard() })
                     .matchedTransitionSource(id: "kept-workout", in: playerZoom)
+            } else if follower.isFollowing {
+                FollowedWorkoutAccessory(follower: follower) { AppHaptics.medium(); showFollowed = true }
+                    .matchedTransitionSource(id: "followed-workout", in: playerZoom)
             }
+        }
+        .fullScreenCover(isPresented: $showFollowed) {
+            WorkoutFollowView(follower: follower) { showFollowed = false }
+                .appZoom(from: "followed-workout", in: playerZoom)
         }
         .fullScreenCover(item: $resumed, onDismiss: { kept.refresh() }) { target in
             WorkoutPlayerView(player: .resumingIfKept(target), fallback: nil) { resumed = nil }
                 .environmentObject(appState)
                 .appZoom(from: "kept-workout", in: playerZoom)
         }
-        .onChange(of: scenePhase) { if scenePhase == .active { kept.refresh() } }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active { kept.refresh() }
+            follower.setActive(scenePhase == .active)
+        }
+        .task { follower.setActive(scenePhase == .active) }
+        .onAppear { WorkoutFollowDebug.apply { showFollowed = true } }
     }
 }
 

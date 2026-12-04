@@ -49,6 +49,10 @@ struct ActiveWorkoutView: View {
                         dismiss()
                     }
                 )
+            } else if sessionState.isPaused {
+                WorkoutPausedView(stepName: currentStep?.exercise.name,
+                                  onResume: { workoutManager.resume() },
+                                  onEnd: { showStopConfirm = true })
             } else if sessionState.isResting {
                 RestTimerView(session: session)
             } else {
@@ -59,9 +63,26 @@ struct ActiveWorkoutView: View {
         .navigationTitle(session.archetypeName)
         .navigationBarBackButtonHidden(isStarted)
         .toolbar {
+            // Pause, on every page of a running workout and in a rest: the
+            // back button is hidden once started, so its corner is free.
+            if showsPause {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { workoutManager.pause() } label: { Image(systemName: "pause.fill") }
+                        .accessibilityLabel("Pause workout")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 timerStatusIndicator
             }
+        }
+        .confirmationDialog("End session?", isPresented: $showStopConfirm) {
+            Button("Save & End") { saveAndClose() }
+            Button("Discard", role: .destructive) {
+                sessionState.reset()
+                Task { await workoutManager.endWorkout() }
+                dismiss()
+            }
+            Button("Cancel", role: .cancel) {}
         }
         .sheet(isPresented: Binding(
             get: { sessionState.showOvertimePrompt },
@@ -86,6 +107,11 @@ struct ActiveWorkoutView: View {
                 )
             }
         }
+    }
+
+    /// A workout that is running: started, not finished, not already paused.
+    private var showsPause: Bool {
+        isStarted && !sessionState.isPaused && sessionState.phase != .sessionComplete && sessionState.phase != .idle
     }
 
     // MARK: - Pre-workout
@@ -225,12 +251,12 @@ struct ActiveWorkoutView: View {
     private var timerStatusIndicator: some View {
         if case let .timedWork(_, elapsed) = sessionState.phase {
             HStack(spacing: 3) {
-                Image(systemName: sessionState.isTimerPaused ? "pause.fill" : "timer")
+                Image(systemName: sessionState.isPaused ? "pause.fill" : "timer")
                     .font(.system(size: 9))
                 Text(timerString(elapsed))
                     .font(.system(size: 11).monospacedDigit())
             }
-            .foregroundStyle(sessionState.isTimerPaused ? Color.orange : Color.green)
+            .foregroundStyle(sessionState.isPaused ? Color.orange : Color.green)
         }
     }
 
@@ -260,18 +286,13 @@ struct ActiveWorkoutView: View {
                 }
             }
 
-            if case .timedWork = sessionState.phase {
-                Button {
-                    if sessionState.isTimerPaused { sessionState.resumeTimer() }
-                    else { sessionState.pauseTimer() }
-                } label: {
-                    Label(sessionState.isTimerPaused ? "Resume" : "Pause",
-                          systemImage: sessionState.isTimerPaused ? "play.fill" : "pause.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(sessionState.isTimerPaused ? .green : .orange)
+            // The whole workout, on any step: every clock and the
+            // session's time (it used to hold a timed step's clock only).
+            Button { workoutManager.pause() } label: {
+                Label("Pause", systemImage: "pause.fill").frame(maxWidth: .infinity)
             }
+            .buttonStyle(.borderedProminent)
+            .tint(.orange)
 
             Button(role: .destructive) {
                 showStopConfirm = true
@@ -299,15 +320,6 @@ struct ActiveWorkoutView: View {
                     else { sessionState.setNext(step.exercise, set) }
                 }
             }
-        }
-        .confirmationDialog("End session?", isPresented: $showStopConfirm) {
-            Button("Save & End") { saveAndClose() }
-            Button("Discard", role: .destructive) {
-                sessionState.reset()
-                Task { await workoutManager.endWorkout() }
-                dismiss()
-            }
-            Button("Cancel", role: .cancel) {}
         }
     }
 
@@ -343,6 +355,7 @@ struct ActiveWorkoutView: View {
                     sessionState.perform(outcome, i, ex, screen)
                 }
             }
+            if WatchDebugLaunch.pause { workoutManager.pause() }
             if WatchDebugLaunch.end {
                 sessionState.completeSession()
                 await workoutManager.endWorkout()

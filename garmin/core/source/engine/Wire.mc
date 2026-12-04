@@ -66,6 +66,44 @@ module Wire {
         return out;
     }
 
+    // Where the workout stands, for the phone to follow (docs/watch.md,
+    // src/live_workout.py — the Apple Watch sends the same keys): the step,
+    // what is done on it and what each running clock reads. `ex` is the
+    // current step (null past the last); `v` the controller's plain values:
+    // sessionId, date, startedAt, at, status, elapsedSec, step, and for the
+    // step sets, rounds, sideIsLeft, resting, restLeft, restTotal,
+    // restAdvances, stepSec, holdSec (null while no hold runs), intRound,
+    // intWork, intLeft (null when no interval runs).
+    function live(ex, v) {
+        var out = {
+            "sessionId" => v["sessionId"], "date" => v["date"], "source" => "garmin",
+            "startedAt" => v["startedAt"], "at" => v["at"], "status" => v["status"],
+            "elapsedSec" => v["elapsedSec"], "step" => v["step"]
+        };
+        if (ex == null) { return out; }
+        if (countsRounds(ex)) { out["rounds"] = v["rounds"]; } else { out["setsDone"] = v["sets"]; }
+        out["sideIsLeft"] = v["sideIsLeft"];
+        if (v["resting"] == true) {
+            out["resting"] = true;
+            out["restLeftSec"] = v["restLeft"];
+            out["restTotalSec"] = v["restTotal"];
+            out["restAdvances"] = v["restAdvances"] == true;
+            return out;
+        }
+        if (ex.isTemplate("interval")) {
+            if (v["intLeft"] != null) {
+                out["interval"] = { "round" => v["intRound"], "work" => v["intWork"] == true, "leftSec" => v["intLeft"] };
+            }
+        } else if (ex.isTemplate("hold")) {
+            if (v["holdSec"] != null) { out["stepSec"] = v["holdSec"]; }
+        } else if (!ex.isTemplate("sets")) {
+            // A timed block, a for-time piece, a distance, an AMRAP: the
+            // Garmin's step clocks run from the moment the step is current.
+            out["stepSec"] = v["stepSec"];
+        }
+        return out;
+    }
+
     // Steps whose LAP counts a round (or a lap of a carry).
     function countsRounds(ex) {
         return ex.isTemplate("rounds") || ex.isTemplate("for_time")
