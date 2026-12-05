@@ -10,6 +10,15 @@
   watch is part 006-B4953-00, a fēnix 9 Pro (47 mm by the owner's account;
   data/garmin_devices.json). Added 2026-10-06 without a compile here: build
   `DEVICE=fenix9pro47mm ./build.sh` with the device flag on the Mac before sideloading.
+  Since 1.19.0 (2026-12-05) also the newer round AMOLED watches with the same five
+  buttons: fēnix 8 and E, epix (Gen 2) and Pro, Forerunner 265, 570, 965 and 970.
+  Every screen is laid out as a share of the face (core Grid.mc, Text.mc), so 390,
+  416 and 454 px need no code of their own; the pre-start list was looked at in the
+  simulator on 390 (epix Pro 42mm) and 416 (Forerunner 265), nothing on hardware.
+  Left out: MIP faces (260/280 px, 64 colours: fēnix 8 Solar, Enduro 3, Forerunner
+  955), the 360 px Forerunner 265s, and touch-first watches (Venu, vívoactive),
+  whose buttons the workout's START / LAP map does not fit. A product added here
+  gets its part numbers in data/garmin_devices.json (test_device_scope.py).
   The Fenix 9 tops out at on-device Connect IQ API 6.0.3, so minApiLevel 4.0.0
   is safe headroom; CIQ-6-era calls (UserProfile zones, adaptive workout steps,
   QR generation) are additionally guarded at runtime with `has` checks.
@@ -31,6 +40,19 @@
       <iq:product id="fenix9pro51mm"/>
       <iq:product id="fenix9prosolar47mm"/>
       <iq:product id="fenix9prosolar51mm"/>
+      <iq:product id="fenix843mm"/>
+      <iq:product id="fenix847mm"/>
+      <iq:product id="fenix8pro47mm"/>
+      <iq:product id="fenixe"/>
+      <iq:product id="epix2"/>
+      <iq:product id="epix2pro42mm"/>
+      <iq:product id="epix2pro47mm"/>
+      <iq:product id="epix2pro51mm"/>
+      <iq:product id="fr265"/>
+      <iq:product id="fr965"/>
+      <iq:product id="fr970"/>
+      <iq:product id="fr57042mm"/>
+      <iq:product id="fr57047mm"/>
     </iq:products>
 
     <iq:permissions>

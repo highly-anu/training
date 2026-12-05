@@ -65,6 +65,9 @@ class SyncManager {
 
     // ── pairing ─────────────────────────────────────────────────────────────────
 
+    // The claim page for the code the last pair() got (onPair), for the QR.
+    public var pairUrl = null;
+
     // POST /devices/pair (unauthenticated). cb.invoke(success, code).
     function pair(cb) {
         _pairCb = cb;
@@ -84,6 +87,9 @@ class SyncManager {
             Storage.setValue(Config.KEY_DEVICE_TOKEN, data["deviceToken"]);
             Storage.setValue(Config.KEY_CLAIMED, false);
             System.println("CIQ_PAIR_CODE=" + data["code"]);  // DEBUG: capture in sim console
+            // The page that claims this code, as the server names it (the web
+            // host is its to know); null from a server that sends none.
+            pairUrl = (data.hasKey("pairUrl") && data["pairUrl"] instanceof Lang.String) ? data["pairUrl"] : null;
             if (_pairCb != null) { _pairCb.invoke(true, data["code"]); }
         } else {
             System.println("CIQ_PAIR_FAIL http=" + code);      // DEBUG

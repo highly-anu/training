@@ -122,12 +122,40 @@ def test_labels() -> None:
     check('an old build with no part number keeps its name',
           device_store.device_label(None, 'Garmin Fenix 9') == 'Garmin Fenix 9')
     check('nothing at all is "Garmin watch"', device_store.device_label(None, None) == 'Garmin watch')
+    import json
+    import re
+    names = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'garmin_devices.json')))['devices']
+    manifest = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'garmin', 'TrainingCompanionCIQ', 'manifest.xml')).read()
+    products = set(re.findall(r'iq:product id="([^"]+)"', manifest))
+    named = {entry['product'] for entry in names.values()}
+    check('every product in the watch app\'s manifest has a part number named',
+          products <= named, ', '.join(sorted(products - named)))
+
+
+def test_pair_url() -> None:
+    print('the pairing page, for the watch\'s QR')
+    import api
+    saved = os.environ.get('FRONTEND_URL')
+    try:
+        os.environ['FRONTEND_URL'] = 'https://app.example.com/, https://other.example.com'
+        check('the first origin, with the code', api._pair_url('ABC234') == 'https://app.example.com/pair?code=ABC234',
+              str(api._pair_url('ABC234')))
+        os.environ['FRONTEND_URL'] = 'http://localhost:5173'
+        check('a host no phone can open gives none', api._pair_url('ABC234') is None)
+        os.environ['FRONTEND_URL'] = ''
+        check('no host gives none', api._pair_url('ABC234') is None)
+    finally:
+        if saved is None:
+            os.environ.pop('FRONTEND_URL', None)
+        else:
+            os.environ['FRONTEND_URL'] = saved
 
 
 if __name__ == '__main__':
     test_scope()
     test_revoke_resolution()
     test_labels()
+    test_pair_url()
     print()
     if _failures:
         print(f'{len(_failures)} FAILED: ' + '; '.join(_failures))
