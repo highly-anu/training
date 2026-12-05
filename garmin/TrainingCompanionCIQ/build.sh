@@ -5,8 +5,9 @@
 #   ./build.sh --device     -> build a signed .iq / sideloadable .prg for a real watch
 #   DEVICE=fenix943mm ./build.sh   -> override target device
 #   ./build.sh --test       -> build the core's (:test) functions and run them in the open simulator
-#   ./build.sh --release    -> the real app as a store upload (all devices), without the two developer
-#                              settings (API and web URL): bin/TrainingCompanion.iq
+#   ./build.sh --release    -> the real app as a store upload (all devices) under the PUBLIC app id, without
+#                              the two developer settings (API and web URL): bin/TrainingCompanion.iq
+#   ./build.sh --beta       -> the same under the beta app id (the manifest's): bin/TrainingCompanionBeta.iq
 #   ./build.sh --demo       -> the real app (same id and name, so it uploads as a new version) with the
 #                              demo programmes (SOF, Kettlebell, Uphill) and no pairing. Writes bin/TrainingCompanionDemo.iq
 #                              (store test upload, all devices) and the sideload .prg for $DEVICE.
@@ -44,6 +45,10 @@ if [ -f "$SDK/bin/monkeyc" ]; then
 else
   MONKEYC="$SDK/bin/monkeyc.bat"
 fi
+
+# The store's two apps (see --release below).
+BETA_APP_ID="53706dd3629d4c98b0becbb18135b01e"
+PUBLIC_APP_ID="f1480ac2491f4efa8828ee943c1f5c27"
 
 VERSION="$(tr -d '[:space:]' < "$(dirname "$HERE")/VERSION")"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "ERROR: garmin/VERSION must be MAJOR.MINOR.PATCH, not '$VERSION'"; exit 1; }
@@ -102,7 +107,7 @@ if [ "${1:-}" == "--test" ]; then
   exit 0
 fi
 
-if [ "${1:-}" == "--release" ]; then
+if [ "${1:-}" == "--release" ] || [ "${1:-}" == "--beta" ]; then
   grep -q 'id="demoProgrammes" type="boolean">false' "$HERE/resources/properties/properties.xml" \
     || { echo "ERROR: demoProgrammes must default to false in a release"; exit 1; }
   # Staged beside this directory (as --demo), so the jungle's ../core still resolves:
@@ -114,10 +119,21 @@ if [ "${1:-}" == "--release" ]; then
   perl -0pi -e 's{\s*<setting propertyKey="(?:apiBaseUrl|webBaseUrl)".*?</setting>}{}gs' "$STAGE/resources/settings/settings.xml"
   if grep -q 'propertyKey="[a-zA-Z]*BaseUrl"' "$STAGE/resources/settings/settings.xml"; then echo "ERROR: a developer setting is left in the release"; exit 1; fi
   grep -q 'propertyKey="cueTones"' "$STAGE/resources/settings/settings.xml" || { echo "ERROR: the release lost its settings"; exit 1; }
-  echo "Building release .iq (all devices) ..."
-  "$MONKEYC" -e -o "$OUT/TrainingCompanion.iq" -f "$STAGE/monkey.jungle;$STAGE/packages.jungle" -y "$KEY" -r
+  # The store keeps a beta app and a public one apart by app id: an app uploaded
+  # as beta can never be published, so the public listing is another id. The
+  # manifest's id is the beta's (and the simulator's, a sideload's, the demo's);
+  # --release writes the public one. Two ids are two apps on a watch, each with
+  # its own storage: a watch paired in one pairs again in the other.
+  NAME="TrainingCompanionBeta"
+  if [ "$1" == "--release" ]; then
+    NAME="TrainingCompanion"
+    perl -pi -e "s|id=\"$BETA_APP_ID\"|id=\"$PUBLIC_APP_ID\"|" "$STAGE/manifest.xml"
+    grep -q "id=\"$PUBLIC_APP_ID\"" "$STAGE/manifest.xml" || { echo "ERROR: the public app id was not written"; exit 1; }
+  fi
+  echo "Building $1 .iq (all devices) ..."
+  "$MONKEYC" -e -o "$OUT/$NAME.iq" -f "$STAGE/monkey.jungle;$STAGE/packages.jungle" -y "$KEY" -r
   rm -rf "$STAGE"
-  echo "Built: $OUT/TrainingCompanion.iq  (store upload)"
+  echo "Built: $OUT/$NAME.iq  (store upload, $([ "$1" == "--release" ] && echo "the public app" || echo "the beta app"))"
   echo "Version $VERSION: type it in the store's upload form, then: git tag ciq-v$VERSION && git push origin ciq-v$VERSION"
   exit 0
 fi

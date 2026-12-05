@@ -199,9 +199,13 @@ Steps:
    deployed API.
 3. **Sideload to the watch:** `./build.sh --device`, then copy
    `bin/TrainingCompanion-fenix947mm.prg` to `GARMIN/APPS/` over USB.
-4. **Store test upload:** `./build.sh --release` writes `bin/TrainingCompanion.iq`
-   (the real app, every product in the manifest, without the two developer settings
-   — API and web URL — which stay in simulator and sideloaded builds); `./build.sh --demo` writes
+4. **Store upload:** the store keeps a beta app and a public one apart by app id — an app
+   uploaded as beta can never be published. `./build.sh --release` writes
+   `bin/TrainingCompanion.iq` under the public id (`PUBLIC_APP_ID` in build.sh);
+   `./build.sh --beta` writes `bin/TrainingCompanionBeta.iq` under the manifest's, which is
+   also the simulator's and a sideload's. Two ids are two apps on a watch, each with its own
+   storage and pairing. Both are the real app, every product in the manifest, without the two
+   developer settings — API and web URL — which stay in simulator and sideloaded builds; `./build.sh --demo` writes
    `bin/TrainingCompanionDemo.iq` with the demo programmes on. Same app id, so each
    uploads as a new version of one app. The demo switch is the `demoProgrammes`
    setting (renamed from `demoMode`, whose stored `true` from the demo builds would
