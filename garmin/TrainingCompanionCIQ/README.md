@@ -206,6 +206,11 @@ Steps:
    uploads as a new version of one app. The demo switch is the `demoProgrammes`
    setting (renamed from `demoMode`, whose stored `true` from the demo builds would
    otherwise outlive the update).
+5. **Screenshots without a click:** `./build.sh --shot "<spec>" [name]` builds the demo so that
+   it opens straight on one screen — a step, a rest, a page, the summary — with a simulated heart
+   rate (`source/DebugLaunch.mc` lists the keys; nothing can press a button in the simulator
+   from a script). `garmin/tools/shots/shots.sh` builds each of the store listing's screens,
+   runs it in a fresh simulator and writes `store/screenshots/NN-<name>.png` (454 px).
 
 `build.sh` / `run-sim.sh` auto-detect the SDK path and key; override with
 `CIQ_SDK`, `CIQ_KEY`, `DEVICE` env vars. Builds use the default type-check level;

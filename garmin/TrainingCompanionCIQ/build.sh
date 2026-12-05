@@ -72,6 +72,24 @@ if [ "${1:-}" == "--demo" ]; then
   exit 0
 fi
 
+if [ "${1:-}" == "--shot" ]; then
+  # A demo build that opens straight on one screen (source/DebugLaunch.mc), for
+  # screenshots: ./build.sh --shot "prog=sof;start=1;ticks=90" [name]. No glance,
+  # so the simulator opens the app itself. Writes bin/Shot-<name>-$DEVICE.prg.
+  SPEC="${2:?usage: build.sh --shot \"<spec>\" [name]}"; NAME="${3:-shot}"
+  STAGE="$(dirname "$HERE")/.shot-stage"
+  rm -rf "$STAGE"; mkdir -p "$STAGE"
+  cp -R "$HERE/source" "$HERE/resources" "$HERE/manifest.xml" "$HERE/monkey.jungle" "$HERE/packages.jungle" "$STAGE/"
+  perl -pi -e 's|(<property id="demoProgrammes" type="boolean">)false|${1}true|' "$STAGE/resources/properties/properties.xml"
+  SPEC="$SPEC" perl -pi -e 's|const SPEC = "";|const SPEC = "$ENV{SPEC}";|' "$STAGE/source/DebugLaunch.mc"
+  grep -q "const SPEC = \"$SPEC\";" "$STAGE/source/DebugLaunch.mc" || { echo "ERROR: the shot's spec was not written"; exit 1; }
+  perl -pi -e 's|function getGlanceView\(\)|function getGlanceViewOff()|' "$STAGE/source/TrainingCompanionApp.mc"
+  "$MONKEYC" -o "$OUT/Shot-$NAME-$DEVICE.prg" -f "$STAGE/monkey.jungle;$STAGE/packages.jungle" -y "$KEY" -d "$DEVICE"
+  rm -rf "$STAGE"
+  echo "Built: $OUT/Shot-$NAME-$DEVICE.prg"
+  exit 0
+fi
+
 if [ "${1:-}" == "--test" ]; then
   # The core's (:test) functions (../core/test), run in the simulator.
   TJ="$HERE/.test.jungle"   # beside monkey.jungle, so ../core/test resolves
