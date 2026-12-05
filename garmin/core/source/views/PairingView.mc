@@ -60,7 +60,7 @@ class PairingView extends Ui.View {
         }
         try {
             return ScanCode.createQrCodeImage(
-                Config.pairQrValue(code),
+                Config.pairQrValue(code, _sync.pairUrl),
                 ScanCode.QR_CODE_ECC_MEDIUM,
                 _qrPx,
                 { :color => Gfx.COLOR_BLACK, :backgroundColor => Gfx.COLOR_WHITE }

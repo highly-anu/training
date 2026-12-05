@@ -6014,7 +6014,20 @@ def devices_pair():
     part = body.get('partNumber') if isinstance(body.get('partNumber'), str) else None
     name = body.get('deviceName') if isinstance(body.get('deviceName'), str) else None
     result = device_store.create_pairing(device_name=device_store.device_label(part and part[:32], name and name[:64]))
+    url = _pair_url(result.get('code'))
+    if url:
+        result = {**result, 'pairUrl': url}
     return jsonify(result)
+
+
+def _pair_url(code) -> str | None:
+    """The web page that claims a pairing code, for the watch's QR: the web
+    host is the server's to know (FRONTEND_URL, its first origin), so a watch
+    needs no setting for it. None without a host a phone could open."""
+    host = next((o.strip().rstrip('/') for o in (os.environ.get('FRONTEND_URL') or '').split(',') if o.strip()), '')
+    if not code or not host.startswith('https://'):
+        return None
+    return f'{host}/pair?code={code}'
 
 
 @app.post('/api/devices/claim')

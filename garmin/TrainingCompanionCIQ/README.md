@@ -106,8 +106,8 @@ needs no change and no release unless the package ships a module.
 
 App settings (`resources/settings`, editable in Garmin Connect Mobile):
 - `apiBaseUrl` — backend base URL (default `https://training-api.fly.dev/api`).
-- `webBaseUrl` — web app URL; when set, the pairing QR becomes a `<webBaseUrl>/pair?code=…`
-  deep link (empty encodes the raw code).
+- `webBaseUrl` — a dev web app URL for the pairing QR (`<webBaseUrl>/pair?code=…`). Empty, the
+  QR is the page the server names with the code (`pairUrl`, from its `FRONTEND_URL`), else the raw code.
 - `autoStartOnLaunch` — when opened from the complication/glance, start today's
   session immediately instead of just showing the today screen (default off).
 - `cueTones`, `cueVibrate` — the workout's tones and vibrations (default on).
@@ -200,7 +200,8 @@ Steps:
 3. **Sideload to the watch:** `./build.sh --device`, then copy
    `bin/TrainingCompanion-fenix947mm.prg` to `GARMIN/APPS/` over USB.
 4. **Store test upload:** `./build.sh --release` writes `bin/TrainingCompanion.iq`
-   (the real app, all seven devices); `./build.sh --demo` writes
+   (the real app, every product in the manifest, without the two developer settings
+   — API and web URL — which stay in simulator and sideloaded builds); `./build.sh --demo` writes
    `bin/TrainingCompanionDemo.iq` with the demo programmes on. Same app id, so each
    uploads as a new version of one app. The demo switch is the `demoProgrammes`
    setting (renamed from `demoMode`, whose stored `true` from the demo builds would
@@ -216,8 +217,8 @@ and is not part of the normal build.
 Resolved (verified by compiling against SDK 9.2.0):
 - `SPORT_*/SUB_SPORT_*` constants, `getGlanceView` signature, Fenix 9 product ids.
 - On-device pairing QR via `ScanCode.createQrCodeImage` (CIQ 6+, guarded with `has`;
-  falls back to the code text on older devices). Set the `webBaseUrl` app setting to
-  make the QR a deep link (`<webBaseUrl>/pair?code=…`); empty encodes the raw code.
+  falls back to the code text on older devices). The QR is the claim page the server
+  names (`pairUrl`); the `webBaseUrl` setting overrides it for a dev server.
 - Phase 2 SDK features:
   - GPS/distance/elevation capture for cardio sessions (`Activity.Info` +
     `currentLocation`); sent as `distance`/`elevation`/`gpsTrack` — the backend

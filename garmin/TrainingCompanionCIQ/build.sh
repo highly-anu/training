@@ -5,7 +5,8 @@
 #   ./build.sh --device     -> build a signed .iq / sideloadable .prg for a real watch
 #   DEVICE=fenix943mm ./build.sh   -> override target device
 #   ./build.sh --test       -> build the core's (:test) functions and run them in the open simulator
-#   ./build.sh --release    -> the real app as a store upload (all devices): bin/TrainingCompanion.iq
+#   ./build.sh --release    -> the real app as a store upload (all devices), without the two developer
+#                              settings (API and web URL): bin/TrainingCompanion.iq
 #   ./build.sh --demo       -> the real app (same id and name, so it uploads as a new version) with the
 #                              demo programmes (SOF, Kettlebell, Uphill) and no pairing. Writes bin/TrainingCompanionDemo.iq
 #                              (store test upload, all devices) and the sideload .prg for $DEVICE.
@@ -86,8 +87,18 @@ fi
 if [ "${1:-}" == "--release" ]; then
   grep -q 'id="demoProgrammes" type="boolean">false' "$HERE/resources/properties/properties.xml" \
     || { echo "ERROR: demoProgrammes must default to false in a release"; exit 1; }
+  # Staged beside this directory (as --demo), so the jungle's ../core still resolves:
+  # a store build shows no developer setting. The two URL settings stay in the sources
+  # for the simulator and a sideloaded build; their properties stay in every build.
+  STAGE="$(dirname "$HERE")/.release-stage"
+  rm -rf "$STAGE"; mkdir -p "$STAGE"
+  cp -R "$HERE/source" "$HERE/resources" "$HERE/manifest.xml" "$HERE/monkey.jungle" "$HERE/packages.jungle" "$STAGE/"
+  perl -0pi -e 's{\s*<setting propertyKey="(?:apiBaseUrl|webBaseUrl)".*?</setting>}{}gs' "$STAGE/resources/settings/settings.xml"
+  if grep -q 'propertyKey="[a-zA-Z]*BaseUrl"' "$STAGE/resources/settings/settings.xml"; then echo "ERROR: a developer setting is left in the release"; exit 1; fi
+  grep -q 'propertyKey="cueTones"' "$STAGE/resources/settings/settings.xml" || { echo "ERROR: the release lost its settings"; exit 1; }
   echo "Building release .iq (all devices) ..."
-  "$MONKEYC" -e -o "$OUT/TrainingCompanion.iq" -f "$HERE/monkey.jungle;$HERE/packages.jungle" -y "$KEY" -r
+  "$MONKEYC" -e -o "$OUT/TrainingCompanion.iq" -f "$STAGE/monkey.jungle;$STAGE/packages.jungle" -y "$KEY" -r
+  rm -rf "$STAGE"
   echo "Built: $OUT/TrainingCompanion.iq  (store upload)"
   echo "Version $VERSION: type it in the store's upload form, then: git tag ciq-v$VERSION && git push origin ciq-v$VERSION"
   exit 0

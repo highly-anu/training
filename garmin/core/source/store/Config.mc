@@ -69,13 +69,17 @@ module Config {
         return url;
     }
 
-    // Value encoded in the pairing QR. When a web base URL is configured we build a
-    // deep link that opens the claim page with the code prefilled; otherwise we
-    // encode the raw code (still scannable, just not a one-tap link).
-    function pairQrValue(code) {
+    // Value encoded in the pairing QR: the page that claims the code, so a scan
+    // is one tap. The server names it with the code (`served`); the webBaseUrl
+    // property overrides that for a dev server. With neither, the raw code
+    // (still scannable, just not a link).
+    function pairQrValue(code, served) {
         var web = Application.Properties.getValue("webBaseUrl");
         if (web != null && web.length() > 0) {
             return web + "/pair?code=" + code;
+        }
+        if (served != null && served.length() > 0) {
+            return served;
         }
         return code;
     }
