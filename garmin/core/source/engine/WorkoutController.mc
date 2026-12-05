@@ -139,6 +139,11 @@ class WorkoutController {
     hidden var _liveAt;     // _liveTicks when it was sent
     hidden var _liveTicks;  // seconds of the workout's timer, paused or not
 
+    // A screenshot build's heart rate: a Method from the session's second to
+    // bpm, read in place of the sensor (the app shell's DebugLaunch). null always
+    // on a watch.
+    public var debugHr = null;
+
     function initialize(session, sync) {
         _session = session;
         _sync = sync;
@@ -282,7 +287,9 @@ class WorkoutController {
     // interval's rounds turn on the clock too, so only one whose rest ends on
     // heart rate (which the phone cannot see) sends them.
     hidden function sendLiveIfMoved() {
-        if (_sync == null || _state == IDLE || _state == COMPLETE) { return; }
+        // No start yet (a step skipped during the count-in): nothing to say, and a
+        // null moment is an error no catch stops.
+        if (_sync == null || _state == IDLE || _state == COMPLETE || _startMoment == null) { return; }
         _liveTicks += 1;
         var ex = currentExercise();
         var key = _state.toString() + ":" + _exIndex.toString() + ":" + (_paused ? "p" : "r")
@@ -365,6 +372,7 @@ class WorkoutController {
         if (_state == IDLE) {
             var i0 = Activity.getActivityInfo();
             if (i0 != null && i0.currentHeartRate != null) { _hrLast = i0.currentHeartRate; }
+            if (debugHr != null) { _hrLast = debugHr.invoke(0); }
             WatchUi.requestUpdate();
             return;
         }
@@ -372,8 +380,9 @@ class WorkoutController {
         if (_paused) { return; }
         _elapsed += 1;
         var info = Activity.getActivityInfo();
-        if (info != null && info.currentHeartRate != null) {
-            var hr = info.currentHeartRate;
+        var hr = (info != null) ? info.currentHeartRate : null;
+        if (debugHr != null) { hr = debugHr.invoke(_elapsed); }
+        if (hr != null) {
             _hrLast = hr;
             pushHr(_elapsed, hr);
             _hrSum += hr; _hrCount += 1;

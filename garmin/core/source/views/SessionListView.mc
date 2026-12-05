@@ -76,6 +76,7 @@ class SessionListView extends Ui.View {
             _readiness = DemoSession.readiness();
             _rows = null;
             maybeAutoStart();
+            DebugLaunch.run(self);   // a screenshot build's screen (DebugLaunch.mc)
             return;
         }
         _sync.flushBuffer();               // retry any failed uploads
@@ -379,7 +380,7 @@ class SessionListView extends Ui.View {
             var hrs = (st.batteryInDays * 24).toNumber();
             t += "  " + ((hrs >= 48) ? ((hrs / 24).toString() + "d") : (hrs.toString() + "h"));
         }
-        if (DemoSession.enabled()) {
+        if (DemoSession.enabled() && !DebugLaunch.on()) {
             t = DemoProgram.stamp() + "  " + (st.freeMemory / 1024).toString() + " KB  " + t;
         }
         Native.text(dc, g.cx, (g.h * 120) / 1000, Text.small(), t, Gfx.COLOR_WHITE);
@@ -421,13 +422,15 @@ class SessionListView extends Ui.View {
         var ctl = (app != null) ? app.activeController : null;
         if (ctl == null) {
             var s = current();
-            if (s == null) { return; }
+            if (s == null) { return null; }
             ctl = new WorkoutController(s, _sync);
             ctl.prepare();
             if (app != null) { app.activeController = ctl; }
         }
         var ev = new ExerciseScreen(ctl);
-        Ui.pushView(ev, new WorkoutDelegate(ctl, ev), Ui.SLIDE_LEFT);
+        var delegate = new WorkoutDelegate(ctl, ev);
+        Ui.pushView(ev, delegate, Ui.SLIDE_LEFT);
+        return [ev, delegate];
     }
 
     // START on the header, and auto-start from the glance: the workout screen,
