@@ -210,7 +210,7 @@ Steps:
    it opens straight on one screen — a step, a rest, a page, the summary — with a simulated heart
    rate (`source/DebugLaunch.mc` lists the keys; nothing can press a button in the simulator
    from a script). `garmin/tools/shots/shots.sh` builds each of the store listing's screens,
-   runs it in a fresh simulator and writes `store/screenshots/NN-<name>.png` (454 px).
+   runs it in a fresh simulator and writes `resources/screenshots/NN-<name>.png` (454 px) and the hero image `hero.png` (1440 × 720; no resource XML names them, so no build carries them).
 
 `build.sh` / `run-sim.sh` auto-detect the SDK path and key; override with
 `CIQ_SDK`, `CIQ_KEY`, `DEVICE` env vars. Builds use the default type-check level;

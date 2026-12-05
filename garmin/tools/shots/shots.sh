@@ -7,7 +7,7 @@
 #   garmin/tools/shots/shots.sh            # every screen below
 #   garmin/tools/shots/shots.sh sets rest  # only these
 #
-# Writes garmin/TrainingCompanionCIQ/store/screenshots/NN-<name>.png. The
+# Writes garmin/TrainingCompanionCIQ/resources/screenshots/NN-<name>.png. The
 # simulator opens and closes once a screen (about 25 s each) and takes the
 # keyboard focus as it opens. FACE_X / FACE_Y are where the face sits in the
 # simulator's window for the fenix 9 Pro 47mm at the window's default size.
@@ -16,7 +16,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP="$(cd "$HERE/../../TrainingCompanionCIQ" && pwd)"
 SDK="${CIQ_SDK:-$HOME/Library/Application Support/Garmin/ConnectIQ/Sdks/connectiq-sdk-mac-9.2.0-2026-06-09-92a1605b2}"
 DEVICE="${DEVICE:-fenix9pro47mm}"; FACE_X="${FACE_X:-110}"; FACE_Y="${FACE_Y:-260}"; FACE="${FACE:-454}"
-OUT="$APP/store/screenshots"; TMP="$(mktemp -d)"; mkdir -p "$OUT"
+OUT="$APP/resources/screenshots"; TMP="$(mktemp -d)"; mkdir -p "$OUT"
 export DEVICE
 
 # name|spec, in the listing's order (DebugLaunch.mc says what each key does).
@@ -57,3 +57,10 @@ for entry in "${SHOTS[@]}"; do
   echo "$OUT/$(printf %02d "$n")-$name.png"
 done
 quit
+
+# The listing's hero image (1440 x 720), from three of the screens.
+if [ $# -eq 0 ]; then
+  swiftc -O "$HERE/hero.swift" -o "$TMP/hero"
+  "$TMP/hero" "$APP/store/app_icon_500.png" "$OUT/hero.png" "$OUT/03-interval.png" "$OUT/02-sets.png" "$OUT/05-hrsum.png"
+  echo "$OUT/hero.png"
+fi
