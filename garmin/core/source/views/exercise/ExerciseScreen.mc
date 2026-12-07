@@ -176,6 +176,7 @@ class ExerciseScreen extends Ui.View {
         var a;
         var b;
         var ls;
+        var rows = null;
         if (st == WorkoutController.DONE || ex == null) {
             title = "Workout complete";
             a = ["TIME", Text.mmss(_ctl.elapsedSec())];
@@ -199,6 +200,10 @@ class ExerciseScreen extends Ui.View {
             var c = _ctl.countInLeft();
             ls = (c > 0) ? [Cues.leadText(c), null]
                 : (_ctl.isReady() ? ["Press START", "to begin"] : _renderer.lines(_ctl, ex));
+            // A round of movements: a row each under the rule, not one line.
+            if (c <= 0 && !_ctl.isReady() && (_renderer has :roundRows)) {
+                rows = _renderer.roundRows(_ctl, ex);
+            }
         }
 
         var ty = (g.h * 245) / 1000;
@@ -207,7 +212,63 @@ class ExerciseScreen extends Ui.View {
         Native.fields(dc, g, (g.h * 335) / 1000, (g.h * 455) / 1000, a, b);
         var ry = (g.h * 575) / 1000;
         Native.rule(dc, g, ry, 92);
-        drawLines(dc, ls, (g.h * 665) / 1000, (g.h * 765) / 1000);
+        if (rows != null) {
+            drawRoundRows(dc, rows, ls);
+        } else {
+            drawLines(dc, ls, (g.h * 665) / 1000, (g.h * 765) / 1000);
+        }
+    }
+
+    const ROW_SLOTS = 4;
+
+    // The round's movements under the rule, one a row: the reps right-aligned
+    // in a column (their last digits line up), the movement beside it, the
+    // block centred on the face and each name cut to the face's width at its
+    // row. Four rows fit; past four the fourth says how many more. With room
+    // left, "Next: …" (the line's second) takes the row after the last.
+    hidden function drawRoundRows(dc, rows, ls) {
+        var g = _g;
+        var fNum = Text.lineBold();
+        var fName = Text.small();
+        var y0 = (g.h * 645) / 1000;
+        var pitch = (g.h * 80) / 1000;
+        var n = rows.size();
+        var shown = (n > ROW_SLOTS) ? ROW_SLOTS - 1 : n;
+        var gap = (g.w * 25) / 1000;
+        var repsW = 0;
+        var nameW = 0;
+        for (var i = 0; i < shown; i += 1) {
+            if (rows[i][0] != null) {
+                var w = dc.getTextWidthInPixels(rows[i][0], fNum);
+                if (w > repsW) { repsW = w; }
+            }
+            var nw = dc.getTextWidthInPixels(rows[i][1], fName);
+            if (nw > nameW) { nameW = nw; }
+        }
+        // Centred, but never wider than the face at the first row.
+        var maxBlock = Native.chordHalf(g, y0) * 2 - (g.w * 12) / 100;
+        var block = repsW + ((repsW > 0) ? gap : 0) + nameW;
+        if (block > maxBlock) { block = maxBlock; }
+        var repsRight = g.cx - (block / 2) + repsW;
+        var nameX = repsRight + ((repsW > 0) ? gap : 0);
+        dc.setColor(Gfx.COLOR_WHITE, Gfx.COLOR_TRANSPARENT);
+        for (var i = 0; i < shown; i += 1) {
+            var y = y0 + (i * pitch);
+            if (rows[i][0] != null) {
+                dc.drawText(repsRight, y, fNum, rows[i][0], Gfx.TEXT_JUSTIFY_RIGHT | Gfx.TEXT_JUSTIFY_VCENTER);
+            }
+            var room = g.cx + Native.chordHalf(g, y) - (g.w * 6) / 100 - nameX;
+            dc.drawText(nameX, y, fName, Clip.fit(dc, rows[i][1], fName, room),
+                        Gfx.TEXT_JUSTIFY_LEFT | Gfx.TEXT_JUSTIFY_VCENTER);
+        }
+        var yLast = y0 + (shown * pitch);
+        if (shown < n) {
+            Native.fitted(dc, g.cx, yLast, fName, "+ " + (n - shown).toString() + " more", Gfx.COLOR_LT_GRAY,
+                          Native.chordHalf(g, yLast) * 2 - (g.w * 16) / 100);
+        } else if (shown < ROW_SLOTS && ls != null && ls.size() > 1 && ls[1] != null) {
+            Native.fitted(dc, g.cx, yLast, fName, ls[1], Gfx.COLOR_LT_GRAY,
+                          Native.chordHalf(g, yLast) * 2 - (g.w * 16) / 100);
+        }
     }
 
     hidden function drawLines(dc, ls, y1, y2) {

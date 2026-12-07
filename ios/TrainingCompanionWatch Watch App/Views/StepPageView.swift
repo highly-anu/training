@@ -28,16 +28,41 @@ struct DataPageView: View {
                 }
             }
             Divider()
-            // A test's line carries the watch's one test accent (design-system §9.4).
-            Text(lines.0)
-                .font(.footnote)
-                .foregroundStyle(screen.lines == .standardTarget && exercise.standard != nil ? .yellow : .primary)
-                .lineLimit(2)
+            let rows = screen.lines == .components ? WatchSpecText.roundRows(exercise, st) : []
+            if rows.isEmpty {
+                // A test's line carries the watch's one test accent (design-system §9.4).
+                Text(lines.0)
+                    .font(.footnote)
+                    .foregroundStyle(screen.lines == .standardTarget && exercise.standard != nil ? .yellow : .primary)
+                    .lineLimit(2)
+            } else {
+                roundList(rows)
+            }
             if let second = lines.1 {
                 Text(second)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
+            }
+        }
+    }
+
+    /// The round in progress, a movement a row: this round's reps right-aligned
+    /// in a column on the left, so their last digits line up, the movement
+    /// beside them. The page scrolls, so every movement has its row.
+    private func roundList(_ rows: [(reps: Int?, name: String)]) -> some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 6, verticalSpacing: 2) {
+            ForEach(rows.indices, id: \.self) { i in
+                GridRow {
+                    Text(rows[i].reps.map(String.init) ?? "")
+                        .font(.footnote.weight(.bold).monospacedDigit())
+                        .foregroundStyle(ModalityStyle.color(for: session.modalityId))
+                        .gridColumnAlignment(.trailing)
+                    Text(rows[i].name)
+                        .font(.footnote)
+                        .lineLimit(2)
+                }
+                .accessibilityElement(children: .combine)
             }
         }
     }

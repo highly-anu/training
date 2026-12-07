@@ -3045,7 +3045,10 @@ name and the title parts the spec names: side, load, wave %, zone, pack), two fi
 by side (a `.caption2` secondary label over a 30 pt rounded semibold monospaced value,
 the second right-aligned; one field when the spec has one), a `Divider` for the rule, and
 two lines (`.footnote`, then `.caption2` secondary). A test's line is the §9.4 yellow.
-Under it, `StepControlsView`: **Start** until a clocked step runs, then one prominent
+A round of movements (the `components` line) is a row a movement instead of the first
+line: this round's reps (`.footnote` bold monospaced, the modality colour) right-aligned in
+a column, so their last digits line up, the name beside them — every movement, as the
+phone's player (§6.44) and the Garmin draw them (`WatchSpecText.roundRows`). Under it, `StepControlsView`: **Start** until a clocked step runs, then one prominent
 button in the modality colour that says what the spec's LAP will do (Complete Set n,
 Start/End Hold, + Round / + Lap, Last Round / Last Lap, Switch Side, Next, Finish), and a
 plain **Skip** beside it — still two buttons (§9.2). `DataPageView` and `StepControlsView`
