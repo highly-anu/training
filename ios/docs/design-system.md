@@ -2174,7 +2174,11 @@ reads the steps on the phone: no heart rate is shown or kept.
   "ROUND n" (and the round's movement when it alternates) for about a second; under
   Reduce Motion it fades. Past thirty rounds the pips are one bar.
 - **The lines:** the two lines (`.title3`, then
-  `.title3` secondary), **Notes** as a disclosure (load note, coach cue, focus).
+  `.title3` secondary), **Notes** as a disclosure (load note, coach cue, focus). A round
+  of movements (the `components` line: an AMRAP, a for-time ladder) is one row a movement
+  instead of the first line — this round's reps in a left column (`.title2` bold
+  monospaced, the modality colour, trailing so the digits line up), the movement beside
+  them (`WatchSpecText.roundRows`). A watch's line draws three; the phone lists every one.
 - **Controls:** one 64 pt capsule in the modality colour saying what the spec's LAP does
   (Complete set n, Start/End hold, + Round, Switch side, Next, Finish — Next reads Finish on the last step, when the line above
   says "Next: Finish"), **Pause** and **Skip** under it

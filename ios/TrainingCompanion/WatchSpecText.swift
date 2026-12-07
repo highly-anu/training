@@ -392,14 +392,12 @@ enum WatchSpecText {
             if let last = ex.lastTime, st.setsDone == 0, !st.resting { return ("Last time", last) }
             return byDefault
         case .components:
-            // The step's own movement leads when it has a count (Fran's
-            // thrusters, Cindy's pull-ups), then the movements folded into it.
-            let own = WatchStepState.Component(name: ex.name, repsPerRound: ex.repsPerRound,
-                                               repScheme: ex.repScheme)
-            let all = (own.reps(inRound: 0) != nil ? [own] : []) + st.components
-            guard !st.components.isEmpty || own.reps(inRound: 0) != nil else { return byDefault }
-            let round = all.prefix(3)
-                .map { c in (c.reps(inRound: st.rounds).map { "\($0) " } ?? "") + c.name }
+            // A watch's line draws three; the phone's player lists them all
+            // (`roundRows`).
+            let rows = roundRows(ex, st)
+            guard !rows.isEmpty else { return byDefault }
+            let round = rows.prefix(3)
+                .map { r in (r.reps.map { "\($0) " } ?? "") + r.name }
                 .joined(separator: "  ")
             return (round, next)
         case .ladderTotal:
@@ -421,6 +419,18 @@ enum WatchSpecText {
             guard let st0 = ex.standard else { return byDefault }
             return (st0.best.map { "Best \($0)" } ?? "First result", st0.target ?? next)
         }
+    }
+
+    /// The round in progress, one movement a row with its reps for this
+    /// round: the step's own movement first when it has a count (Fran's
+    /// thrusters, a ladder's swings), then every movement folded into it.
+    /// Empty when the step has neither.
+    static func roundRows(_ ex: WatchExercise, _ st: WatchStepState) -> [(reps: Int?, name: String)] {
+        let own = WatchStepState.Component(name: ex.name, repsPerRound: ex.repsPerRound,
+                                           repScheme: ex.repScheme)
+        let all = (own.reps(inRound: 0) != nil ? [own] : []) + st.components
+        guard !st.components.isEmpty || own.reps(inRound: 0) != nil else { return [] }
+        return all.map { (reps: $0.reps(inRound: st.rounds), name: $0.name) }
     }
 
     /// What LAP does now (SpecRenderer.onLap and its logRound).

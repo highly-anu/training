@@ -97,6 +97,26 @@ final class WatchSpecTests: XCTestCase {
         XCTAssertEqual(s.lines, .lastThenNext)
     }
 
+    /// A ladder of four movements: the watch's line draws three, the phone's
+    /// player lists all four, each with this round's reps (the push-ups of
+    /// 2026-12-06's 10-to-1 ladder were missing from the phone).
+    func testTheRoundListsEveryMovement() throws {
+        let json = #"{"exerciseId": "kb_swing", "name": "Swing", "slotType": "for_time", "targetRounds": 10, "repScheme": [20, 18, 16]}"#
+        let ex = try JSONDecoder().decode(WatchExercise.self, from: Data(json.utf8))
+        var st = WatchStepState()
+        st.rounds = 1
+        st.components = [
+            .init(name: "Goblet squat", repScheme: [10, 9, 8]),
+            .init(name: "Row", repScheme: [10, 9, 8]),
+            .init(name: "Push-up", repScheme: [10, 9, 8]),
+        ]
+        let rows = WatchSpecText.roundRows(ex, st)
+        XCTAssertEqual(rows.map(\.name), ["Swing", "Goblet squat", "Row", "Push-up"])
+        XCTAssertEqual(rows.map(\.reps), [18, 9, 9, 9])
+        let s = WatchScreen.forExercise(slotType: "for_time", key: nil, screens: nil)
+        XCTAssertEqual(WatchSpecText.lines(ex, s, st).0, "18 Swing  9 Goblet squat  9 Row")
+    }
+
     func testLaddersClimbAndComeDown() {
         XCTAssertEqual(Ladder.rung(0, peak: 20), 1)
         XCTAssertEqual(Ladder.rung(19, peak: 20), 20)

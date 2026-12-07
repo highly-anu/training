@@ -342,10 +342,15 @@ struct PlayerStepView: View {
                     .accessibilityElement(children: .combine)
                 }
                 gauge(screen, st)
+                let rows = screen.lines == .components ? WatchSpecText.roundRows(exercise, st) : []
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(lines.0)
-                        .font(.title3)
-                        .foregroundStyle(screen.lines == .standardTarget && exercise.standard != nil ? AppColor.caution : .primary)
+                    if rows.isEmpty {
+                        Text(lines.0)
+                            .font(.title3)
+                            .foregroundStyle(screen.lines == .standardTarget && exercise.standard != nil ? AppColor.caution : .primary)
+                    } else {
+                        roundList(rows)
+                    }
                     if let second = lines.1 {
                         Text(second).font(.body).foregroundStyle(.secondary)
                     }
@@ -399,6 +404,28 @@ struct PlayerStepView: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(st.intervalWorking ? "Work" : "Rest"), \(lead.label.lowercased()) \(lead.value)")
+    }
+
+    /// The round in progress, a movement a row: this round's reps in a column
+    /// on the left, the movement beside them. A watch's line draws three; the
+    /// phone has the room for every one (a ladder's swings, squats, rows and
+    /// push-ups).
+    private func roundList(_ rows: [(reps: Int?, name: String)]) -> some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 8) {
+            ForEach(rows.indices, id: \.self) { i in
+                GridRow {
+                    Text(rows[i].reps.map(String.init) ?? "")
+                        .font(.title2.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(tint)
+                        .gridColumnAlignment(.trailing)
+                    Text(rows[i].name)
+                        .font(.title3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 
     /// The new round, said across the step as its minute begins.
