@@ -99,3 +99,30 @@ function lapAsksBeforeCuttingAStepShort(logger as Test.Logger) as Lang.Boolean {
     }
     return true;
 }
+
+// A ladder of four movements: the work page draws a row for each, this
+// round's reps first (WatchSpecTests.testTheRoundListsEveryMovement is the
+// Apple Watch's); the line, for other readers, still keeps three.
+(:test)
+function aRoundListsEveryMovement(logger as Test.Logger) as Lang.Boolean {
+    var ex = new WorkoutExercise({ "exerciseId" => "kb_swing", "name" => "Swing", "slotType" => "for_time",
+                                   "targetRounds" => 10, "repScheme" => [20, 18, 16] }, null, null);
+    var ctl = new SpecFixtureCtl({ "rounds" => 1, "components" => [
+        { "name" => "Goblet squat", "repScheme" => [10, 9, 8] },
+        { "name" => "Row", "repScheme" => [10, 9, 8] },
+        { "name" => "Push-up", "repScheme" => [10, 9, 8] }
+    ] }, ex);
+    var r = new SpecRenderer();
+    var rows = r.roundRows(ctl, ex);
+    Test.assertEqual(rows.size(), 4);
+    var want = [["18", "Swing"], ["9", "Goblet squat"], ["9", "Row"], ["9", "Push-up"]];
+    for (var i = 0; i < 4; i += 1) {
+        Test.assertEqualMessage(rows[i][0], want[i][0], "row " + i.toString() + " reps");
+        Test.assertEqualMessage(rows[i][1], want[i][1], "row " + i.toString() + " name");
+    }
+    Test.assertEqual(r.lines(ctl, ex)[0], "18 Swing  9 Goblet squat  9 Row");
+    var sets = new WorkoutExercise({ "exerciseId" => "squat", "name" => "Squat", "slotType" => "sets_reps",
+                                     "sets" => 3, "reps" => "5" }, null, null);
+    Test.assertMessage(r.roundRows(new SpecFixtureCtl({}, sets), sets) == null, "no rows off a round");
+    return true;
+}

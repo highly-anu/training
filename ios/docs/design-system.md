@@ -2174,7 +2174,11 @@ reads the steps on the phone: no heart rate is shown or kept.
   "ROUND n" (and the round's movement when it alternates) for about a second; under
   Reduce Motion it fades. Past thirty rounds the pips are one bar.
 - **The lines:** the two lines (`.title3`, then
-  `.title3` secondary), **Notes** as a disclosure (load note, coach cue, focus).
+  `.title3` secondary), **Notes** as a disclosure (load note, coach cue, focus). A round
+  of movements (the `components` line: an AMRAP, a for-time ladder) is one row a movement
+  instead of the first line — this round's reps in a left column (`.title2` bold
+  monospaced, the modality colour, trailing so the digits line up), the movement beside
+  them (`WatchSpecText.roundRows`). A watch's line draws three; the phone lists every one.
 - **Controls:** one 64 pt capsule in the modality colour saying what the spec's LAP does
   (Complete set n, Start/End hold, + Round, Switch side, Next, Finish — Next reads Finish on the last step, when the line above
   says "Next: Finish"), **Pause** and **Skip** under it
@@ -3041,7 +3045,10 @@ name and the title parts the spec names: side, load, wave %, zone, pack), two fi
 by side (a `.caption2` secondary label over a 30 pt rounded semibold monospaced value,
 the second right-aligned; one field when the spec has one), a `Divider` for the rule, and
 two lines (`.footnote`, then `.caption2` secondary). A test's line is the §9.4 yellow.
-Under it, `StepControlsView`: **Start** until a clocked step runs, then one prominent
+A round of movements (the `components` line) is a row a movement instead of the first
+line: this round's reps (`.footnote` bold monospaced, the modality colour) right-aligned in
+a column, so their last digits line up, the name beside them — every movement, as the
+phone's player (§6.44) and the Garmin draw them (`WatchSpecText.roundRows`). Under it, `StepControlsView`: **Start** until a clocked step runs, then one prominent
 button in the modality colour that says what the spec's LAP will do (Complete Set n,
 Start/End Hold, + Round / + Lap, Last Round / Last Lap, Switch Side, Next, Finish), and a
 plain **Skip** beside it — still two buttons (§9.2). `DataPageView` and `StepControlsView`

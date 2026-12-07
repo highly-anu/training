@@ -182,20 +182,14 @@ class SpecRenderer extends Renderer {
             return Renderer.lines(ctl, ex);
         }
         if (id.equals("components")) {
-            // The step's own movement leads when it has a count (Fran's
-            // thrusters, Cindy's pull-ups), then the movements folded into it;
-            // each shows this round's reps (a scheme's entry for the round).
-            var comps = ctl.componentsForCurrent();
-            var all = (ex.repsInRound(0) != null) ? [ex] : [];
-            if (comps != null) { all.addAll(comps); }
-            if (all.size() == 0) { return Renderer.lines(ctl, ex); }
-            var round = ctl.amrapRounds();
+            // One line of three; the work page draws every movement as a row
+            // (roundRows), this line is what other readers get.
+            var rows = roundRows(ctl, ex);
+            if (rows == null) { return Renderer.lines(ctl, ex); }
             var a = "";
-            for (var i = 0; i < all.size() && i < 3; i += 1) {
-                var c = all[i];
-                var rpr = c.repsInRound(round);
+            for (var i = 0; i < rows.size() && i < 3; i += 1) {
                 if (i > 0) { a += "  "; }
-                a += ((rpr != null) ? (rpr.toString() + " ") : "") + c.name();
+                a += ((rows[i][0] != null) ? (rows[i][0] + " ") : "") + rows[i][1];
             }
             return [a, next];
         }
@@ -230,6 +224,29 @@ class SpecRenderer extends Renderer {
             return [s, next];
         }
         return Renderer.lines(ctl, ex);    // next_step, or an id this build lacks
+    }
+
+    // The round in progress, one [reps or null, name] a movement, when the
+    // spec's lines are the round's movements: the step's own movement first
+    // when it has a count (Fran's thrusters, a ladder's swings), then every
+    // movement folded into it, each with this round's reps (a scheme's entry
+    // for the round). Null otherwise — the page draws the two lines.
+    // WatchSpecText.roundRows is the Apple Watch's and the phone's copy.
+    function roundRows(ctl, ex) {
+        if (ex == null) { return null; }
+        var id = spec(ex)["lines"];
+        if (id == null || !id.equals("components")) { return null; }
+        var comps = ctl.componentsForCurrent();
+        var all = (ex.repsInRound(0) != null) ? [ex] : [];
+        if (comps != null) { all.addAll(comps); }
+        if (all.size() == 0) { return null; }
+        var round = ctl.amrapRounds();
+        var rows = [];
+        for (var i = 0; i < all.size(); i += 1) {
+            var rpr = all[i].repsInRound(round);
+            rows.add([(rpr != null) ? rpr.toString() : null, all[i].name()]);
+        }
+        return rows;
     }
 
     // ── LAP ──────────────────────────────────────────────────────────────────────
