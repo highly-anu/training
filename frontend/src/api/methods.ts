@@ -47,6 +47,8 @@ export interface MethodsAnswer {
   /** The open build first, then recent ones. */
   builds: MethodBuild[]
   limits: { daily: number; remaining: number; kept: number }
+  /** Whether the athlete may compose and edit sessions by hand (no model: not the builder's gate). Absent from an older server. */
+  sessions?: boolean
 }
 
 export interface BuildAnswers { days?: number; minutes?: number; level?: string; equipment?: string[] }

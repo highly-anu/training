@@ -1,24 +1,28 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import {
   DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, useSensor, useSensors, type DragEndEvent,
 } from '@dnd-kit/core'
-import { Library } from 'lucide-react'
+import { Library, PackageCheck } from 'lucide-react'
 import type { Exercise } from '@/api/types'
 import { useModalities } from '@/api/modalities'
 import { pointerFirst } from '@/lib/dndCollision'
 import { dropTargetCoordinates } from '@/lib/dndKeyboard'
 import { MODALITY_IDS } from '@/lib/gen/clientVocab'
-import { modalityHex, modalityLabel } from '@/lib/modalityColors'
+import { modalityLabel } from '@/lib/modalityColors'
+import { ModalityMark } from '@/components/shared/ModalityMark'
 import {
   addExercise, blockFor, emptyBlock, insertBlock, isBlank, moveBlock, nudgeBlock, nudgeMovement,
-  removeBlock, removeMovement, sessionProblems, setKind, suggestModality, updateBlock, updateMovement,
+  removeBlock, removeMovement, searchExercises, sessionProblems, setKind, suggestModality, updateBlock, updateMovement,
   STAGES, type BlockStage, type BuilderProblem, type DraftBlock, type DraftSession,
 } from '@/lib/sessionBuilder'
 import { Button } from '@/components/ui/button'
+import { useProfileStore } from '@/store/profileStore'
 import { announce } from '@/lib/announce'
 import { cn } from '@/lib/utils'
 import { BuilderCanvas } from './BuilderCanvas'
 import type { BlockActions } from './BlockEditor'
+import { ExerciseCombobox } from './ExerciseCombobox'
 import { ExerciseLibrary } from './ExerciseLibrary'
 import { NoteField } from './NoteField'
 
@@ -67,7 +71,17 @@ export interface SessionEditorProps {
   footer?: ReactNode
   /** The column beside the editor (the preview, saved sessions). */
   aside?: ReactNode
+  /** `page` (Dev Lab, the viewport's width) or `dialog` (Explore's edit dialog, narrower: the aside goes under the library). */
+  layout?: 'page' | 'dialog'
+  /** One search above the blocks that adds what it finds as a new block of Main work. */
+  searchBar?: boolean
   className?: string
+}
+
+const GRID = {
+  page: { library: 'lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_22rem]', plain: 'xl:grid-cols-[minmax(0,1fr)_22rem]',
+    aside: 'lg:col-span-2 xl:col-span-1' },
+  dialog: { library: 'md:grid-cols-[16rem_minmax(0,1fr)]', plain: 'lg:grid-cols-[minmax(0,1fr)_18rem]', aside: 'md:col-span-2' },
 }
 
 /**
@@ -78,8 +92,13 @@ export interface SessionEditorProps {
  * edit the focus is put on what comes next (`Focus`).
  */
 export function SessionEditor({
-  draft, onChange, exercises, catalog, problems, refusal, onSubmit, footer, aside, className,
+  draft, onChange, exercises, catalog, problems, refusal, onSubmit, footer, aside, layout = 'page', searchBar = false, className,
 }: SessionEditorProps) {
+  const grid = GRID[layout]
+  const owned = useProfileStore((s) => s.equipment)
+  const [mineOnly, setMineOnly] = useState(false)
+  const found = useCallback((query: string) => (query.trim()
+    ? searchExercises(exercises, { query, categories: [], equipment: mineOnly ? owned : null }, 8) : []), [exercises, mineOnly, owned])
   const { data: modalities } = useModalities()
   const [dragging, setDragging] = useState<{ title: string } | null>(null)
   const [libraryOpen, setLibraryOpen] = useState(false)
@@ -173,6 +192,11 @@ export function SessionEditor({
       replaceMovement: (uid, movement) => change((d) => updateBlock(d, id, {
         movements: (d.blocks.find((b) => b.uid === id)?.movements ?? []).map((m) => (m.uid === uid ? movement : m)),
       })),
+      replaceExercise: (uid, exercise) => {
+        change((d) => updateMovement(d, id, uid, { exercise_id: exercise.id }))
+        announce(`Now ${exercise.name}.`)
+        focusOn({ movement: uid })
+      },
       removeMovement: (uid) => {
         change((d) => removeMovement(d, id, uid))
         focusOn({ block: id, at: 'add' })
@@ -227,15 +251,18 @@ export function SessionEditor({
       {/* ⌘/Ctrl+Enter saves from any field of the editor: the keys of its controls, heard here. */}
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
       <div ref={root}
+        // While a block is carried by the keyboard, Escape puts it back — never the dialog's.
+        data-own-escape={dragging ? '' : undefined}
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || !onSubmit) return
           e.preventDefault()
           onSubmit()
         }}
-        className={cn('grid gap-6', libraryOpen ? 'lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_22rem]'
-          : 'xl:grid-cols-[minmax(0,1fr)_22rem]', className)}>
+        className={cn('grid gap-6', libraryOpen ? grid.library : grid.plain, className)}>
         {libraryOpen && (
-          <aside className="flex max-h-[calc(100vh-10rem)] flex-col gap-4 lg:sticky lg:top-0">
+          // Escape is the library's own (it empties its search, then closes it), never the dialog's.
+          <aside data-own-escape className={cn('flex flex-col gap-4', layout === 'page'
+            ? 'max-h-[calc(100vh-10rem)] lg:sticky lg:top-0' : 'max-h-[70vh] md:sticky md:top-0')}>
             <ExerciseLibrary id="session-builder-library" exercises={exercises} onAdd={addToMain} onClose={closeLibrary} />
           </aside>
         )}
@@ -252,7 +279,7 @@ export function SessionEditor({
             <label className="flex w-52 flex-col gap-1">
               <span className="text-xs text-muted-foreground">Kind of training</span>
               <span className="flex items-center gap-2">
-                <span className="size-3 shrink-0 rounded-full" style={{ background: modality ? modalityHex(modality) : 'transparent' }} />
+                {modality ? <ModalityMark modality={modality} size="sm" /> : <span className="size-3.5 shrink-0" aria-hidden />}
                 <select value={modality} onChange={(e) => change((d) => ({ ...d, modality: e.target.value }))} className={`${field} min-w-0 flex-1`}>
                   <option value="">Choose…</option>
                   {modalityIds.map((id) => <option key={id} value={id}>{modalityLabel(id)}</option>)}
@@ -264,6 +291,17 @@ export function SessionEditor({
               <Library className="size-4" /> Browse exercises
             </Button>
           </div>
+          {searchBar && !blank && (
+            <div className="flex flex-wrap items-center gap-2">
+              <ExerciseCombobox exercises={exercises} results={found} className="min-w-56 flex-1"
+                label="Add an exercise to the session" placeholder="Add an exercise: name, movement or equipment…"
+                onPick={(exercise) => focusOn({ movement: addToMain(exercise).movements[0].uid })} />
+              <Button variant="outline" size="sm" aria-pressed={mineOnly} onClick={() => setMineOnly((m) => !m)}
+                className={cn(mineOnly && 'border-primary/50 bg-primary/10')}>
+                <PackageCheck className="size-4" /> My equipment
+              </Button>
+            </div>
+          )}
           {!draft.modality && suggested && (
             <p className="text-xs text-muted-foreground">Read as {modalityLabel(suggested)} from its exercises. Choose another if it is not.</p>
           )}
@@ -279,11 +317,15 @@ export function SessionEditor({
           {footer && <div className="flex flex-wrap justify-end gap-2 border-t pt-4">{footer}</div>}
         </div>
 
-        {aside && <aside className={cn('flex flex-col gap-6', libraryOpen && 'lg:col-span-2 xl:col-span-1')}>{aside}</aside>}
+        {aside && <aside className={cn('flex flex-col gap-6', libraryOpen && grid.aside)}>{aside}</aside>}
       </div>
-      <DragOverlay dropAnimation={null}>
-        {dragging && <div className="rounded-md border bg-card px-3 py-2 text-sm shadow-xl ring-2 ring-primary/40">{dragging.title}</div>}
-      </DragOverlay>
+      {/* On the body: inside a dialog (which is transformed) a fixed overlay would be placed from the dialog's corner. */}
+      {createPortal(
+        <DragOverlay dropAnimation={null}>
+          {dragging && <div className="rounded-md border bg-card px-3 py-2 text-sm shadow-xl ring-2 ring-primary/40">{dragging.title}</div>}
+        </DragOverlay>,
+        document.body,
+      )}
     </DndContext>
   )
 }

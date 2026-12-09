@@ -6,7 +6,7 @@ import { LoadingState, FailedState } from '@/components/shared/states'
 import { useState, useMemo } from 'react'
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom'
 import { Page } from '@/components/layout/Page'
-import { ArrowLeft, Columns3, Compass, Wand2 } from 'lucide-react'
+import { ArrowLeft, Columns3, Compass, Pencil, Plus, Wand2 } from 'lucide-react'
 import { PrereqChain } from '@/components/exercises/PrereqChain'
 import { usePhilosophies } from '@/api/philosophies'
 import { useFrameworks } from '@/api/frameworks'
@@ -33,6 +33,8 @@ import { useExploreLinks } from '@/api/exploreLinks'
 import { lineageOf, progressionOf, type ExploreTopic, type LinkedTopic } from '@/lib/exploreLinks'
 import { useBuilderStore } from '@/store/builderStore'
 import { Button } from '@/components/ui/button'
+import { SessionEditHost } from '@/components/sessions/SessionEditHost'
+import { useCanComposeSessions, useComposedPackageId, useSessionEditParam } from '@/components/sessions/sessionEdit'
 import { LevelScale, MixLegend } from '@/components/explore/philosophy/Glance'
 import { parseView, type PhilosophyView } from '@/components/explore/philosophy/views'
 import { ModalityMark } from '@/components/shared/ModalityMark'
@@ -174,6 +176,8 @@ function PhilosophyOverview({ philosophies, onSelect, onCompare }: {
     { label: null, items: sorted.filter((p) => !p.own) },
   ].filter((g) => g.items.length > 0)
   const shipped = philosophies.filter((p) => !p.own).length
+  const compose = useCanComposeSessions()
+  const edit = useSessionEditParam()
 
   return (
     <ScrollPanel>
@@ -193,6 +197,15 @@ function PhilosophyOverview({ philosophies, onSelect, onCompare }: {
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SortToggle sort={sort} onChange={setSort} />
+          {compose && (
+            <button
+              type="button"
+              onClick={() => edit.open('new')}
+              className="ml-auto flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] border border-border/40 text-muted-foreground hover:bg-muted/40"
+            >
+              <Plus className="size-3.5" /> Compose a session
+            </button>
+          )}
           <button
             type="button"
             aria-pressed={picking}
@@ -1086,6 +1099,10 @@ function ArchetypeDetail({ archetype, allExercises, allArchetypes, onSelect, onB
 }) {
   const catColor = ARCH_CAT_COLORS[archetype.category] ?? NEUTRAL_HEX
   const lineage = useLineage('archetypes', archetype.id)
+  const edit = useSessionEditParam()
+  // One the athlete composed by hand is edited whole, in the session edit dialog.
+  const own = useComposedPackageId()
+  const editable = own !== null && archetype._package === own
   const { data: specs } = useAnalyticsSpecs()
   const trackedBy = useMemo(
     () => specEntriesWhere(specs, (e) => e.scope.archetypes.some((a) => a.id === archetype.id)),
@@ -1124,6 +1141,9 @@ function ArchetypeDetail({ archetype, allExercises, allArchetypes, onSelect, onB
             <span>·</span>
             <span>{(archetype.slots ?? []).length} slots</span>
           </div>
+          {editable && (
+            <Button size="sm" onClick={() => edit.open(archetype.id)}><Pencil className="size-3.5" /> Edit session</Button>
+          )}
         </div>
 
         {trackedBy.length > 0 && (
@@ -1884,6 +1904,9 @@ export function Explore() {
           <HeatmapPanel program={null} />
         </div>
       )}
+
+      {/* A session the athlete composed by hand, edited in a dialog over the page (?editSession=). */}
+      <SessionEditHost />
     </Page>
   )
 }

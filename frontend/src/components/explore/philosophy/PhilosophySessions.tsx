@@ -1,11 +1,10 @@
-import { ArrowRight, Pencil } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { ArrowRight, Pencil, Plus } from 'lucide-react'
 import type { PhilosophyDescription } from '@/api/types'
 import { useExploreNavigate } from '@/components/explore/topics'
 import { EditableText, useMethodEditing } from '@/components/methods/MethodEdit'
 import { SessionBrowser } from '@/components/sessions/SessionBrowser'
-import { useMethods } from '@/api/methods'
-import { useDevLabEnabled } from '@/lib/featureFlags'
+import { useComposedPackageId, useSessionEditParam } from '@/components/sessions/sessionEdit'
+import { Button } from '@/components/ui/button'
 
 /**
  * Every session the package writes, in the session browser: grouped as the
@@ -13,17 +12,17 @@ import { useDevLabEnabled } from '@/lib/featureFlags'
  * contract's modules, the rest by modality, tests last — with each slot's
  * exercises as the generator can give them (the server applies the selector's
  * rule). The page owns which is open (`?session=`); an own method's words are
- * edited in the open session.
+ * edited in the open session, and a session the athlete composed by hand opens
+ * in the session edit dialog (`?editSession=`).
  */
 export function PhilosophySessions({ doc, sessionId, onSession }: {
   doc: PhilosophyDescription; sessionId: string | null; onSession: (id: string | null) => void
 }) {
   const go = useExploreNavigate()
   const editing = useMethodEditing()
-  // Sessions the athlete composed by hand open in the session builder.
-  const builder = useDevLabEnabled()
-  const methods = useMethods()
-  const composed = builder && !!methods.data?.methods?.find((m) => m.id === doc.id)?.composed
+  const edit = useSessionEditParam()
+  // Sessions composed by hand (My sessions) are edited whole: their blocks, exercises and numbers.
+  const composed = useComposedPackageId() === doc.id
   return (
     <SessionBrowser
       groups={doc.groups}
@@ -31,13 +30,14 @@ export function PhilosophySessions({ doc, sessionId, onSession }: {
       selectedId={sessionId && doc.sessions[sessionId] ? sessionId : null}
       onSelect={onSession}
       onExercise={(id) => go('exercises', id)}
+      covered={edit.editing !== null}
+      actions={composed ? (
+        <Button size="sm" variant="outline" onClick={() => edit.open('new')}><Plus className="size-4" /> New session</Button>
+      ) : undefined}
       detailFooter={(s) => (
         <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {composed && (
-            <Link to={`/dev?tab=session&edit=${encodeURIComponent(s.id)}`}
-              className="inline-flex items-center gap-1 font-medium text-foreground hover:underline">
-              <Pencil className="size-3" /> Edit session
-            </Link>
+            <Button size="sm" onClick={() => edit.open(s.id)}><Pencil className="size-3.5" /> Edit session</Button>
           )}
           <button type="button" onClick={() => go('archetypes', s.id)} className="inline-flex items-center gap-1 hover:text-foreground">
             Open as an archetype <ArrowRight className="size-3" />

@@ -130,6 +130,18 @@ def test_roles():
                 # remove or rename, builder or not (test_sharing.py); it holds none here.
                 check(f'{token}: removing a method it does not hold is 404',
                       client.delete('/api/methods/zz', headers=bearer(token)).status_code == 404)
+            # A session composed by hand calls no model: any athlete's to compose and edit
+            # (Explore's edit dialog); a track laid out by hand stays the builder's.
+            for token in ('plain-token', 'no-metadata'):
+                check(f'{token}: /api/methods says it may compose sessions, though it may not build',
+                      client.get('/api/methods', headers=bearer(token)).get_json()['sessions'] is True)
+                listed = client.get('/api/manual/sessions', headers=bearer(token))
+                check(f'{token}: lists its hand-built sessions', listed.status_code == 200
+                      and listed.get_json()['sessions'] == [], listed.get_json())
+                check(f'{token}: previews a draft', client.post('/api/manual/preview', headers=bearer(token),
+                                                                 json={'session': {}}).status_code == 200)
+                check(f'{token}: the hand-built tracks answer 403',
+                      client.get('/api/manual/tracks', headers=bearer(token)).status_code == 403)
             check('no token is 401 before anything else', client.get('/api/methods').status_code == 401
                   and client.get('/api/packages').status_code == 401)
             check('a token that does not verify is 401', client.get('/api/methods', headers=bearer('forged')).status_code == 401)
@@ -149,6 +161,9 @@ def test_roles():
             os.environ['PACKAGE_BUILDER'] = 'off'
             check('not even the dev role', client.get('/api/methods', headers=bearer('dev-token')).get_json()['reason'] == 'not_enabled'
                   and client.get('/api/packages', headers=bearer('dev-token')).status_code == 403)
+            check('and says so', client.get('/api/methods', headers=bearer('dev-token')).get_json()['sessions'] is False)
+            check('and no hand-built session either', client.get('/api/manual/sessions', headers=bearer('dev-token')).status_code == 403
+                  and client.put('/api/manual/sessions/x', headers=bearer('plain-token'), json={}).status_code == 403)
 
             print('a value that is none of the three')
             os.environ['PACKAGE_BUILDER'] = 'everyone-please'

@@ -469,6 +469,30 @@ export function searchExercises(exercises: Exercise[], filter: LibraryFilter, li
     .map((x) => x.e)
 }
 
+/**
+ * What may stand in for an exercise, the likeliest first: the movement
+ * patterns it shares (each one), then the same category, then whether the
+ * athlete has what it needs (`owned`; open space and none are always had).
+ * A typed `query` must match (searchScore) and breaks ties after the likeness.
+ * The exercise itself is never offered.
+ */
+export function similarExercises(to: Exercise, exercises: Exercise[], owned: string[] | null = null, query = '', limit = 8): Exercise[] {
+  const patterns = new Set(to.movement_patterns ?? [])
+  const has = owned ? new Set([...owned, 'open_space', 'none']) : null
+  return exercises
+    .filter((e) => e.id !== to.id)
+    .map((e) => {
+      const shared = (e.movement_patterns ?? []).filter((p) => patterns.has(p)).length
+      const likeness = shared * 4 + (e.category === to.category ? 2 : 0)
+        + (has && (e.equipment ?? []).every((q) => has.has(q)) ? 1 : 0)
+      return { e, likeness, typed: searchScore(e, query) }
+    })
+    .filter((x) => x.typed > 0 && (query.trim() !== '' || x.likeness >= 2))
+    .sort((a, b) => b.likeness - a.likeness || b.typed - a.typed || a.e.name.localeCompare(b.e.name))
+    .slice(0, limit)
+    .map((x) => x.e)
+}
+
 /** The modality a session of these exercises most likely is: the one most of them list first. */
 export function suggestModality(draft: DraftSession, exercises: Record<string, Exercise>): string | null {
   const votes = new Map<string, number>()
