@@ -2428,14 +2428,19 @@ in the order they are worth doing:
    today. Needs a per-set scheme on the slot, the stored load, the web's and phone's
    loggers and both watches (docs/watch.md: one contract, in one change). "5-3-1" as reps
    in words is what there is until then.
-3. *Out of the Dev Lab.* The builder moves into `/program/new` beside Your methods once
-   24.4 is in; the routes stay behind `require_builder` (the `dev` role) until then. With
+3. *Out of the Dev Lab.* Sessions are out (2026-12-09): Explore edits a hand-built session
+   in a dialog where it is read (`EditSessionDialog`, frontend-design §13.15) and composes a
+   new one, the `/manual/sessions` routes take the methods' gate, and a save offers the new
+   version to the program's days ahead (`/manual/sessions/<id>/apply`). Tracks are not:
+   the builder moves into `/program/new` beside Your methods once
+   24.4 is in; the track routes stay behind `require_builder` (the `dev` role) until then. With
    it: the phone's method card must not offer Revise for the composed package (the web's
    no longer does; `composed` on `/api/methods`), and Explore should show it as the
    athlete's sessions rather than a philosophy.
 4. *The phone.* Nothing on iOS builds a session. The wire shape is the server's
    (`/api/manual`), so the phone needs screens only; a saved session already runs on the
-   phone, the player and both watches once it is on a day.
+   phone, the player and both watches once it is on a day. The web's edit dialog is the model: the
+   same routes, the save's `program` and `/apply` for the days ahead.
 5. *Creating an exercise.* Existing exercises only (the shipped catalog and the athlete's
    methods'). A small form — name, category, equipment, movement pattern — into the same
    package's `exercises.yaml`, which `compose` writes empty today.

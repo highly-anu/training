@@ -251,6 +251,8 @@ export function SessionEditor({
       {/* ⌘/Ctrl+Enter saves from any field of the editor: the keys of its controls, heard here. */}
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
       <div ref={root}
+        // While a block is carried by the keyboard, Escape puts it back — never the dialog's.
+        data-own-escape={dragging ? '' : undefined}
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || !onSubmit) return
           e.preventDefault()

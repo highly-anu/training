@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Exercise } from '@/api/types'
 import { useExercises } from '@/api/exercises'
-import { manualRefusal, useManualSessions, useSaveManualSession, type DescribedSession } from '@/api/manual'
+import { format, parseISO } from 'date-fns'
+import {
+  applyRefusal, manualRefusal, useApplyManualSession, useManualSessions, useSaveManualSession,
+  type DescribedSession, type ProgramAhead,
+} from '@/api/manual'
 import { useDraftPreview } from '@/hooks/useDraftPreview'
 import { emptyDraft, fromWire, toWire, type BuilderProblem, type DraftSession } from '@/lib/sessionBuilder'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -54,10 +58,16 @@ export function EditSessionDialog({ sessionId, onClose, onSaved }: {
   const [asking, setAsking] = useState(false)
   // The editor says whether it has unsaved work; the dialog asks before letting it go.
   const [dirty, setDirty] = useState(false)
+  // Saved, and the program has it on days ahead: the one question left.
+  const [ahead, setAhead] = useState<{ session: DescribedSession; program: ProgramAhead; packageId: string | null } | null>(null)
+  const finish = (session: DescribedSession, packageId: string | null) => onSaved(session, creating, packageId)
 
   let body: ReactNode
   let title = creating ? 'New session' : source ? `Editing ${source.name}` : 'Edit session'
-  if (exercisesQuery.isLoading || (!creating && saved.isLoading)) {
+  if (ahead) {
+    title = `Saved ${ahead.session.name}`
+    body = <AheadStep session={ahead.session} program={ahead.program} onDone={() => finish(ahead.session, ahead.packageId)} />
+  } else if (exercisesQuery.isLoading || (!creating && saved.isLoading)) {
     body = <LoadingState shape="list" label="Loading the session" className="p-6" />
   } else if (exercisesQuery.isError || saved.isError) {
     const failed = exercisesQuery.isError ? exercisesQuery : saved
@@ -74,13 +84,20 @@ export function EditSessionDialog({ sessionId, onClose, onSaved }: {
     body = (
       <DraftEditor key={sessionId} sessionId={sessionId} source={source} exercises={exercisesQuery.data ?? []}
         packageId={saved.data?.packageId ?? null} onDirty={setDirty} onCancel={() => (dirty ? setAsking(true) : onClose())}
-        onSaved={(session, packageId) => onSaved(session, creating, packageId)} />
+        onSaved={(session, packageId, program) => (program && program.uses > 0
+          ? setAhead({ session, program, packageId }) : finish(session, packageId))} />
     )
   }
 
   return (
     <>
-      <Dialog open onOpenChange={(open) => { if (!open) { if (dirty) setAsking(true); else onClose() } }}>
+      <Dialog open onOpenChange={(open) => {
+        if (open) return
+        // After the save, closing is keeping the program as planned.
+        if (ahead) finish(ahead.session, ahead.packageId)
+        else if (dirty) setAsking(true)
+        else onClose()
+      }}>
         <DialogContent
           // A mode, not a question: the whole screen on a phone, most of it above.
           className="flex h-dvh w-full max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[90vh] sm:max-w-5xl sm:rounded-lg"
@@ -132,7 +149,7 @@ function DraftEditor({ sessionId, source, exercises, packageId, onDirty, onCance
   packageId: string | null
   onDirty: (dirty: boolean) => void
   onCancel: () => void
-  onSaved: (session: DescribedSession, packageId: string | null) => void
+  onSaved: (session: DescribedSession, packageId: string | null, program?: ProgramAhead) => void
 }) {
   const save = useSaveManualSession()
   const storageKey = `session-edit:${sessionId}`
@@ -152,11 +169,11 @@ function DraftEditor({ sessionId, source, exercises, packageId, onDirty, onCance
   function saveNow() {
     setRefused(null)
     save.mutate(wire, {
-      onSuccess: ({ session }) => {
+      onSuccess: ({ session, program }) => {
         keep(storageKey, base, null)
         onDirty(false)
         announce(`${session.name} saved.`)
-        onSaved(session, packageId)
+        onSaved(session, packageId, program)
       },
       onError: (e) => setRefused(manualRefusal(e)),
     })
@@ -186,6 +203,50 @@ function DraftEditor({ sessionId, source, exercises, packageId, onDirty, onCance
         <Tip label={source ? 'Save changes' : 'Save session'} keys="⌘ ↵">
           <Button onClick={saveNow} loading={save.isPending} disabled={!canSave}>{source ? 'Save changes' : 'Save session'}</Button>
         </Tip>
+      </footer>
+    </>
+  )
+}
+
+const SKIPPED: Record<keyof ProgramAhead['skipped'], (n: number) => string> = {
+  done: (n) => `${n} already done or begun ${n === 1 ? 'stays' : 'stay'} as ${n === 1 ? 'it was' : 'they were'}`,
+  temporary: (n) => `${n} in a temporary change ${n === 1 ? 'keeps its' : 'keep their'} own`,
+  stand_in: (n) => `${n} standing in for another session ${n === 1 ? 'stays' : 'stay'}`,
+  laid_out: (n) => `${n} on a program you laid out ${n === 1 ? 'follows' : 'follow'} that program`,
+}
+
+/**
+ * After a save, when the program has the session on days ahead: use the new
+ * version there, or keep the program as planned. Days done, a temporary
+ * change's and stand-ins are left alone, and the line says so.
+ */
+function AheadStep({ session, program, onDone }: { session: DescribedSession; program: ProgramAhead; onDone: () => void }) {
+  const apply = useApplyManualSession()
+  const days = `${program.uses} day${program.uses === 1 ? '' : 's'}`
+  const from = program.firstDate ? ` from ${format(parseISO(program.firstDate), 'EEE d MMM')}` : ''
+  const left = (Object.entries(program.skipped) as [keyof ProgramAhead['skipped'], number][])
+    .filter(([, n]) => n > 0).map(([reason, n]) => SKIPPED[reason](n))
+  return (
+    <>
+      <div className="min-h-0 flex-1 overflow-y-auto p-6">
+        <div className="max-w-lg space-y-3 text-sm">
+          <p className="text-base">
+            Your program has <span className="font-semibold">{session.name}</span> on {days}{from}. Use this version there?
+          </p>
+          <p className="text-muted-foreground">
+            Each of those days is written again from the session as you saved it, for its week; the rest of the program stays as it is.
+            {left.length > 0 && ` ${left.join(', ')}.`}
+          </p>
+          {apply.isError && <p role="alert" className="text-bad">{applyRefusal(apply.error)}</p>}
+        </div>
+      </div>
+      <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-6 py-3">
+        <Button variant="outline" onClick={onDone} disabled={apply.isPending}>Keep as planned</Button>
+        <Button loading={apply.isPending} onClick={() => apply.mutate(session.id, {
+          onSuccess: () => { announce(`${session.name} is on your program from now on.`); onDone() },
+        })}>
+          Use it there
+        </Button>
       </footer>
     </>
   )

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { apiClient } from './client'
 import { refreshAfterMethodChange } from './methods'
+import { useProgramStore } from '@/store/programStore'
 import type { SessionBlock } from './types'
 import type { BuilderProblem, ManualSession } from '@/lib/sessionBuilder'
 import type { ManualDay, ManualTrack, TrackProblem } from '@/lib/programBuilder'
@@ -68,12 +69,25 @@ export function manualRefusal(error: unknown): { problems: BuilderProblem[]; mes
   return { problems: [], message: e.body?.detail ?? 'The session could not be saved. Try again.' }
 }
 
+/**
+ * Where the program has a session just saved, from the athlete's today on
+ * (src/session_apply.py): the days its new version can go to, the first of
+ * them, and how many are left alone and why.
+ */
+export interface ProgramAhead {
+  uses: number
+  firstDate: string | null
+  skipped: Partial<Record<'done' | 'temporary' | 'stand_in' | 'laid_out', number>>
+}
+
+export interface SavedSession { session: DescribedSession; program?: ProgramAhead }
+
 export function useSaveManualSession() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (session: ManualSession) => (session.id
       ? apiClient.put(`/manual/sessions/${session.id}`, { session })
-      : apiClient.post('/manual/sessions', { session })) as unknown as Promise<{ session: DescribedSession }>,
+      : apiClient.post('/manual/sessions', { session })) as unknown as Promise<SavedSession>,
     onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: manualKeys.all }), refreshAfterMethodChange(client)]),
   })
 }
@@ -176,4 +190,25 @@ export function useDeleteManualTrack() {
     mutationFn: (id: string) => apiClient.delete(`/manual/tracks/${id}`) as unknown as Promise<{ removed: boolean }>,
     onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: manualKeys.tracks }), refreshAfterMethodChange(client)]),
   })
+}
+
+/**
+ * Use a saved session as it is now on the program's days ahead
+ * (POST /manual/sessions/<id>/apply): under the loaded revision, then the
+ * program is read again.
+ */
+export function useApplyManualSession() {
+  return useMutation({
+    mutationFn: (id: string) => apiClient.post(`/manual/sessions/${encodeURIComponent(id)}/apply`,
+      { baseRevision: useProgramStore.getState().revision }, { timeout: 120_000 }) as unknown as Promise<{ applied: unknown[] }>,
+    onSettled: () => { void useProgramStore.getState().loadFromServer() },
+  })
+}
+
+/** Why the new version did not reach the program, in one sentence. */
+export function applyRefusal(error: unknown): string {
+  const e = (error ?? {}) as { status?: number; body?: { detail?: string; busy?: boolean } }
+  if (e.body?.detail === 'stale_revision') return 'Your program changed since it was loaded. It has been read again: try once more.'
+  if (e.body?.busy) return 'The server is busy with another request. Try again in a moment.'
+  return e.body?.detail ?? 'The program could not be changed. Try again.'
 }

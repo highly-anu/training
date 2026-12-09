@@ -129,6 +129,37 @@ describe('the session edit dialog', () => {
     expect(sessionStorage.length).toBe(0)
   })
 
+  it('offers the new version to the program\'s days ahead, after the save', async () => {
+    api.put.mockResolvedValue({ session: SESSION, program: { uses: 2, firstDate: '2026-12-09', skipped: { done: 1 } } })
+    const { onSaved } = mount()
+    await screen.findByRole('heading', { name: `Editing ${SESSION.name}` })
+    fireEvent.change(within(dialog()).getByPlaceholderText('Squat day'), { target: { value: 'Squat day, lighter' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByText(/on 2 days from Wed 9 Dec\. Use this version there\?/)).toBeTruthy()
+    expect(screen.getByText(/1 already done or begun stays as it was/)).toBeTruthy()
+    expect(onSaved).not.toHaveBeenCalled()
+    api.post.mockResolvedValueOnce({ saved: true, applied: [{}, {}] })
+    fireEvent.click(screen.getByRole('button', { name: 'Use it there' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(SESSION, false, recorded.list.packageId))
+    const call = api.post.mock.calls.find(([url]) => url === `/manual/sessions/${encodeURIComponent(SESSION.id)}/apply`)
+    expect(call?.[1]).toHaveProperty('baseRevision')
+  })
+
+  it('keeps the program as planned when asked, and says a refused change', async () => {
+    api.put.mockResolvedValue({ session: SESSION, program: { uses: 1, firstDate: '2026-12-09', skipped: {} } })
+    const { onSaved } = mount()
+    await screen.findByRole('heading', { name: `Editing ${SESSION.name}` })
+    fireEvent.change(within(dialog()).getByPlaceholderText('Squat day'), { target: { value: 'Squat day, lighter' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await screen.findByRole('button', { name: 'Use it there' })
+    api.post.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 409, body: { detail: 'stale_revision' } }))
+    fireEvent.click(screen.getByRole('button', { name: 'Use it there' }))
+    expect(await screen.findByText(/Your program changed since it was loaded/)).toBeTruthy()
+    expect(onSaved).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep as planned' }))
+    expect(onSaved).toHaveBeenCalledWith(SESSION, false, recorded.list.packageId)
+  })
+
   it('says a refused save at the block it names', async () => {
     api.put.mockRejectedValue(Object.assign(new Error('x'), { status: 422, body: { error: 'invalid',
       problems: [{ block: 1, movement: 0, field: 'sets', message: 'How many sets?' }] } }))

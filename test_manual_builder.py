@@ -474,6 +474,107 @@ def test_routes(write: bool = False):
         os.environ.pop('PACKAGE_BUILDER', None)
 
 
+def test_apply_ahead():
+    print('an edited session, used on the program\'s days ahead')
+    from datetime import date, timedelta
+    from src import session_apply
+    import api
+    client = api.app.test_client()
+    made = client.post('/api/manual/sessions', json={'session': {**SESSION, 'name': 'Apply day'}}).get_json()['session']
+    sid = made['id']
+    today = date(2026, 12, 9)                         # a Wednesday
+    start = (today - timedelta(days=2)).isoformat()   # the Monday before
+    ours = lambda **more: {'modality': 'max_strength', 'archetype': {'id': sid, 'name': 'Apply day'}, 'exercises': [], **more}  # noqa: E731
+    other = {'modality': 'aerobic_base', 'archetype': {'id': 'someone_else', 'name': 'Run'}, 'exercises': []}
+    weeks = [
+        {'week_number': 1, 'phase': 'base', 'week_in_phase': 1, 'schedule': {
+            'Monday': [ours()],                                    # behind the athlete
+            'Wednesday': [other, ours()],                          # today, its second session
+            'Friday': [ours(added=True, phase_id='p1')]}},         # ahead, added on the fly
+        {'week_number': 2, 'phase': 'base', 'week_in_phase': 2, 'is_deload': True, 'schedule': {
+            'Monday': [ours(temporary='t1')],                      # a temporary change's day
+            'Wednesday': [ours()],                                 # logged already
+            'Friday': [ours(stands_in_for={'archetype_id': 'x'})]}},
+    ]
+    done = lambda wi, day, i: (wi, day, i) == (1, 'Wednesday', 0)  # noqa: E731
+    uses = session_apply.future_uses(weeks, start, sid, today, done)
+    check('days ahead are today and after, in the program\'s order',
+          [(r['weekIndex'], r['day'], r['index']) for r in uses['apply']] == [(0, 'Wednesday', 1), (0, 'Friday', 0)]
+          and uses['apply'][0]['date'] == today.isoformat(), uses)
+    check('done, temporary and stand-in days are left alone, each with why',
+          [(r['day'], r['reason']) for r in uses['skipped']] == [('Monday', 'temporary'), ('Wednesday', 'done'),
+                                                                 ('Friday', 'stand_in')], uses['skipped'])
+    check('summed for the save', session_apply.summary(uses) == {
+        'uses': 2, 'firstDate': today.isoformat(), 'skipped': {'temporary': 1, 'done': 1, 'stand_in': 1}})
+    check('no use is no summary', session_apply.summary(session_apply.future_uses(weeks, start, 'nothing', today, done)) is None)
+    laid = [{'week_number': 1, 'framework': 'uabc_ms_fw_block', 'schedule': {'Friday': [ours()]}},
+            {'week_number': 2, 'framework': 'shipped_fw', 'schedule': {'Monday': [ours(light=True)], 'Tuesday': [ours(pieces=[{}, {}])],
+                                                                      'Wednesday': [ours()]}}]
+    laid_uses = session_apply.future_uses(laid, start, sid, today, lambda *a: False, 'uabc_')
+    check('a day of a program laid out by hand, a light day and a day of pieces are the track\'s',
+          [(r['weekIndex'], r['day'], r['reason']) for r in laid_uses['skipped']]
+          == [(0, 'Friday', 'laid_out'), (1, 'Monday', 'laid_out'), (1, 'Tuesday', 'laid_out')]
+          and [(r['weekIndex'], r['day']) for r in laid_uses['apply']] == [(1, 'Wednesday')], laid_uses)
+    check('a program with no start date has no days ahead',
+          session_apply.future_uses(weeks, None, sid, today, done) == {'apply': [], 'skipped': []})
+
+    import copy
+    stored = {'programStartDate': start, 'currentProgram': {
+        'weeks': copy.deepcopy(weeks), 'constraints': {'equipment': ['barbell', 'rack', 'plates', 'pull_up_bar'],
+                                                       'training_level': 'intermediate', 'session_time_minutes': 90}}}
+    saved: list = []
+    db = db_module()
+    patched = {
+        (db, 'get_user_program'): lambda user_id: copy.deepcopy(stored),
+        (db, 'save_user_program'): lambda user_id, envelope: saved.append(copy.deepcopy(envelope)),
+        (db, 'get_program_revision'): lambda user_id: '7',
+        (api, '_user_today'): lambda user_id: today,
+        (api._health, 'get_session_logs'): lambda user_id: {'2-Wednesday-0': {'exercises': {'back_squat': {}}}},
+        (api._health, 'get_matches'): lambda user_id: [],
+    }
+    real = {k: getattr(*k) for k in patched}
+    for (mod, name), fn in patched.items():
+        setattr(mod, name, fn)
+    try:
+        answer = client.put(f'/api/manual/sessions/{sid}', json={'session': {**SESSION, 'name': 'Apply day', 'blocks': SESSION['blocks'][:2]}})
+        check('a save says on how many days ahead the program has the session',
+              answer.status_code == 200 and answer.get_json().get('program') == {
+                  'uses': 2, 'firstDate': today.isoformat(), 'skipped': {'temporary': 1, 'done': 1, 'stand_in': 1}},
+              answer.get_json().get('program'))
+        stale = client.post(f'/api/manual/sessions/{sid}/apply', json={'baseRevision': '6'})
+        check('a stale revision is 409', stale.status_code == 409 and stale.get_json()['detail'] == 'stale_revision')
+        check('a session the athlete has not is 404', client.post('/api/manual/sessions/zz/apply', json={}).status_code == 404)
+        applied = client.post(f'/api/manual/sessions/{sid}/apply', json={'baseRevision': '7'})
+        body = applied.get_json()
+        check('applied on the days ahead only', applied.status_code == 200 and body['saved']
+              and [(r['weekIndex'], r['day']) for r in body['applied']] == [(0, 'Wednesday'), (0, 'Friday')], body)
+        after = saved[-1]['currentProgram']['weeks']
+        ex_ids = lambda s: [e.get('exercise_id') or (e.get('exercise') or {}).get('id') for e in s.get('exercises') or []]  # noqa: E731
+        # As saved just now: its first two blocks, the superset and the rest gone.
+        check('each written from the session as it is now', all(
+            ex_ids(after[0]['schedule'][d][i]) == ['squat_air', 'back_squat'] for d, i in (('Wednesday', 1), ('Friday', 0))),
+              [ex_ids(after[0]['schedule'][d][i]) for d, i in (('Wednesday', 1), ('Friday', 0))])
+        check('an added session\'s generate leaves no provenance on one that had none',
+              'provenance' not in after[0]['schedule']['Wednesday'][1] and 'provenance' not in after[0]['schedule']['Friday'][0])
+        check('keeping its place: added stays added, its phase stays', after[0]['schedule']['Friday'][0].get('added') is True
+              and after[0]['schedule']['Friday'][0].get('phase_id') == 'p1'
+              and not after[0]['schedule']['Wednesday'][1].get('added'), after[0]['schedule']['Friday'][0].keys())
+        check('the days behind, the other session and the skipped days are as they were',
+              after[0]['schedule']['Monday'] == weeks[0]['schedule']['Monday']
+              and after[0]['schedule']['Wednesday'][0] == other and after[1]['schedule'] == weeks[1]['schedule'])
+        check('the answer is the program to show', body['program']['currentProgram']['weeks'][0]['schedule']['Friday'][0]
+              .get('blocks') is not None and 'phase_summary' in body['program']['currentProgram'])
+        stored['currentProgram']['weeks'] = after
+        stored['currentProgram']['weeks'][0]['schedule']['Wednesday'] = [other]
+        stored['currentProgram']['weeks'][0]['schedule']['Friday'] = []
+        nothing = client.post(f'/api/manual/sessions/{sid}/apply', json={})
+        check('a program without the session ahead is 404', nothing.status_code == 404, nothing.get_json())
+    finally:
+        for (mod, name), fn in real.items():
+            setattr(mod, name, fn)
+        client.delete(f'/api/manual/sessions/{sid}')
+
+
 def test_fixture_is_current():
     print("the web's recorded answers have the server's shape")
     if not os.path.exists(FIXTURE):
@@ -505,6 +606,7 @@ if __name__ == '__main__':
     test_tracks()
     test_any_session()
     test_routes(write)
+    test_apply_ahead()
     test_fixture_is_current()
     print(f"\n{'FAILED: ' + ', '.join(FAILURES) if FAILURES else 'all passed'}")
     sys.exit(1 if FAILURES else 0)
