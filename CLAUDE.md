@@ -2261,7 +2261,10 @@ SUPABASE_URL='' .venv/bin/python test_explore_philosophy.py  # Explore's philoso
 ```
 
 **Sessions are composed by hand in Dev Lab ▸ Session builder** (`/dev?tab=session`, roadmap 24.3):
-`components/devlab/sessionbuilder/` draws, `lib/sessionBuilder.ts` holds every edit as a pure
+`components/sessions/editor/SessionEditor.tsx` is the editor (controlled: the draft is the
+caller's, every edit goes out through `onChange`; the blocks, the library and the preview are its
+siblings there), `components/devlab/sessionbuilder/SessionBuilderPanel.tsx` puts it on the page
+with the persisted draft and the saved sessions, `lib/sessionBuilder.ts` holds every edit as a pure
 function (block kinds and the fields each takes, what a dropped exercise becomes, the search's
 ranking), the draft lives in `store/sessionBuilderStore.ts`, and the server reads it
 (`POST /api/manual/preview`) — the builder words no prescription. After a change to the
@@ -2274,7 +2277,7 @@ block appears once every block has its exercise (`blockReady`). **It is worked f
 keyboard**: Tab runs in the order of the work (name, kind, blocks, Add block, New, Save),
 ⌘/Ctrl+Enter saves, a number is one tab stop (the arrow keys step it), the library's list is one
 tab stop (arrows move, Enter adds), and after every edit the panel puts the focus on what comes
-next (`Focus` in `SessionBuilderPanel.tsx`: a picked exercise's first number, a new block's
+next (`Focus` in `SessionEditor.tsx`: a picked exercise's first number, a new block's
 exercise field, the control that moved a block) — an edit that leaves the focus on `<body>` is
 a bug, and `SessionBuilderPanel.test.tsx` holds each case.
 
