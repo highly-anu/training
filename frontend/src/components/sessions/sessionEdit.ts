@@ -1,5 +1,5 @@
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { useMethods } from '@/api/methods'
+import { useMethods, type MethodsAnswer } from '@/api/methods'
 
 /** The URL key of the session edit dialog: a hand-built session's id, or `new`. */
 export const EDIT_SESSION_PARAM = 'editSession'
@@ -42,12 +42,15 @@ export function useSessionEditParam() {
  */
 export function useComposedPackageId(): string | null {
   const { data } = useMethods()
-  if (!data || data.reason === 'not_enabled') return null
+  if (!data || !composes(data)) return null
   return data.methods.find((m) => m.composed)?.id ?? null
 }
 
-/** Whether the athlete may compose a session at all (their own methods are on here). */
+/** Whether the athlete may compose a session at all: `sessions` on /api/methods, not the builder's gate. */
 export function useCanComposeSessions(): boolean {
   const { data } = useMethods()
-  return !!data && data.reason !== 'not_enabled'
+  return !!data && composes(data)
 }
+
+// An older server says nothing of sessions: then only an account the builder is on for.
+const composes = (data: MethodsAnswer) => data.sessions ?? data.reason !== 'not_enabled'

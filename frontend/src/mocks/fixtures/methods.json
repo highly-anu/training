@@ -154,7 +154,7 @@
         "updatedAt": "2026-11-13 10:00:00+00:00"
       },
       {
-        "id": "d0f9e1a31c2247b19808689422081441",
+        "id": "94c2e01e2e7b47d98b0f30a151cfccd8",
         "status": "cancelled",
         "progress": {
           "stage": "reading",
@@ -171,7 +171,7 @@
         "updatedAt": "2026-11-13 10:00:00+00:00"
       },
       {
-        "id": "324318c945ab4b888fa50219d3e9ec40",
+        "id": "a2981eb42866450ea7748ca3fde342c6",
         "status": "done",
         "progress": {
           "stage": "done",
@@ -194,7 +194,7 @@
         "updatedAt": "2026-11-13 10:00:00+00:00"
       },
       {
-        "id": "1690105d29a6440ea7c435651033d644",
+        "id": "753737d0223a49348336868afacd8d3e",
         "status": "failed",
         "progress": {
           "stage": "fixing",
@@ -219,7 +219,8 @@
       "daily": 1000,
       "remaining": 4,
       "kept": 20
-    }
+    },
+    "sessions": true
   },
   "methods": {
     "available": true,
@@ -302,7 +303,7 @@
         "updatedAt": "2026-11-13 10:00:00+00:00"
       },
       {
-        "id": "d0f9e1a31c2247b19808689422081441",
+        "id": "94c2e01e2e7b47d98b0f30a151cfccd8",
         "status": "cancelled",
         "progress": {
           "stage": "reading",
@@ -319,7 +320,7 @@
         "updatedAt": "2026-11-13 10:00:00+00:00"
       },
       {
-        "id": "324318c945ab4b888fa50219d3e9ec40",
+        "id": "a2981eb42866450ea7748ca3fde342c6",
         "status": "done",
         "progress": {
           "stage": "done",
@@ -342,7 +343,7 @@
         "updatedAt": "2026-11-13 10:00:00+00:00"
       },
       {
-        "id": "1690105d29a6440ea7c435651033d644",
+        "id": "753737d0223a49348336868afacd8d3e",
         "status": "failed",
         "progress": {
           "stage": "fixing",
@@ -367,7 +368,8 @@
       "daily": 1000,
       "remaining": 4,
       "kept": 20
-    }
+    },
+    "sessions": true
   },
   "unavailable": {
     "available": false,
@@ -450,7 +452,7 @@
         "updatedAt": "2026-11-13 10:00:00+00:00"
       },
       {
-        "id": "d0f9e1a31c2247b19808689422081441",
+        "id": "94c2e01e2e7b47d98b0f30a151cfccd8",
         "status": "cancelled",
         "progress": {
           "stage": "reading",
@@ -467,7 +469,7 @@
         "updatedAt": "2026-11-13 10:00:00+00:00"
       },
       {
-        "id": "324318c945ab4b888fa50219d3e9ec40",
+        "id": "a2981eb42866450ea7748ca3fde342c6",
         "status": "done",
         "progress": {
           "stage": "done",
@@ -490,7 +492,7 @@
         "updatedAt": "2026-11-13 10:00:00+00:00"
       },
       {
-        "id": "1690105d29a6440ea7c435651033d644",
+        "id": "753737d0223a49348336868afacd8d3e",
         "status": "failed",
         "progress": {
           "stage": "fixing",
@@ -515,6 +517,7 @@
       "daily": 1000,
       "remaining": 4,
       "kept": 20
-    }
+    },
+    "sessions": true
   }
 }

@@ -136,7 +136,8 @@ describe('PhilosophyPage', () => {
     expect(screen.queryByRole('button', { name: 'New session' })).toBeNull()
     cleanup()
     RESPONSES['/philosophies/p/describe'] = { ...fixture, own: true }
-    RESPONSES['/methods'] = { available: false, reason: 'no_model_key', builds: [], limits: {},
+    // An athlete the builder is not on for: sessions by hand are theirs all the same.
+    RESPONSES['/methods'] = { available: false, reason: 'not_enabled', sessions: true, builds: [], limits: {},
       methods: [{ id: 'p', name: 'My sessions', composed: true }] }
     mount({ start: 'sessions', session: 'h2' })
     const mine = within(await screen.findByRole('article'))

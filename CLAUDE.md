@@ -2265,7 +2265,8 @@ SUPABASE_URL='' .venv/bin/python test_explore_philosophy.py  # Explore's philoso
 sessions' Sessions tab and its archetype detail, *New session* / *Compose a session* to
 start one — the same editor as below, with one exercise search above the blocks and a
 Replace on each movement that offers what is alike first (`lib/sessionBuilder.similarExercises`).
-Every athlete may: the `/manual/sessions` routes take the methods' gate, not the builder's.
+Every athlete may: the `/manual/sessions` routes take the methods' gate, not the builder's,
+and the web reads `sessions` on `GET /api/methods` (not `reason`, which is the builder's).
 
 **Sessions are composed by hand in Dev Lab ▸ Session builder** (`/dev?tab=session`, roadmap 24.3):
 `components/sessions/editor/SessionEditor.tsx` is the editor (controlled: the draft is the

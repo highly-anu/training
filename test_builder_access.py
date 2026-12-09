@@ -133,6 +133,8 @@ def test_roles():
             # A session composed by hand calls no model: any athlete's to compose and edit
             # (Explore's edit dialog); a track laid out by hand stays the builder's.
             for token in ('plain-token', 'no-metadata'):
+                check(f'{token}: /api/methods says it may compose sessions, though it may not build',
+                      client.get('/api/methods', headers=bearer(token)).get_json()['sessions'] is True)
                 listed = client.get('/api/manual/sessions', headers=bearer(token))
                 check(f'{token}: lists its hand-built sessions', listed.status_code == 200
                       and listed.get_json()['sessions'] == [], listed.get_json())
@@ -159,6 +161,7 @@ def test_roles():
             os.environ['PACKAGE_BUILDER'] = 'off'
             check('not even the dev role', client.get('/api/methods', headers=bearer('dev-token')).get_json()['reason'] == 'not_enabled'
                   and client.get('/api/packages', headers=bearer('dev-token')).status_code == 403)
+            check('and says so', client.get('/api/methods', headers=bearer('dev-token')).get_json()['sessions'] is False)
             check('and no hand-built session either', client.get('/api/manual/sessions', headers=bearer('dev-token')).status_code == 403
                   and client.put('/api/manual/sessions/x', headers=bearer('plain-token'), json={}).status_code == 403)
 

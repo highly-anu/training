@@ -2605,14 +2605,17 @@ def list_methods():
     """Whether the athlete can build methods of their own, and the ones they
     have. Always 200: `available: false` with a `reason` (`not_enabled` for
     this account, `no_model_key` on this server) tells a client to show
-    nothing, or the methods without the way to make another. An account
+    nothing, or the methods without the way to make another; `sessions` says
+    whether the athlete may compose and edit sessions by hand. An account
     that may not build still lists the methods it holds — ones saved from a
     shared link (docs/roadmap.md item 25) — unless athletes' methods are off."""
     from src import package_store
     available, reason = _builder_availability()
     daily = _builder_daily_limit()
     body = {'available': available, 'reason': reason, 'methods': [], 'builds': [],
-            'limits': {'daily': daily, 'remaining': daily, 'kept': package_store.MAX_PACKAGES}}
+            'limits': {'daily': daily, 'remaining': daily, 'kept': package_store.MAX_PACKAGES},
+            # Sessions composed by hand call no model: any athlete's unless athletes' methods are off.
+            'sessions': _builder_mode() != 'off'}
     if _builder_mode() == 'off':
         return jsonify(body)
     from src import build_store
