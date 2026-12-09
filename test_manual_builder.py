@@ -466,7 +466,7 @@ def test_routes(write: bool = False):
 
     os.environ['PACKAGE_BUILDER'] = 'off'
     try:
-        check('behind the builder\'s gate: off, they answer 403',
+        check('off where athletes\' own methods are off: they answer 403',
               client.get('/api/manual/sessions').status_code == 403
               and client.post('/api/manual/preview', json={'session': SESSION}).status_code == 403
               and client.post('/api/manual/sessions', json={'session': SESSION}).status_code == 403)

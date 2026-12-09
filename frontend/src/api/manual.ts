@@ -64,7 +64,7 @@ export function manualRefusal(error: unknown): { problems: BuilderProblem[]; mes
   if (e.body?.error === 'in_track') return { problems: [], message: e.body.detail ?? 'A program of yours has this session on a day. Take it off there first.' }
   if (e.body?.error === 'in_use') return { problems: [], message: 'Your program has this session on a day. Remove it there first.' }
   if (e.body?.busy) return { problems: [], message: 'The server is busy with another save. Try again in a moment.' }
-  if (e.body?.error === 'not_enabled') return { problems: [], message: 'Building sessions is not turned on for this account.' }
+  if (e.body?.error === 'not_enabled') return { problems: [], message: 'Your own sessions are not available here.' }
   return { problems: [], message: e.body?.detail ?? 'The session could not be saved. Try again.' }
 }
 

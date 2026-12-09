@@ -129,6 +129,21 @@ describe('PhilosophyPage', () => {
     expect(await screen.findByText(/The Book/)).toBeTruthy()
   })
 
+  it('edits a session composed by hand in the edit dialog, and only one of those', async () => {
+    mount({ start: 'sessions', session: 'h2' })
+    const shipped = within(await screen.findByRole('article'))
+    expect(shipped.queryByRole('button', { name: 'Edit session' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'New session' })).toBeNull()
+    cleanup()
+    RESPONSES['/philosophies/p/describe'] = { ...fixture, own: true }
+    RESPONSES['/methods'] = { available: false, reason: 'no_model_key', builds: [], limits: {},
+      methods: [{ id: 'p', name: 'My sessions', composed: true }] }
+    mount({ start: 'sessions', session: 'h2' })
+    const mine = within(await screen.findByRole('article'))
+    expect(await mine.findByRole('button', { name: 'Edit session' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'New session' })).toBeTruthy()
+  })
+
   it('offers no editing for a shipped philosophy', async () => {
     mount()
     await screen.findByRole('heading', { name: 'P', level: 2 })

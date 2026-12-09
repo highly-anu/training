@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Exercise } from '@/api/types'
 import {
   addExercise, blockFor, blockReady, blocksOfStage, canNudge, countText, emptyBlock, emptyDraft, fromWire, insertBlock, kindFor, moveBlock,
-  nudgeBlock, parseCount, programSlot, removeMovement, searchExercises, searchScore, setKind, suggestModality, toWire,
+  nudgeBlock, parseCount, programSlot, removeMovement, searchExercises, searchScore, setKind, similarExercises, suggestModality, toWire,
   updateMovement, withCount, type DraftSession,
 } from './sessionBuilder'
 
@@ -165,6 +165,29 @@ describe('search', () => {
     expect(searchExercises(ALL, { query: '', categories: ['aerobic'] }).map((e) => e.id).sort()).toEqual(['row_easy', 'run_400'])
     expect(searchExercises(ALL, { query: '', categories: [], equipment: ['pull_up_bar'] }).map((e) => e.id).sort())
       .toEqual(['couch_stretch', 'plank', 'pull_up', 'run_400'])
+  })
+})
+
+describe('what may stand in for an exercise', () => {
+  const goblet = ex('goblet_squat', 'Goblet Squat', { category: 'kettlebell', equipment: ['kettlebell'] })
+  const split = ex('split_squat', 'Split Squat', { category: 'bodyweight', equipment: [], movement_patterns: ['squat', 'lunge'] })
+  const pool = [...ALL, goblet, split]
+  it('ranks shared movement first, then the category, and never offers itself', () => {
+    const ids = similarExercises(squat, pool).map((e) => e.id)
+    expect(ids.slice(0, 3)).toEqual(['front_squat', 'goblet_squat', 'split_squat'])
+    expect(ids).not.toContain('back_squat')
+    // Nothing alike is not offered until something is typed.
+    expect(ids).not.toContain('pull_up')
+  })
+  it('puts what the athlete has before what they lack, among the equally alike', () => {
+    expect(similarExercises(squat, pool, ['kettlebell']).map((e) => e.id).slice(0, 2)).toEqual(['front_squat', 'goblet_squat'])
+    expect(similarExercises(front, [squat, goblet], ['kettlebell']).map((e) => e.id)).toEqual(['back_squat', 'goblet_squat'])
+    expect(similarExercises(goblet, [squat, split], []).map((e) => e.id)).toEqual(['split_squat', 'back_squat'])
+  })
+  it('narrows by what is typed, alike first', () => {
+    expect(similarExercises(squat, pool, null, 'squat').map((e) => e.id)).toEqual(['front_squat', 'goblet_squat', 'split_squat'])
+    expect(similarExercises(squat, pool, null, 'pull').map((e) => e.id)).toEqual(['pull_up'])
+    expect(similarExercises(squat, pool, null, 'zzz')).toEqual([])
   })
 })
 

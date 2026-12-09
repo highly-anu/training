@@ -2307,7 +2307,9 @@ def _remove_user_package(package_id: str):
 # The manual session builder (Dev Lab ▸ Session builder; docs/roadmap.md item
 # 24). A session is blocks of existing exercises (src/manual_builder.py); the
 # athlete's sessions are one package of theirs, "My sessions", stored through
-# the same gates as any other. Behind the builder's gate.
+# the same gates as any other. No model is called, so a session is any
+# athlete's to compose and edit (require_methods: closed only where athletes'
+# own methods are off); the tracks below stay behind the builder's gate.
 
 def _manual_state(user_id):
     """(prefix, package id, the stored sessions as archetypes)."""
@@ -2334,7 +2336,7 @@ def _manual_gate_problems(result: dict) -> list:
 
 @app.get('/api/manual/sessions')
 @require_auth
-@require_builder
+@require_methods
 def list_manual_sessions():
     """The athlete's hand-built sessions, each with what the server derives
     from it (`preview` blocks, minutes, equipment, `forecast`)."""
@@ -2351,7 +2353,7 @@ def list_manual_sessions():
 
 @app.post('/api/manual/preview')
 @require_auth
-@require_builder
+@require_methods
 def preview_manual_session():
     """A draft as it would be saved: `{session}` → `{ok, problems, session}`
     (the described session when it reads). Stores nothing, runs no gate."""
@@ -2404,21 +2406,21 @@ def _save_manual_session(session_id):
 
 @app.post('/api/manual/sessions')
 @require_auth
-@require_builder
+@require_methods
 def create_manual_session():
     return _save_manual_session(None)
 
 
 @app.put('/api/manual/sessions/<session_id>')
 @require_auth
-@require_builder
+@require_methods
 def update_manual_session(session_id):
     return _save_manual_session(session_id)
 
 
 @app.delete('/api/manual/sessions/<session_id>')
 @require_auth
-@require_builder
+@require_methods
 def delete_manual_session(session_id):
     """Remove one session. 409 `in_use` while the athlete's program has it on
     a day; the last one takes the package with it."""

@@ -1,12 +1,13 @@
-import { useId, type ReactNode } from 'react'
+import { useCallback, useId, useState, type ReactNode } from 'react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
-import { ChevronDown, ChevronUp, GripVertical, MoreHorizontal, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, ChevronDown, ChevronUp, GripVertical, MoreHorizontal, Trash2 } from 'lucide-react'
 import type { Exercise } from '@/api/types'
 import {
   BLOCK_KINDS, FIELD_LABELS, INTENSITY_LABELS, KIND_ORDER, LOAD_INTENSITIES, STAGES, ZONE_INTENSITIES, countText, withCount,
   type BlockKind, type BlockStage, type BuilderProblem, type DraftBlock, type DraftMovement, type ProgressField,
-  type ProgressRule,
+  type ProgressRule, similarExercises,
 } from '@/lib/sessionBuilder'
+import { useProfileStore } from '@/store/profileStore'
 import { NumberField } from '@/components/ui/number-field'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -25,6 +26,8 @@ export interface BlockActions {
   addExercise: (exercise: Exercise) => void
   updateMovement: (uid: string, patch: Partial<DraftMovement>) => void
   replaceMovement: (uid: string, movement: DraftMovement) => void
+  /** Another exercise in a movement's place, its numbers kept. */
+  replaceExercise: (uid: string, exercise: Exercise) => void
   removeMovement: (uid: string) => void
   nudgeMovement: (uid: string, by: -1 | 1) => void
 }
@@ -95,17 +98,35 @@ function ProgressFields({ fields, rule, onChange, about, earnable = false }: {
   )
 }
 
-function MovementRow({ block, movement, index, name, actions, problems }: {
+function MovementRow({ block, movement, index, name, actions, problems, exercises, catalog }: {
   block: DraftBlock; movement: DraftMovement; index: number; name: string; actions: BlockActions; problems: BuilderProblem[]
+  exercises: Exercise[]; catalog: Record<string, Exercise>
 }) {
   const spec = BLOCK_KINDS[block.kind]
+  const [replacing, setReplacing] = useState(false)
+  const owned = useProfileStore((s) => s.equipment)
+  const current = catalog[movement.exercise_id]
+  // What is alike first; a typed name finds anything, still alike first.
+  const alike = useCallback((query: string) => (current ? similarExercises(current, exercises, owned, query)
+    : []), [current, exercises, owned])
   const mine = problems.filter((p) => p.movement === index)
   const bad = (field: string) => mine.some((p) => p.field === field)
   const set = (patch: Partial<DraftMovement>) => actions.updateMovement(movement.uid, patch)
   return (
     <li data-movement={movement.uid} className="flex flex-col gap-2 rounded-md border bg-background p-2">
       <div className="flex items-center gap-1">
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
+        {replacing ? (
+          <ExerciseCombobox exercises={exercises} results={alike} focusOnMount className="min-w-0 flex-1"
+            label={`Replace ${name}`} placeholder={`Instead of ${name}…`}
+            onPick={(exercise) => { setReplacing(false); actions.replaceExercise(movement.uid, exercise) }}
+            onCancel={() => setReplacing(false)} />
+        ) : (
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
+        )}
+        {!replacing && (
+          <Tip label="Replace"><button type="button" aria-label={`Replace ${name}`} onClick={() => setReplacing(true)}
+            className={iconButton}><ArrowLeftRight className="size-4" /></button></Tip>
+        )}
         {block.movements.length > 1 && (
           <>
             <Tip label="Move up"><button type="button" aria-label={`Move ${name} up`} disabled={index === 0}
@@ -231,7 +252,7 @@ export function BlockEditor({ block, index, exercises, catalog, actions, problem
       <ul className="flex flex-col gap-1.5">
         {block.movements.map((movement, i) => (
           <MovementRow key={movement.uid} block={block} movement={movement} index={i} actions={actions} problems={problems}
-            name={catalog[movement.exercise_id]?.name ?? movement.exercise_id} />
+            name={catalog[movement.exercise_id]?.name ?? movement.exercise_id} exercises={exercises} catalog={catalog} />
         ))}
       </ul>
       {!full && (
