@@ -2496,7 +2496,9 @@ open session its name, notes and a movement's note — is an `EditableText` (`co
 opens a field in place; Save writes that one field at once through
 `PATCH /api/methods/<id>` (no build) and the page reads itself again. Numbers and
 structure are never fields: the line under the header says they change with Revise.
-A refusal is the server's sentence, beside the field.
+A refusal is the server's sentence, beside the field. The one exception is a session the
+athlete composed by hand (My sessions): it is edited whole — exercises, blocks, numbers —
+in the session edit dialog (§13.15), since nothing but its blocks defines it.
 
 The archetype detail leads with the session's blocks (§13.12); phases, levels,
 equipment, scaling and sources follow, then the lineage.
@@ -2775,7 +2777,47 @@ wherever a set of described sessions is at hand (`DescribedSessionGroup[]` +
   opens in a right `Sheet`; closing it lets the selection go.
 - **The caller owns** the selection (`selectedId` / `onSelect` — the philosophy page
   keeps it in `?session=`), where a movement leads (`onExercise`), the footer, and the
-  fields of a method being edited (`editing`: `name`, `note`, `slotNote` render-props).
+  fields of a method being edited (`editing`: `name`, `note`, `slotNote` render-props),
+  what ends the toolbar (`actions`: *New session* in My sessions) and whether something
+  is open over it (`covered`: a narrow screen's sheet stays shut under the edit dialog).
+
+### 13.15 Session Edit Dialog
+
+**Use case:** a session the athlete composed by hand, edited where it is read — Explore's
+Sessions tab and archetype detail (*Edit session*), or composed from nothing (*New session*
+in My sessions' toolbar, *Compose a session* on the philosophies landing). Only those: a
+shipped or builder-written method's words are edited in place (§13.7), its structure with
+Revise. `components/sessions/EditSessionDialog.tsx`, opened by `?editSession=<id>|new`
+(`sessionEdit.ts`: opening pushes, so Back closes it) through `SessionEditHost`, which
+Explore mounts.
+
+- **A mode, so a dialog.** `max-w-5xl`, 90 vh, the whole screen on a phone: a header
+  (*Editing Squat day*), the editor scrolling, a footer with Cancel and Save (⌘ ↵). It is
+  the only dialog this large — a §7.7 dialog is a question; this is a place.
+- **The editor is the session builder's** (`components/sessions/editor/SessionEditor.tsx`,
+  shared with Dev Lab ▸ Session builder): the same blocks, numbers, library, drag and focus
+  rules, with `layout="dialog"` (the preview beside it from `lg`, under it while the
+  library is open) and the server's preview and weeks (`SessionPreview`).
+- **Finding an exercise.** One search above the blocks (*Add an exercise: name, movement
+  or equipment…*, `searchBar`) adds what it finds as a new block of Main work and puts the
+  focus on its first number; *My equipment* narrows it to what the profile has. Each
+  movement's ⇄ *Replace* turns its name into a search that lists what is alike before
+  anything is typed (`similarExercises`: shared movement patterns, then the category, then
+  equipment the athlete has) and keeps the movement's numbers. *Browse exercises* is the
+  library column. The focus opens on the search.
+- **Escape is the field's first**: a list of suggestions closes, a search empties, a
+  Replace gives up, the library closes — then the dialog.
+- **Nothing is lost by accident.** The draft is the dialog's, mirrored to
+  `sessionStorage` against the session it was opened on, so a reload keeps it; closing a
+  changed draft asks (*Leave without saving?* / *Discard changes*). Save is a PUT (a POST
+  for a new session); a refusal is drawn at the block and movement it names. A new
+  session's first save leads to it in My sessions.
+- **Then the program, if it has the session ahead.** A save answers `program` — on how many
+  days from today the program has the session and how many are left alone (done or
+  begun, a temporary change's, a stand-in, a day of a program laid out by hand). The dialog then asks one thing (*Your program has Squat
+  day on 2 days from Wed 9 Dec. Use this version there?*): *Use it there* rewrites those
+  days (`POST /api/manual/sessions/<id>/apply`, the loaded revision, the program read
+  again), *Keep as planned* — or closing — leaves the program alone.
 
 ## 14. Responsive Design
 

@@ -32,6 +32,10 @@ interface SessionBrowserProps {
   /** Under a session's blocks: where else it leads. */
   detailFooter?: (session: DescribedSession) => ReactNode
   editing?: SessionEditing
+  /** At the end of the toolbar: what the caller adds (New session in the athlete's own sessions). */
+  actions?: ReactNode
+  /** Something is open over the browser (the session edit dialog): a narrow screen's sheet stays shut under it. */
+  covered?: boolean
   className?: string
 }
 
@@ -170,7 +174,7 @@ function SessionList({ visible, shownId, onSelect, onStep }: {
  * link leads.
  */
 export function SessionBrowser({
-  groups, sessions, selectedId, onSelect, onExercise, detailFooter, editing, className,
+  groups, sessions, selectedId, onSelect, onExercise, detailFooter, editing, actions, covered = false, className,
 }: SessionBrowserProps) {
   const [query, setQuery] = useState('')
   const [group, setGroup] = useState<string | null>(null)
@@ -225,6 +229,7 @@ export function SessionBrowser({
           <span className="ml-auto font-mono text-[10px] text-muted-foreground tabular-nums" aria-live="polite">
             {count === all ? `${all} session${all === 1 ? '' : 's'}` : `${count} of ${all}`}
           </span>
+          {actions}
         </div>
         {/* A group of one is its session: only groups that hold several are worth narrowing to. */}
         {several.length > 1 && (
@@ -254,7 +259,7 @@ export function SessionBrowser({
       )}
 
       {!wide && (
-        <Sheet open={Boolean(picked)} onOpenChange={(open) => { if (!open) onSelect(null) }}>
+        <Sheet open={Boolean(picked) && !covered} onOpenChange={(open) => { if (!open) onSelect(null) }}>
           <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
             <SheetTitle className="sr-only">{picked?.name ?? 'Session'}</SheetTitle>
             <SheetDescription className="sr-only">The session in blocks</SheetDescription>

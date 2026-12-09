@@ -2307,7 +2307,9 @@ def _remove_user_package(package_id: str):
 # The manual session builder (Dev Lab ▸ Session builder; docs/roadmap.md item
 # 24). A session is blocks of existing exercises (src/manual_builder.py); the
 # athlete's sessions are one package of theirs, "My sessions", stored through
-# the same gates as any other. Behind the builder's gate.
+# the same gates as any other. No model is called, so a session is any
+# athlete's to compose and edit (require_methods: closed only where athletes'
+# own methods are off); the tracks below stay behind the builder's gate.
 
 def _manual_state(user_id):
     """(prefix, package id, the stored sessions as archetypes)."""
@@ -2334,7 +2336,7 @@ def _manual_gate_problems(result: dict) -> list:
 
 @app.get('/api/manual/sessions')
 @require_auth
-@require_builder
+@require_methods
 def list_manual_sessions():
     """The athlete's hand-built sessions, each with what the server derives
     from it (`preview` blocks, minutes, equipment, `forecast`)."""
@@ -2351,7 +2353,7 @@ def list_manual_sessions():
 
 @app.post('/api/manual/preview')
 @require_auth
-@require_builder
+@require_methods
 def preview_manual_session():
     """A draft as it would be saved: `{session}` → `{ok, problems, session}`
     (the described session when it reads). Stores nothing, runs no gate."""
@@ -2393,7 +2395,11 @@ def _save_manual_session(session_id):
             result = package_store.install(user_id, manual_builder.compose(kept, prefix, cat, tracks))
             if not result.get('installed'):
                 return {'error': 'invalid', 'problems': _manual_gate_problems(result)}, 422
-            return {'session': manual_builder.described(arch, cat), 'revision': result.get('revision')}, 200
+            out = {'session': manual_builder.described(arch, cat), 'revision': result.get('revision')}
+            ahead = _manual_program_ahead(user_id, new_id) if session_id else None
+            if ahead:
+                out['program'] = ahead
+            return out, 200
         except package_store.StoreError as e:
             app.logger.warning('manual sessions: %s', e)
             return {'error': 'store_unavailable', 'detail': 'Your session could not be saved. Try again.'}, 503
@@ -2404,21 +2410,21 @@ def _save_manual_session(session_id):
 
 @app.post('/api/manual/sessions')
 @require_auth
-@require_builder
+@require_methods
 def create_manual_session():
     return _save_manual_session(None)
 
 
 @app.put('/api/manual/sessions/<session_id>')
 @require_auth
-@require_builder
+@require_methods
 def update_manual_session(session_id):
     return _save_manual_session(session_id)
 
 
 @app.delete('/api/manual/sessions/<session_id>')
 @require_auth
-@require_builder
+@require_methods
 def delete_manual_session(session_id):
     """Remove one session. 409 `in_use` while the athlete's program has it on
     a day; the last one takes the package with it."""
@@ -2450,6 +2456,118 @@ def delete_manual_session(session_id):
             return {'error': 'store_unavailable', 'detail': 'Your session could not be removed. Try again.'}, 503
 
     out, status = _heavy_run('package', {'delete': session_id}, run)
+    return jsonify(out), status
+
+
+def _session_done_reader(user_id: str, weeks: list):
+    """Whether the stored program's session (week index, day, index) is done
+    or begun: logged at all or matched."""
+    session_logs = _health.get_session_logs(user_id)
+    matched_uids, matched_keys = _today_match_sets(_health.get_matches(user_id))
+    vid = _active_version_or_none(user_id)
+
+    def is_done(w_index: int, d_name: str, i: int) -> bool:
+        # Begun counts: a log row at all (sets saved, a workout running) keeps the session it was logged against.
+        session_key = f"{_pick(weeks[w_index], 'week_number', 'weekNumber')}-{d_name}-{i}"
+        uid = _program_history_uid(vid, w_index, d_name, i)
+        return bool(session_logs.get(session_key)) or bool(uid and session_logs.get(uid)) \
+            or bool(uid and uid in matched_uids) or session_key in matched_keys
+    return is_done
+
+
+def _manual_future_uses(user_id: str, session_id: str, envelope: dict | None = None):
+    """(envelope, uses): where the stored program has a hand-built session
+    from the athlete's today on (src/session_apply.py)."""
+    from src import db as _db, package_store, session_apply
+    envelope = _normalize_program_keys(envelope if envelope is not None else _db.get_user_program(user_id) or {})
+    weeks = (envelope.get('currentProgram') or {}).get('weeks') or []
+    if not weeks or not _program_uses(weeks, session_id):
+        return envelope, {'apply': [], 'skipped': []}
+    uses = session_apply.future_uses(weeks, envelope.get('programStartDate'), session_id, _user_today(user_id),
+                                     _session_done_reader(user_id, weeks), package_store.owner_prefix(user_id))
+    return envelope, uses
+
+
+def _manual_program_ahead(user_id: str, session_id: str) -> dict | None:
+    """After a session is saved: on how many days ahead the program has it
+    (`{uses, firstDate, skipped}`), for the offer to use the new version
+    there. Never fails the save."""
+    from src import session_apply
+    try:
+        return session_apply.summary(_manual_future_uses(user_id, session_id)[1])
+    except Exception as e:  # noqa: BLE001 — a read beside a save that has happened
+        app.logger.warning('manual sessions: program ahead: %s', e)
+        return None
+
+
+@app.post('/api/manual/sessions/<session_id>/apply')
+@require_auth
+@require_methods
+def apply_manual_session(session_id):
+    """Use a hand-built session as it is now on the program's days ahead:
+    each of them from the athlete's today on, not done, not a temporary
+    change's day or a stand-in, is filled again from the session (the week's
+    phase, deload and the program's constraints) and keeps its place. Body
+    `{baseRevision}`. 200 `{saved, revision, applied, skipped, program}`; 404
+    a session the athlete has not, or a program without it ahead; 409
+    stale_revision; 429 busy."""
+    from src import db as _db, session_apply
+    body = request.get_json(silent=True) or {}
+    user_id = g.user_id
+
+    def run(b):
+        _, _, archetypes = _manual_state(user_id)
+        if session_id not in [a['id'] for a in archetypes]:
+            return {'error': 'not_found'}, 404
+        base_rev = b.get('baseRevision')
+        if base_rev is not None:
+            current_rev = _db.get_program_revision(user_id)
+            if current_rev is not None and str(base_rev) != str(current_rev):
+                return {'saved': False, 'detail': 'stale_revision', 'currentRevision': current_rev}, 409
+        envelope, uses = _manual_future_uses(user_id, session_id)
+        if not uses['apply']:
+            return {'error': 'not_found', 'detail': 'Your program has this session on no day ahead.'}, 404
+        current = envelope['currentProgram']
+        weeks = current['weeks']
+        constraints = dict(current.get('constraints') or {})
+
+        def refill(week: dict, session: dict) -> dict | None:
+            resp = _generate_session_inner({
+                'add': True, 'archetype_id': session_id, 'modality': session.get('modality') or 'mobility',
+                'phase': week.get('phase') or 'base', 'week_in_phase': week.get('week_in_phase') or 1,
+                # A composition's week deloads only when every track does: the session's own flag first.
+                'is_deload': bool(session.get('is_deload', week.get('is_deload'))),
+                'phase_id': session.get('phase_id') or week.get('phase_id'),
+                'framework_id': session.get('framework') or week.get('framework'),
+                'constraints': dict(constraints), 'custom_injury_flags': constraints.get('custom_injury_flags') or []})
+            out, status = _generated_json(resp)
+            return out if status == 200 else None
+
+        failed = session_apply.replace_sessions(weeks, uses['apply'], refill)
+        if len(failed) == len(uses['apply']):
+            return {'error': 'unbuildable', 'detail': 'The session could not be filled for those days.'}, 422
+        # Steps earned from the log are re-read at once, not left at the calendar's until the next log.
+        from src import earned_progress
+        if earned_progress.has_earned(weeks):
+            earned_progress.replan(weeks, _health.get_session_logs(user_id) or {}, envelope.get('programStartDate'),
+                                   _user_today(user_id))
+        try:
+            current['volume_summary'] = [_week_volume(w) for w in weeks]
+        except Exception:
+            pass
+        _db.save_user_program(user_id, envelope)
+        revision = _db.get_program_revision(user_id)
+        history = _record_program_history(user_id, envelope, 'manual_session', revision)
+        program = {**envelope, 'revision': revision, 'programVersionId': history.get('versionId'),
+                   'currentProgram': {**current, 'weeks': _session_blocks.with_blocks(_session_icon.with_icons(weeks)),
+                                      'phase_summary': _phase_summary(weeks, current.get('goal')),
+                                      **_lane_phase_summary(weeks, current.get('goal'))}}
+        applied = [r for r in uses['apply'] if r not in failed]
+        return {'saved': True, 'revision': revision, 'programVersionId': history.get('versionId'),
+                'applied': applied, 'skipped': uses['skipped'] + [{**r, 'reason': 'unbuildable'} for r in failed],
+                'program': program}, 200
+
+    out, status = _heavy_run('generate', {'apply': session_id, **body}, run)
     return jsonify(out), status
 
 
@@ -2603,14 +2721,17 @@ def list_methods():
     """Whether the athlete can build methods of their own, and the ones they
     have. Always 200: `available: false` with a `reason` (`not_enabled` for
     this account, `no_model_key` on this server) tells a client to show
-    nothing, or the methods without the way to make another. An account
+    nothing, or the methods without the way to make another; `sessions` says
+    whether the athlete may compose and edit sessions by hand. An account
     that may not build still lists the methods it holds — ones saved from a
     shared link (docs/roadmap.md item 25) — unless athletes' methods are off."""
     from src import package_store
     available, reason = _builder_availability()
     daily = _builder_daily_limit()
     body = {'available': available, 'reason': reason, 'methods': [], 'builds': [],
-            'limits': {'daily': daily, 'remaining': daily, 'kept': package_store.MAX_PACKAGES}}
+            'limits': {'daily': daily, 'remaining': daily, 'kept': package_store.MAX_PACKAGES},
+            # Sessions composed by hand call no model: any athlete's unless athletes' methods are off.
+            'sessions': _builder_mode() != 'off'}
     if _builder_mode() == 'off':
         return jsonify(body)
     from src import build_store
