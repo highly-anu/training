@@ -2460,30 +2460,31 @@ def delete_manual_session(session_id):
 
 
 def _session_done_reader(user_id: str, weeks: list):
-    """Whether the stored program's session (week index, day, index) is done:
-    logged complete or matched — today-session's reading."""
+    """Whether the stored program's session (week index, day, index) is done
+    or begun: logged at all or matched."""
     session_logs = _health.get_session_logs(user_id)
     matched_uids, matched_keys = _today_match_sets(_health.get_matches(user_id))
     vid = _active_version_or_none(user_id)
 
     def is_done(w_index: int, d_name: str, i: int) -> bool:
+        # Begun counts: a log row at all (sets saved, a workout running) keeps the session it was logged against.
         session_key = f"{_pick(weeks[w_index], 'week_number', 'weekNumber')}-{d_name}-{i}"
-        log = session_logs.get(session_key) or {}
         uid = _program_history_uid(vid, w_index, d_name, i)
-        return bool(log.get('completedAt')) or bool(uid and uid in matched_uids) or session_key in matched_keys
+        return bool(session_logs.get(session_key)) or bool(uid and session_logs.get(uid)) \
+            or bool(uid and uid in matched_uids) or session_key in matched_keys
     return is_done
 
 
 def _manual_future_uses(user_id: str, session_id: str, envelope: dict | None = None):
     """(envelope, uses): where the stored program has a hand-built session
     from the athlete's today on (src/session_apply.py)."""
-    from src import db as _db, session_apply
+    from src import db as _db, package_store, session_apply
     envelope = _normalize_program_keys(envelope if envelope is not None else _db.get_user_program(user_id) or {})
     weeks = (envelope.get('currentProgram') or {}).get('weeks') or []
     if not weeks or not _program_uses(weeks, session_id):
         return envelope, {'apply': [], 'skipped': []}
     uses = session_apply.future_uses(weeks, envelope.get('programStartDate'), session_id, _user_today(user_id),
-                                     _session_done_reader(user_id, weeks))
+                                     _session_done_reader(user_id, weeks), package_store.owner_prefix(user_id))
     return envelope, uses
 
 
@@ -2534,7 +2535,8 @@ def apply_manual_session(session_id):
             resp = _generate_session_inner({
                 'add': True, 'archetype_id': session_id, 'modality': session.get('modality') or 'mobility',
                 'phase': week.get('phase') or 'base', 'week_in_phase': week.get('week_in_phase') or 1,
-                'is_deload': bool(week.get('is_deload')),
+                # A composition's week deloads only when every track does: the session's own flag first.
+                'is_deload': bool(session.get('is_deload', week.get('is_deload'))),
                 'phase_id': session.get('phase_id') or week.get('phase_id'),
                 'framework_id': session.get('framework') or week.get('framework'),
                 'constraints': dict(constraints), 'custom_injury_flags': constraints.get('custom_injury_flags') or []})
@@ -2544,6 +2546,11 @@ def apply_manual_session(session_id):
         failed = session_apply.replace_sessions(weeks, uses['apply'], refill)
         if len(failed) == len(uses['apply']):
             return {'error': 'unbuildable', 'detail': 'The session could not be filled for those days.'}, 422
+        # Steps earned from the log are re-read at once, not left at the calendar's until the next log.
+        from src import earned_progress
+        if earned_progress.has_earned(weeks):
+            earned_progress.replan(weeks, _health.get_session_logs(user_id) or {}, envelope.get('programStartDate'),
+                                   _user_today(user_id))
         try:
             current['volume_summary'] = [_week_volume(w) for w in weeks]
         except Exception:

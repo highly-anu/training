@@ -8,10 +8,15 @@ writes the new version onto the rest. Pure: the caller says what is done and
 how a session is filled again.
 
 Left alone, each with its reason:
-- `done`      logged complete or matched to a workout: what was trained stays;
+- `done`      logged (complete or begun) or matched to a workout: what was
+              trained, or is being, stays;
 - `temporary` a day of a temporary change (src/temporary_change.py), which
               writes its own days;
-- `stand_in`  the session stands in for another one there.
+- `stand_in`  the session stands in for another one there;
+- `laid_out`  a day of a program the athlete laid out by hand (its framework
+              is one of theirs) or a day of several pieces: the track writes
+              those days — a light day's share, its weeks counted through the
+              track, the day's other session — and a lone refill would not.
 """
 from __future__ import annotations
 
@@ -29,12 +34,20 @@ def _archetype_id(session: dict) -> str | None:
     return (session.get('archetype') or {}).get('id') if isinstance(session, dict) else None
 
 
+def _laid_out(session: dict, week: dict, own_prefix: str | None) -> bool:
+    if session.get('pieces') or session.get('light'):
+        return True
+    framework = session.get('framework') or week.get('framework')
+    return bool(own_prefix) and isinstance(framework, str) and framework.startswith(own_prefix)
+
+
 def future_uses(weeks: list, start_date: str | None, archetype_id: str, today: date,
-                done: Callable[[int, str, int], bool]) -> dict:
+                done: Callable[[int, str, int], bool], own_prefix: str | None = None) -> dict:
     """Every day from `today` on whose session is `archetype_id`:
     `{apply: [...], skipped: [... reason]}`, each `{weekIndex, day, index,
     date, name}`, in the program's order. A program with no start date has no
-    days to place, and none is a use."""
+    days to place, and none is a use. `own_prefix` is the athlete's id prefix:
+    a week built on a framework of theirs is a track they laid out."""
     apply: list[dict] = []
     skipped: list[dict] = []
     if not start_date:
@@ -51,7 +64,8 @@ def future_uses(weeks: list, start_date: str | None, archetype_id: str, today: d
                 row = {'weekIndex': wi, 'day': day, 'index': i, 'date': when,
                        'name': (session.get('archetype') or {}).get('name') or session.get('name')}
                 reason = ('done' if done(wi, day, i) else 'temporary' if session.get('temporary')
-                          else 'stand_in' if session.get('stands_in_for') else None)
+                          else 'stand_in' if session.get('stands_in_for')
+                          else 'laid_out' if _laid_out(session, week, own_prefix) else None)
                 if reason:
                     skipped.append({**row, 'reason': reason})
                 else:
@@ -84,7 +98,8 @@ def replace_sessions(weeks: list, apply: list[dict], refill: Callable[[dict, dic
         if new is None:
             failed.append(row)
             continue
-        new = {k: v for k, v in new.items() if k != 'added'}
+        # The answer of an added session's generate: what the old one was is what it keeps.
+        new = {k: v for k, v in new.items() if k not in ('added', 'provenance')}
         for key in KEPT_KEYS:
             if key in old:
                 new[key] = old[key]

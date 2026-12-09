@@ -209,9 +209,10 @@ function DraftEditor({ sessionId, source, exercises, packageId, onDirty, onCance
 }
 
 const SKIPPED: Record<keyof ProgramAhead['skipped'], (n: number) => string> = {
-  done: (n) => `${n} already done ${n === 1 ? 'stays' : 'stay'} as ${n === 1 ? 'it was' : 'they were'}`,
+  done: (n) => `${n} already done or begun ${n === 1 ? 'stays' : 'stay'} as ${n === 1 ? 'it was' : 'they were'}`,
   temporary: (n) => `${n} in a temporary change ${n === 1 ? 'keeps its' : 'keep their'} own`,
   stand_in: (n) => `${n} standing in for another session ${n === 1 ? 'stays' : 'stay'}`,
+  laid_out: (n) => `${n} on a program you laid out ${n === 1 ? 'follows' : 'follow'} that program`,
 }
 
 /**

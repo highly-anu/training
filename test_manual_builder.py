@@ -507,6 +507,14 @@ def test_apply_ahead():
     check('summed for the save', session_apply.summary(uses) == {
         'uses': 2, 'firstDate': today.isoformat(), 'skipped': {'temporary': 1, 'done': 1, 'stand_in': 1}})
     check('no use is no summary', session_apply.summary(session_apply.future_uses(weeks, start, 'nothing', today, done)) is None)
+    laid = [{'week_number': 1, 'framework': 'uabc_ms_fw_block', 'schedule': {'Friday': [ours()]}},
+            {'week_number': 2, 'framework': 'shipped_fw', 'schedule': {'Monday': [ours(light=True)], 'Tuesday': [ours(pieces=[{}, {}])],
+                                                                      'Wednesday': [ours()]}}]
+    laid_uses = session_apply.future_uses(laid, start, sid, today, lambda *a: False, 'uabc_')
+    check('a day of a program laid out by hand, a light day and a day of pieces are the track\'s',
+          [(r['weekIndex'], r['day'], r['reason']) for r in laid_uses['skipped']]
+          == [(0, 'Friday', 'laid_out'), (1, 'Monday', 'laid_out'), (1, 'Tuesday', 'laid_out')]
+          and [(r['weekIndex'], r['day']) for r in laid_uses['apply']] == [(1, 'Wednesday')], laid_uses)
     check('a program with no start date has no days ahead',
           session_apply.future_uses(weeks, None, sid, today, done) == {'apply': [], 'skipped': []})
 
@@ -521,7 +529,7 @@ def test_apply_ahead():
         (db, 'save_user_program'): lambda user_id, envelope: saved.append(copy.deepcopy(envelope)),
         (db, 'get_program_revision'): lambda user_id: '7',
         (api, '_user_today'): lambda user_id: today,
-        (api._health, 'get_session_logs'): lambda user_id: {'2-Wednesday-0': {'completedAt': '2026-12-16T10:00:00Z'}},
+        (api._health, 'get_session_logs'): lambda user_id: {'2-Wednesday-0': {'exercises': {'back_squat': {}}}},
         (api._health, 'get_matches'): lambda user_id: [],
     }
     real = {k: getattr(*k) for k in patched}
@@ -546,6 +554,8 @@ def test_apply_ahead():
         check('each written from the session as it is now', all(
             ex_ids(after[0]['schedule'][d][i]) == ['squat_air', 'back_squat'] for d, i in (('Wednesday', 1), ('Friday', 0))),
               [ex_ids(after[0]['schedule'][d][i]) for d, i in (('Wednesday', 1), ('Friday', 0))])
+        check('an added session\'s generate leaves no provenance on one that had none',
+              'provenance' not in after[0]['schedule']['Wednesday'][1] and 'provenance' not in after[0]['schedule']['Friday'][0])
         check('keeping its place: added stays added, its phase stays', after[0]['schedule']['Friday'][0].get('added') is True
               and after[0]['schedule']['Friday'][0].get('phase_id') == 'p1'
               and not after[0]['schedule']['Wednesday'][1].get('added'), after[0]['schedule']['Friday'][0].keys())

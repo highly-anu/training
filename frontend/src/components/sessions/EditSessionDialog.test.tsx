@@ -136,7 +136,7 @@ describe('the session edit dialog', () => {
     fireEvent.change(within(dialog()).getByPlaceholderText('Squat day'), { target: { value: 'Squat day, lighter' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(await screen.findByText(/on 2 days from Wed 9 Dec\. Use this version there\?/)).toBeTruthy()
-    expect(screen.getByText(/1 already done stays as it was/)).toBeTruthy()
+    expect(screen.getByText(/1 already done or begun stays as it was/)).toBeTruthy()
     expect(onSaved).not.toHaveBeenCalled()
     api.post.mockResolvedValueOnce({ saved: true, applied: [{}, {}] })
     fireEvent.click(screen.getByRole('button', { name: 'Use it there' }))

@@ -2813,8 +2813,8 @@ Explore mounts.
   for a new session); a refusal is drawn at the block and movement it names. A new
   session's first save leads to it in My sessions.
 - **Then the program, if it has the session ahead.** A save answers `program` — on how many
-  days from today the program has the session and how many are left alone (done, a
-  temporary change's, a stand-in). The dialog then asks one thing (*Your program has Squat
+  days from today the program has the session and how many are left alone (done or
+  begun, a temporary change's, a stand-in, a day of a program laid out by hand). The dialog then asks one thing (*Your program has Squat
   day on 2 days from Wed 9 Dec. Use this version there?*): *Use it there* rewrites those
   days (`POST /api/manual/sessions/<id>/apply`, the loaded revision, the program read
   again), *Keep as planned* — or closing — leaves the program alone.

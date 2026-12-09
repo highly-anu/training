@@ -77,7 +77,7 @@ export function manualRefusal(error: unknown): { problems: BuilderProblem[]; mes
 export interface ProgramAhead {
   uses: number
   firstDate: string | null
-  skipped: Partial<Record<'done' | 'temporary' | 'stand_in', number>>
+  skipped: Partial<Record<'done' | 'temporary' | 'stand_in' | 'laid_out', number>>
 }
 
 export interface SavedSession { session: DescribedSession; program?: ProgramAhead }
