@@ -29,7 +29,8 @@ enum WatchSummaryText {
     /// Reps × kg over every set, a double's bells both counted.
     static func volumeKg(_ session: WatchSession, _ logs: [String: [WatchSetLog]]) -> Double {
         logs.reduce(0) { total, entry in
-            let bells = session.exercises.first { $0.exerciseId == entry.key }.map(WatchSpecText.bells) ?? 1
+            let id = WatchLogKey.parse(entry.key).exerciseId
+            let bells = session.exercises.first { $0.exerciseId == id }.map(WatchSpecText.bells) ?? 1
             return total + entry.value.reduce(0) { sum, set in
                 guard let r = set.repsActual, let w = set.weightKg else { return sum }
                 return sum + Double(r) * w * Double(bells)
@@ -60,7 +61,9 @@ enum WatchSummaryText {
             .filter { !WatchSteps.isFolded(session, $0) }
             .map { i in
                 let ex = session.exercises[i]
-                return (ex.name, loggedText(ex, sets: logs[ex.exerciseId] ?? [], outcome: outcomes[ex.exerciseId]))
+                // A step of rounds of blocks says its round: each round is its own line.
+                let name = ex.round.map { "\(ex.name) · round \($0)" } ?? ex.name
+                return (name, loggedText(ex, sets: logs[ex.logKey] ?? [], outcome: outcomes[ex.logKey]))
             }
     }
 }

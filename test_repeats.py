@@ -4,8 +4,9 @@
     SUPABASE_URL='' .venv/bin/python test_repeats.py --write    # and data/repeat_unroll_fixture.json
 
 The fixture is a stored Fight Gone Bad session and the steps the server
-unrolls from it, for the phone's offline player (PlayerFallback), which
-unrolls the same way.
+unrolls from it without folding an interval's movements (`spec=0`), for the
+phone's offline player (PlayerFallback), which builds its steps the same way
+from the stored program and unrolls them alike (RepeatUnrollTests).
 """
 from __future__ import annotations
 
@@ -89,6 +90,10 @@ def test_unroll():
           [s.get('restAfterSec') for s in out[1:5]] == [None, 30, None, 90])
     check('one round raced is for time', out[5]['focus'] == 'For time' and out[5]['rounds'] == 1)
     check('no step keeps the rounds', not any(repeats.KEY in s for s in out))
+    piece = [{'slotRole': 'p', '_repeat': {'id': 'r', 'rounds': 2, 'rest_sec': 60}},
+             {'slotRole': 'p_2', 'parentSlotRole': 'p', '_repeat': {'id': 'r', 'rounds': 2, 'rest_sec': 60}}]
+    check('the rest is on a piece, never on its movement, which the clients fold into it',
+          [s.get('restAfterSec') for s in repeats.unroll(piece)] == [60, None, None, None])
     check('the steps given are left alone', repeats.KEY in steps[1])
 
 
@@ -122,15 +127,15 @@ def test_payload(write: bool = False):
     if write:
         with open(FIXTURE, 'w', encoding='utf-8') as fh:
             json.dump({'session': session, 'steps': [{k: s.get(k) for k in (
-                'exerciseId', 'slotRole', 'slotType', 'round', 'rounds', 'repeatId', 'restAfterSec', 'focus')}
-                for s in steps]}, fh, indent=1, sort_keys=True)
+                'exerciseId', 'slotRole', 'round', 'rounds', 'repeatId', 'restAfterSec', 'focus')}
+                for s in plain]}, fh, indent=1, sort_keys=True)
             fh.write('\n')
         print(f'  wrote {os.path.relpath(FIXTURE, _ROOT)}')
     with open(FIXTURE, encoding='utf-8') as fh:
         recorded = json.load(fh)
     check('the phone\'s fixture is what the server unrolls (test_repeats.py --write)', recorded['steps'] == [
-        {k: s.get(k) for k in ('exerciseId', 'slotRole', 'slotType', 'round', 'rounds', 'repeatId', 'restAfterSec',
-                               'focus')} for s in steps])
+        {k: s.get(k) for k in ('exerciseId', 'slotRole', 'round', 'rounds', 'repeatId', 'restAfterSec',
+                               'focus')} for s in plain])
 
 
 def test_volume():

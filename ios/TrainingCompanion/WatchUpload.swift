@@ -90,13 +90,16 @@ enum WatchUpload {
     /// an AMRAP's `rounds`, a `distanceKm` — and the Results answer given on
     /// the watch as `standardResults` ({id: {decision}}). The watch used to
     /// keep a for-time clock and an AMRAP's rounds in the view and drop them.
+    /// Rounds of blocks are kept a round apart while the workout runs and
+    /// merged into their exercise here (`WatchLogKey.merged`).
     static func sessionLog(summary: WatchWorkoutSummary) -> [String: Any] {
         var exercises: [String: [String: Any]] = [:]
-        for (id, sets) in summary.setLogs {
+        let merged = WatchLogKey.merged(sets: summary.setLogs, outcomes: summary.outcomes ?? [:])
+        for (id, sets) in merged.sets {
             let encoded = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(sets))) as? [Any] ?? []
             exercises[id] = ["sets": encoded]
         }
-        for (id, outcome) in summary.outcomes ?? [:] {
+        for (id, outcome) in merged.outcomes {
             var entry = exercises[id] ?? ["sets": [Any]()]
             if let r = outcome.rounds { entry["rounds"] = r }
             if let d = outcome.durationSec { entry["durationSec"] = d }

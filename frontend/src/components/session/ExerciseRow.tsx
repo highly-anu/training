@@ -105,7 +105,8 @@ export function ExerciseRow({ assignment, index, sessionKey, sessionIdx, onSwap 
   // slot_type via lib/outcomeFields. A slot with neither logs nothing. Until
   // this dispatch existed the row showed a logger only when load.sets > 0, so
   // every rounds/duration/distance analytics primitive had zero coverage.
-  const fields = hasSets ? [] : outcomeFieldsFor(assignment.slot_type, assignment.exercise, assignment.standard)
+  const fields = hasSets ? [] : outcomeFieldsFor(assignment.slot_type, assignment.exercise, assignment.standard,
+    assignment.load as Record<string, unknown>)
   const hasOutcome = fields.length > 0
   const watchKey = sessionIdx != null ? `${sessionKey}-${sessionIdx}` : `${sessionKey}-0`
   const perfLog = getPerformanceLog(watchKey) ?? getPerformanceLog(sessionKey)
@@ -163,7 +164,8 @@ export function ExerciseRow({ assignment, index, sessionKey, sessionIdx, onSwap 
           </div>
           {hasSets && (
             <PerformanceLogger
-              sets={assignment.load.sets!}
+              // In rounds of blocks the sets are done once a round.
+              sets={assignment.load.sets! * Math.max(1, assignment.load.repeat?.rounds ?? 1)}
               exerciseId={assignment.exercise.id}
               sessionKey={sessionKey}
               prescribedRpe={assignment.load.target_rpe}

@@ -110,8 +110,8 @@ extension WorkoutSessionState {
                                elapsedSec: elapsedSeconds, step: phase.exerciseIndex ?? session.exercises.count)
         guard let index = phase.exerciseIndex, session.exercises.indices.contains(index) else { return live }
         let ex = session.exercises[index]
-        live.setsDone = setLogs[ex.exerciseId]?.count ?? 0
-        live.rounds = outcomes[ex.exerciseId]?.rounds
+        live.setsDone = setLogs[ex.logKey]?.count ?? 0
+        live.rounds = outcomes[ex.logKey]?.rounds
         live.sideIsLeft = sideIsLeft
         switch phase {
         case let .resting(_, _, left):
@@ -149,7 +149,7 @@ extension WorkoutSessionState {
         let at = live.moment ?? now
         let count = session.exercises.count
         for i in 0..<min(max(0, live.step), count) where !WatchSteps.isFolded(session, i) {
-            completedExerciseIds.insert(session.exercises[i].exerciseId)
+            completedExerciseIds.insert(session.exercises[i].logKey)
         }
         guard !live.isEnded else {
             elapsedSeconds = live.elapsedSec
@@ -165,11 +165,11 @@ extension WorkoutSessionState {
             let screen = session.screen(for: ex)
             let sets = max(0, live.setsDone ?? 0)
             let reps = Int(ex.reps?.prefix { $0.isNumber } ?? "")
-            setLogs[ex.exerciseId] = sets == 0 ? nil : (0..<sets).map {
+            setLogs[ex.logKey] = sets == 0 ? nil : (0..<sets).map {
                 WatchSetLog(setIndex: $0, repsActual: reps, weightKg: ex.weightKg, rpe: nil, completed: true,
                             durationSeconds: nil, startOffset: nil, endOffset: nil)
             }
-            if let rounds = live.rounds, rounds > 0 { recordOutcome(ex.exerciseId, rounds: rounds) }
+            if let rounds = live.rounds, rounds > 0 { recordOutcome(ex.logKey, rounds: rounds) }
             let clockStart = live.stepSec.map { at.addingTimeInterval(-TimeInterval($0)) }
             if live.resting == true {
                 next = .resting(exerciseIndex: index, completedSet: max(0, sets - 1),

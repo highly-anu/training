@@ -13,7 +13,8 @@ slot is filled once, as written. Two readers need its rounds:
   the blocks inside, step by step, once a round, each step saying its round
   in its `focus` line and carrying `round`, `rounds` and `repeatId`, the rest
   between rounds after a round's last step and the rest after the last round
-  after the last (`restAfterSec`). The watches run a flat list of steps, so
+  after the last (`restAfterSec`) — the last that is not a piece's movement,
+  which every client folds into its piece. The watches run a flat list of steps, so
   this is all they need to run it: their clocks, rests and per-round results.
 
 Pure. test_repeats.py.
@@ -62,6 +63,9 @@ def unroll(steps: list[dict], key: str = KEY) -> list[dict]:
             run.append(steps[i])
             i += 1
         rounds = rounds_of({'repeat': rep})
+        # The rests go on the round's last step that is not a piece's movement:
+        # a client folds those into their piece and never ends them.
+        last = max((k for k, step in enumerate(run) if not step.get('parentSlotRole')), default=len(run) - 1)
         for r in range(1, rounds + 1):
             for k, step in enumerate(run):
                 s = {kk: vv for kk, vv in step.items() if kk != key}
@@ -69,7 +73,7 @@ def unroll(steps: list[dict], key: str = KEY) -> list[dict]:
                     label = round_label(r, rounds, bool(rep.get('for_time')))
                     s['focus'] = f"{label} · {s['focus']}" if s.get('focus') else label
                 s.update(round=r, rounds=rounds, repeatId=rep['id'])
-                if k == len(run) - 1:
+                if k == last:
                     rest = rep.get('rest_sec') if r < rounds else rep.get('rest_after_sec')
                     if rest:
                         s['restAfterSec'] = rest
