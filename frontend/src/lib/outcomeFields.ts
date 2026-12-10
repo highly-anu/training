@@ -5,7 +5,8 @@ import { OUTCOME_RESULT_FIELD, OUTCOME_SLOT_TYPES, type OutcomeField } from '@/l
  * ExerciseRow, which decides whether to mount it; the phone's
  * `SessionLogging.outcomeFields` reads the same generated table.
  *
- * Mostly the slot type decides. Two exercise rules on top, so each package's
+ * Mostly the slot type decides. An AMRAP of one movement scored in reps
+ * (its load's `max_reps`) logs only the reps. Two exercise rules on top, so each package's
  * declared measures can be fed (tools/check_analytics.py proves they apply;
  * this is what lets them measure):
  *  - a kettlebell in a timed slot logs reps beside minutes — reps per minute
@@ -28,11 +29,13 @@ export interface OutcomeExercise {
 // The table and its rules are data: data/commons/outcome_fields.yaml, through
 // tools/gen_client_vocab.py, which writes the phone's SessionLogging table too.
 export function outcomeFieldsFor(slotType: string | undefined, exercise?: OutcomeExercise | null,
-                                 standard?: { result?: string | null } | null): OutcomeField[] {
+                                 standard?: { result?: string | null } | null,
+                                 load?: Record<string, unknown> | null): OutcomeField[] {
   const slot = OUTCOME_SLOT_TYPES[slotType ?? '']
   let base: OutcomeField[] = slot?.fields ?? []
   const rule = slot?.when.find((r) =>
-    (!r.exerciseCategory || exercise?.category === r.exerciseCategory)
+    (!r.loadFlag || !!load?.[r.loadFlag])
+    && (!r.exerciseCategory || exercise?.category === r.exerciseCategory)
     && (!r.movementPattern || !!exercise?.movement_patterns?.includes(r.movementPattern)))
   if (rule) base = rule.fields
   if (slot?.clock) base = base.map((f) => (f === 'minutes' ? 'time' : f))

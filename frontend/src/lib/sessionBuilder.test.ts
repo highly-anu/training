@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Exercise } from '@/api/types'
 import {
-  addExercise, blockFor, blockReady, blocksOfStage, canNudge, countText, emptyBlock, emptyDraft, fromWire, insertBlock, kindFor, moveBlock,
+  BLOCK_KINDS, KIND_ORDER, addExercise, blockFor, blockReady, blocksOfStage, canNudge, countText, emptyBlock, emptyDraft, fromWire, insertBlock, kindFor, moveBlock,
   nudgeBlock, parseCount, programSlot, removeMovement, searchExercises, searchScore, setKind, similarExercises, suggestModality, toWire,
   updateMovement, withCount, type DraftSession,
 } from './sessionBuilder'
@@ -205,5 +205,29 @@ describe('reading the session', () => {
     expect(programSlot('2026-11-23', 4, '2026-11-23', '2026-11-24')).toHaveProperty('reason')
     expect(programSlot('2026-11-23', 1, '2026-12-07', '2026-11-24')).toHaveProperty('reason')
     expect(programSlot('2026-12-01', 4, '2026-11-25', '2026-11-24')).toHaveProperty('reason')
+  })
+})
+
+describe('EMOM / intervals', () => {
+  const draft = (b: Record<string, unknown>) => fromWire({ name: 'x', modality: 'm', blocks: [{ stage: 'main', movements: [{ exercise_id: 'pull_up' }], ...b } as never] })
+  it('offers one kind for both, and an EMOM opens as a minute of work and no rest', () => {
+    expect(KIND_ORDER).not.toContain('emom')
+    expect(BLOCK_KINDS.interval.movement).toContain('count')
+    const [b] = draft({ kind: 'emom', minutes: 10 }).blocks
+    expect([b.kind, b.rounds, b.work_sec, b.rest_sec, b.minutes]).toEqual(['interval', 10, 60, 0, undefined])
+  })
+  it('goes back to the server as an EMOM only when it is one', () => {
+    const wire = (b: Record<string, unknown>) => toWire(draft(b)).blocks[0]
+    expect(wire({ kind: 'emom', minutes: 10 })).toMatchObject({ kind: 'emom', minutes: 10 })
+    expect(wire({ kind: 'emom', minutes: 10 })).not.toHaveProperty('rounds')
+    expect(wire({ kind: 'interval', rounds: 5, work_sec: 120, rest_sec: 0 })).toMatchObject({ kind: 'interval', rounds: 5, work_sec: 120 })
+    expect(wire({ kind: 'interval', rounds: 8, work_sec: 60, rest_sec: 30 }).kind).toBe('interval')
+    expect(wire({ kind: 'interval', rounds: 8, work_sec: 60, rest_sec: 0, rest_until_hr_pct: 70 }).kind).toBe('interval')
+  })
+  it('names each rest for what it is', () => {
+    expect(BLOCK_KINDS.alternate.labels?.rest_sec).toBe('Rest between sets (s)')
+    expect(BLOCK_KINDS.superset.labels?.rest_sec).toBe('Rest after each round (s)')
+    expect(BLOCK_KINDS.distance.movement).toContain('start_kg')
+    expect(BLOCK_KINDS.hold.movement).toContain('start_kg')
   })
 })

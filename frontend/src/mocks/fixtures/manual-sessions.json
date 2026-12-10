@@ -55,6 +55,7 @@
       "repeat": null,
       "rest": null,
       "again": null,
+      "restAfter": null,
       "cap": null,
       "load": null,
       "intensity": null,
@@ -100,6 +101,7 @@
        "text": "3 min rest between sets"
       },
       "again": null,
+      "restAfter": null,
       "cap": null,
       "load": "80 kg",
       "intensity": "heavy",
@@ -147,7 +149,7 @@
     "id": "ub544b040_ms_everything",
     "name": "Everything",
     "modality": "mixed_modal_conditioning",
-    "minutes": 85,
+    "minutes": 100,
     "blocks": [
      {
       "kind": "sets",
@@ -270,6 +272,7 @@
       "movements": [
        {
         "exercise_id": "bjj_plank_hold",
+        "start_kg": 10,
         "sets": 3,
         "hold_sec": 30,
         "progress": {
@@ -278,6 +281,44 @@
        }
       ],
       "rest_sec": 30
+     },
+     {
+      "kind": "amrap",
+      "stage": "main",
+      "movements": [
+       {
+        "exercise_id": "push_up"
+       }
+      ],
+      "minutes": 1,
+      "rest_after_sec": 60
+     },
+     {
+      "kind": "emom",
+      "stage": "main",
+      "movements": [
+       {
+        "exercise_id": "squat_air"
+       }
+      ],
+      "minutes": 6
+     },
+     {
+      "kind": "interval",
+      "stage": "main",
+      "movements": [
+       {
+        "exercise_id": "push_up",
+        "reps": 10
+       },
+       {
+        "exercise_id": "run_easy",
+        "distance_m": 200
+       }
+      ],
+      "rounds": 5,
+      "work_sec": 120,
+      "rest_sec": 0
      }
     ],
     "archetypeId": "ub544b040_ms_everything",
@@ -307,6 +348,7 @@
       },
       "rest": null,
       "again": null,
+      "restAfter": null,
       "cap": null,
       "load": "work up",
       "intensity": null,
@@ -348,6 +390,7 @@
       },
       "rest": null,
       "again": null,
+      "restAfter": null,
       "cap": null,
       "load": null,
       "intensity": null,
@@ -392,6 +435,7 @@
       },
       "rest": null,
       "again": null,
+      "restAfter": null,
       "cap": null,
       "load": null,
       "intensity": null,
@@ -440,6 +484,7 @@
        "text": "1 min rest between rounds"
       },
       "again": "3 rounds in all",
+      "restAfter": null,
       "cap": null,
       "load": null,
       "intensity": null,
@@ -504,6 +549,7 @@
       },
       "rest": null,
       "again": null,
+      "restAfter": null,
       "cap": "10 min cap",
       "load": "43 kg",
       "intensity": null,
@@ -572,6 +618,7 @@
       },
       "rest": null,
       "again": "Start again every minute",
+      "restAfter": null,
       "cap": null,
       "load": null,
       "intensity": null,
@@ -616,6 +663,7 @@
       },
       "rest": null,
       "again": "Start again every 1 min 20 s",
+      "restAfter": null,
       "cap": null,
       "load": null,
       "intensity": "zone4",
@@ -661,6 +709,7 @@
        "text": "1 min 30 s rest between sets"
       },
       "again": null,
+      "restAfter": null,
       "cap": null,
       "load": null,
       "intensity": "zone3",
@@ -706,8 +755,9 @@
        "text": "30 s rest between sets"
       },
       "again": null,
+      "restAfter": null,
       "cap": null,
-      "load": null,
+      "load": "10 kg",
       "intensity": null,
       "rpe": null,
       "note": null,
@@ -728,6 +778,156 @@
          {
           "id": "bjj_plank_hold",
           "name": "Plank Hold"
+         }
+        ],
+        "listed": true,
+        "more": 0
+       }
+      ]
+     },
+     {
+      "id": "b9",
+      "stage": "main",
+      "stageLabel": "Main work",
+      "shape": "amrap",
+      "title": "",
+      "headline": "Max reps in 1 min",
+      "repeat": {
+       "minutes": 1
+      },
+      "rest": null,
+      "again": null,
+      "restAfter": {
+       "seconds": 60,
+       "text": "Then 1 min rest"
+      },
+      "cap": null,
+      "load": null,
+      "intensity": null,
+      "rpe": null,
+      "note": null,
+      "standard": null,
+      "group": null,
+      "roles": [
+       "b9"
+      ],
+      "movements": [
+       {
+        "role": "b9",
+        "name": "Full Push-Up Progression",
+        "count": null,
+        "perRound": null,
+        "eachSide": false,
+        "note": null,
+        "exercises": [
+         {
+          "id": "push_up",
+          "name": "Full Push-Up Progression"
+         }
+        ],
+        "listed": true,
+        "more": 0
+       }
+      ]
+     },
+     {
+      "id": "b10",
+      "stage": "main",
+      "stageLabel": "Main work",
+      "shape": "emom",
+      "title": "",
+      "headline": "Every minute × 6",
+      "repeat": {
+       "everySec": 60,
+       "rounds": 6,
+       "minutes": 6
+      },
+      "rest": null,
+      "again": "Start again every minute",
+      "restAfter": null,
+      "cap": null,
+      "load": null,
+      "intensity": null,
+      "rpe": null,
+      "note": null,
+      "standard": null,
+      "group": null,
+      "roles": [
+       "b10"
+      ],
+      "movements": [
+       {
+        "role": "b10",
+        "name": "Air Squat",
+        "count": null,
+        "perRound": null,
+        "eachSide": false,
+        "note": null,
+        "exercises": [
+         {
+          "id": "squat_air",
+          "name": "Air Squat"
+         }
+        ],
+        "listed": true,
+        "more": 0
+       }
+      ]
+     },
+     {
+      "id": "b11",
+      "stage": "main",
+      "stageLabel": "Main work",
+      "shape": "emom",
+      "title": "",
+      "headline": "Every 2 min × 5",
+      "repeat": {
+       "rounds": 5,
+       "workSec": 120,
+       "everySec": 120
+      },
+      "rest": null,
+      "again": "Start again every 2 min",
+      "restAfter": null,
+      "cap": null,
+      "load": null,
+      "intensity": null,
+      "rpe": null,
+      "note": null,
+      "standard": null,
+      "group": null,
+      "roles": [
+       "b11",
+       "b11_2"
+      ],
+      "movements": [
+       {
+        "role": "b11",
+        "name": "Full Push-Up Progression",
+        "count": "10",
+        "perRound": null,
+        "eachSide": false,
+        "note": null,
+        "exercises": [
+         {
+          "id": "push_up",
+          "name": "Full Push-Up Progression"
+         }
+        ],
+        "listed": true,
+        "more": 0
+       },
+       {
+        "role": "b11_2",
+        "name": "Easy Run (Zone 1–2)",
+        "count": "200 m",
+        "perRound": null,
+        "eachSide": false,
+        "note": null,
+        "exercises": [
+         {
+          "id": "run_easy",
+          "name": "Easy Run (Zone 1–2)"
          }
         ],
         "listed": true,
@@ -896,6 +1096,7 @@
      "repeat": null,
      "rest": null,
      "again": null,
+     "restAfter": null,
      "cap": null,
      "load": null,
      "intensity": null,
@@ -941,6 +1142,7 @@
       "text": "3 min rest between sets"
      },
      "again": null,
+     "restAfter": null,
      "cap": null,
      "load": "80 kg",
      "intensity": "heavy",
@@ -982,6 +1184,7 @@
      },
      "rest": null,
      "again": null,
+     "restAfter": null,
      "cap": null,
      "load": null,
      "intensity": null,
@@ -1030,6 +1233,7 @@
       "text": "1 min 30 s rest between sets"
      },
      "again": null,
+     "restAfter": null,
      "cap": null,
      "load": null,
      "intensity": null,
@@ -1074,6 +1278,7 @@
      },
      "rest": null,
      "again": "Again, until the time is up",
+     "restAfter": null,
      "cap": null,
      "load": null,
      "intensity": null,
@@ -1147,6 +1352,7 @@
      "repeat": null,
      "rest": null,
      "again": null,
+     "restAfter": null,
      "cap": null,
      "load": null,
      "intensity": "zone2",

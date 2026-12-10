@@ -75,7 +75,11 @@ EVERY_KIND = {'name': 'Everything', 'modality': 'mixed_modal_conditioning', 'blo
     {'kind': 'distance', 'rest_sec': 90, 'intensity': 'zone3', 'movements': [
         {'exercise_id': RUN, 'distance_m': 400, 'sets': 4, 'progress': {'add_m': 100}}]},
     {'kind': 'hold', 'rest_sec': 30, 'stage': 'finisher', 'movements': [
-        {'exercise_id': HOLD, 'sets': 3, 'hold_sec': 30, 'progress': {'add_sec': 5}}]},
+        {'exercise_id': HOLD, 'sets': 3, 'hold_sec': 30, 'start_kg': 10, 'progress': {'add_sec': 5}}]},
+    {'kind': 'amrap', 'minutes': 1, 'rest_after_sec': 60, 'movements': [{'exercise_id': 'push_up'}]},
+    {'kind': 'emom', 'minutes': 6, 'movements': [{'exercise_id': 'squat_air'}]},
+    {'kind': 'interval', 'rounds': 5, 'work_sec': 120, 'rest_sec': 0, 'movements': [
+        {'exercise_id': 'push_up', 'reps': 10}, {'exercise_id': RUN, 'distance_m': 200}]},
 ]}
 
 
@@ -132,6 +136,52 @@ def test_problems():
         check(f'refused: {field or "structure"} (block {block})',
               arch is None and any(p['field'] == field and p['block'] == block and p['message'] for p in problems),
               problems)
+
+
+def test_forms():
+    print('each kind asks only what it needs: a count left out, a rest between sets, a rest after')
+    import api
+    from src import outcome_fields, progression, session_blocks, watch_spec
+    arch, problems = mb.to_archetype(EVERY_KIND, 'u1_ms_x', CAT)
+    check('the session reads', arch is not None, problems)
+    by_role = {s['role']: s for s in arch['slots']}
+    station = by_role['b9']
+    check('an AMRAP of one movement and no count is max reps', station.get('max_reps') is True
+          and 'reps_per_round' not in station and station['duration_sec'] == 60, station)
+    load = progression.calculate_load(EX['push_up'], station, 'as_written', 1, 'build', 'intermediate', False)
+    check('its load counts down a minute and says it', load.get('max_reps') is True
+          and load.get('duration_minutes') == 1 and load.get('rest_after_sec') == 60, load)
+    check('the watches run it as a timed step and ask for its reps',
+          watch_spec.step_type('amrap', load) == 'time_domain'
+          and outcome_fields.fields_for('amrap', EX['push_up'], load) == ['reps']
+          and outcome_fields.fields_for('amrap', EX['push_up'], {}) == ['rounds', 'reps'])
+    ea = {'exercise': EX['push_up'], 'slot_type': 'amrap', 'slot_role': 'b9', 'load': load}
+    step = api.encode_watch_session({'modality': 'mixed_modal_conditioning', 'archetype': arch, 'exercises': [ea]},
+                                    '1-Monday-0', spec_level=1)['exercises'][0]
+    check('…in the payload', step.get('maxReps') is True and step.get('logs') == ['reps']
+          and step.get('durationMinutes') == 1, step)
+    blocks = session_blocks.for_archetype(arch)
+    b9 = next(b for b in blocks if b['id'] == 'b9')
+    check('its block says max reps and the rest after it', b9['headline'] == 'Max reps in 1 min'
+          and b9['again'] is None and b9['restAfter'] == {'seconds': 60, 'text': 'Then 1 min rest'}, b9)
+    check('an EMOM movement may leave its count out', 'reps_per_round' not in by_role['b10'], by_role['b10'])
+    check('an interval\'s movements may each say a count', by_role['b11'].get('reps_per_round') == 10
+          and by_role['b11_2'].get('distance_m') == 200, by_role['b11'])
+    alt, _ = mb.to_archetype({**EVERY_KIND, 'blocks': [{**EVERY_KIND['blocks'][1], 'rest_sec': 45}]}, 'u1_ms_x', CAT)
+    sup, _ = mb.to_archetype({**SESSION, 'blocks': [SESSION['blocks'][2]]}, 'u1_ms_x', CAT)
+    check('alternating sets rest between every set, a superset after the round', [s.get('rest_sec') for s in alt['slots']] == [45, 45]
+          and [s.get('rest_sec') for s in sup['slots']] == [None, 90], (alt['slots'], sup['slots']))
+    after, _ = mb.to_archetype({**SESSION, 'blocks': [{**SESSION['blocks'][2], 'rest_after_sec': 600}]}, 'u1_ms_x', CAT)
+    plain, _ = mb.to_archetype({**SESSION, 'blocks': [SESSION['blocks'][2]]}, 'u1_ms_x', CAT)
+    check('a rest after a superset is on its last slot and counted in the minutes',
+          after['slots'][-1].get('rest_after_sec') == 600
+          and mb.minutes_of(after['slots']) >= mb.minutes_of(plain['slots']) + 10,
+          [s.get('rest_after_sec') for s in after['slots']])
+    check('…and read back', mb.from_archetype(after)['blocks'][0].get('rest_after_sec') == 600)
+    arch, problems = mb.to_archetype({**SESSION, 'blocks': [{'kind': 'amrap', 'minutes': 10, 'movements': [
+        {'exercise_id': 'pull_up', 'reps': 5}, {'exercise_id': 'push_up'}]}]}, 'u1_ms_x', CAT)
+    check('an AMRAP of several movements still needs each count', arch is None and any(
+        p['block'] == 0 and p['movement'] == 1 and 'several' in p['message'] for p in problems), problems)
 
 
 def test_package():
@@ -364,7 +414,7 @@ def test_routes(write: bool = False):
     check('the package is one of the athlete\'s, by its name',
           any(p['name'] == mb.PACKAGE_NAME for p in client.get('/api/packages').get_json()['packages']))
 
-    constraints = {'days_per_week': 3, 'session_time_minutes': 90, 'training_level': 'intermediate',
+    constraints = {'days_per_week': 3, 'session_time_minutes': 120, 'training_level': 'intermediate',
                    'equipment': [e['id'] for e in api.loader.load_equipment()], 'injury_flags': []}
     weights = []
     for week in (1, 3):
@@ -602,6 +652,7 @@ if __name__ == '__main__':
     write = '--write' in sys.argv
     test_round_trip()
     test_problems()
+    test_forms()
     test_package()
     test_tracks()
     test_any_session()

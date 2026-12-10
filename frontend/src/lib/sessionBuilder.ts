@@ -53,6 +53,8 @@ export interface ManualBlock {
   work_sec?: number
   rest_sec?: number
   rest_until_hr_pct?: number
+  /** A rest after the block, before the next one starts. */
+  rest_after_sec?: number
   intensity?: string
   note?: string
   progress?: ProgressRule
@@ -72,7 +74,7 @@ export interface DraftMovement extends ManualMovement { uid: string }
 export interface DraftBlock extends Omit<ManualBlock, 'movements'> { uid: string; movements: DraftMovement[] }
 export interface DraftSession extends Omit<ManualSession, 'blocks'> { blocks: DraftBlock[] }
 
-export type BlockField = 'rounds' | 'minutes' | 'cap_min' | 'work_sec' | 'rest_sec' | 'rest_until_hr_pct'
+export type BlockField = 'rounds' | 'minutes' | 'cap_min' | 'work_sec' | 'rest_sec' | 'rest_until_hr_pct' | 'rest_after_sec'
 export type MovementField = 'sets' | 'reps' | 'count' | 'distance_m' | 'hold_sec' | 'start_kg' | 'load_text' | 'rest_sec'
 export type ProgressField = Exclude<keyof ProgressRule, 'earned'>
 
@@ -91,36 +93,48 @@ interface KindSpec {
   /** The steps a movement (or, for a piece, the block) may take each week. */
   progress: ProgressField[]
   blockProgress?: ProgressField[]
+  /** Its own words for a field, where the general label would mislead. */
+  labels?: Partial<Record<BlockField, string>>
+  /** One line under its fields: how they work together. */
+  fieldHint?: string
 }
 
 export const BLOCK_KINDS: Record<BlockKind, KindSpec> = {
   sets: { label: 'Sets × reps', hint: 'One exercise, straight sets', piece: false, max: 1, block: [],
     movement: ['sets', 'reps', 'start_kg', 'load_text', 'rest_sec'], intensity: 'load', progress: ['add_kg', 'add_reps', 'top_reps'] },
   superset: { label: 'Superset', hint: 'Two or more exercises back to back', piece: false, block: ['rounds', 'rest_sec'],
-    movement: ['reps', 'start_kg', 'load_text'], intensity: 'load', progress: ['add_kg', 'add_reps', 'top_reps'] },
+    movement: ['reps', 'start_kg', 'load_text'], intensity: 'load', progress: ['add_kg', 'add_reps', 'top_reps'],
+    labels: { rest_sec: 'Rest after each round (s)' } },
   alternate: { label: 'Alternating sets', hint: 'A set of one, rest, a set of the other', piece: false, block: ['rounds', 'rest_sec'],
-    movement: ['reps', 'start_kg', 'load_text'], intensity: 'load', progress: ['add_kg', 'add_reps', 'top_reps'] },
+    movement: ['reps', 'start_kg', 'load_text'], intensity: 'load', progress: ['add_kg', 'add_reps', 'top_reps'],
+    labels: { rest_sec: 'Rest between sets (s)' } },
   rounds: { label: 'Rounds', hint: 'A circuit, with a rest between rounds', piece: true, block: ['rounds', 'rest_sec'],
     movement: ['count', 'start_kg', 'load_text'], intensity: 'both', progress: [], blockProgress: ['add_rounds'] },
   amrap: { label: 'AMRAP', hint: 'As many rounds as possible in a time', piece: true, block: ['minutes'],
     movement: ['count', 'start_kg', 'load_text'], intensity: 'both', progress: [] },
+  // Read from the server and written to it (a work of 60 s with no rest), never
+  // offered: the editor shows it as EMOM / intervals (`fromWire`, `toWire`).
   emom: { label: 'EMOM', hint: 'Every minute on the minute', piece: true, block: ['minutes'],
     movement: ['count', 'start_kg', 'load_text'], intensity: 'both', progress: [] },
   for_time: { label: 'For time', hint: 'Rounds against the clock', piece: true, block: ['rounds', 'cap_min'],
     movement: ['count', 'start_kg', 'load_text'], intensity: 'both', progress: [], blockProgress: ['add_rounds'] },
-  interval: { label: 'Intervals', hint: 'Work and rest, repeated', piece: true, block: ['rounds', 'work_sec', 'rest_sec', 'rest_until_hr_pct'],
-    movement: ['start_kg', 'load_text'], intensity: 'zone', progress: [], blockProgress: ['add_rounds', 'add_sec'] },
+  interval: { label: 'EMOM / intervals', hint: 'Every minute on the minute, or work and rest, repeated', piece: true,
+    block: ['rounds', 'work_sec', 'rest_sec', 'rest_until_hr_pct'],
+    movement: ['count', 'start_kg', 'load_text'], intensity: 'both', progress: [], blockProgress: ['add_rounds', 'add_sec'],
+    labels: { work_sec: 'Work (s)', rest_sec: 'Rest (s)' },
+    fieldHint: 'With no rest the next round starts at once: work 60 is every minute on the minute. A count left out is as many as the work allows.' },
   timed: { label: 'Timed / zone', hint: 'Minutes at a heart-rate zone', piece: false, max: 1, block: ['minutes'],
     movement: [], intensity: 'zone', progress: ['add_sec'] },
-  distance: { label: 'Distance', hint: 'Metres, once or in repeats', piece: false, max: 1, block: ['rest_sec'],
-    movement: ['distance_m', 'sets'], intensity: 'zone', progress: ['add_m'] },
-  hold: { label: 'Hold', hint: 'Seconds held, in sets', piece: false, max: 1, block: ['rest_sec'],
-    movement: ['sets', 'hold_sec'], intensity: null, progress: ['add_sec'] },
+  distance: { label: 'Distance', hint: 'Metres, once or in repeats; a carry with its weight', piece: false, max: 1, block: ['rest_sec'],
+    movement: ['distance_m', 'sets', 'start_kg', 'load_text'], intensity: 'zone', progress: ['add_m', 'add_kg'] },
+  hold: { label: 'Hold', hint: 'Seconds held, in sets, with a weight or without', piece: false, max: 1, block: ['rest_sec'],
+    movement: ['sets', 'hold_sec', 'start_kg', 'load_text'], intensity: null, progress: ['add_sec', 'add_kg'] },
   practice: { label: 'Practice', hint: 'Minutes of a skill or mobility work', piece: false, max: 1, block: ['minutes'],
     movement: [], intensity: null, progress: [] },
 }
 
-export const KIND_ORDER = Object.keys(BLOCK_KINDS) as BlockKind[]
+/** The kinds offered: an EMOM is offered as EMOM / intervals. */
+export const KIND_ORDER = (Object.keys(BLOCK_KINDS) as BlockKind[]).filter((k) => k !== 'emom')
 
 export const STAGES: { id: BlockStage; label: string }[] = [
   { id: 'prep', label: 'Start' },
@@ -139,7 +153,7 @@ export const INTENSITY_LABELS: Record<string, string> = {
 
 export const FIELD_LABELS: Record<BlockField | MovementField | ProgressField, string> = {
   rounds: 'Rounds', minutes: 'Minutes', cap_min: 'Time cap (min)', work_sec: 'Work (s)', rest_sec: 'Rest (s)',
-  rest_until_hr_pct: 'Rest until HR under (% of max)', sets: 'Sets', reps: 'Reps', count: 'Each round',
+  rest_until_hr_pct: 'Rest until HR under (% of max)', rest_after_sec: 'Rest after (s)', sets: 'Sets', reps: 'Reps', count: 'Each round',
   distance_m: 'Metres', hold_sec: 'Hold (s)', start_kg: 'Start (kg)', load_text: 'Load, in words',
   add_kg: '+ kg', add_reps: '+ reps', top_reps: 'up to reps', add_sec: '+ seconds', add_m: '+ metres',
   add_rounds: '+ rounds', every_weeks: 'every weeks',
@@ -390,12 +404,28 @@ export function withCount<T extends ManualMovement>(m: T, text: string): T {
 
 // ─── To and from the server ──────────────────────────────────────────────────
 
+/** An interval of a minute's work and no rest is an EMOM, as the server writes
+ *  one: its minutes, no rounds of work and rest. Anything else stays an interval. */
+export function wireKindOf<B extends ManualBlock>(block: B): B {
+  if (block.kind !== 'interval' || block.work_sec !== 60 || (block.rest_sec ?? 0) !== 0
+    || block.rest_until_hr_pct !== undefined || block.progress) return block
+  const { rounds, work_sec: _w, rest_sec: _r, ...rest } = block
+  return { ...rest, kind: 'emom', ...(rounds !== undefined ? { minutes: rounds } : {}) } as B
+}
+
+/** An EMOM as the editor shows it: every 60 s of work, no rest, its minutes the rounds. */
+export function editorKindOf<B extends ManualBlock>(block: B): B {
+  if (block.kind !== 'emom') return block
+  const { minutes, ...rest } = block
+  return { ...rest, kind: 'interval', work_sec: 60, rest_sec: 0, ...(minutes !== undefined ? { rounds: minutes } : {}) } as B
+}
+
 export function toWire(draft: DraftSession): ManualSession {
   return {
     ...(draft.id ? { id: draft.id } : {}),
     name: draft.name.trim(), modality: draft.modality,
     ...(draft.notes?.trim() ? { notes: draft.notes.trim() } : {}),
-    blocks: draft.blocks.map(({ uid: _b, movements, ...block }) => ({
+    blocks: draft.blocks.map(({ uid: _b, movements, ...block }) => wireKindOf({
       ...block, movements: movements.map(({ uid: _m, ...movement }) => movement),
     })),
   }
@@ -404,7 +434,7 @@ export function toWire(draft: DraftSession): ManualSession {
 export function fromWire(session: ManualSession): DraftSession {
   return {
     id: session.id, name: session.name ?? '', modality: session.modality ?? '', notes: session.notes,
-    blocks: staged((session.blocks ?? []).map((b) => ({
+    blocks: staged((session.blocks ?? []).map((b) => editorKindOf({
       ...b, stage: b.stage ?? 'main', uid: uid(), movements: (b.movements ?? []).map((m) => ({ ...m, uid: uid() })),
     }))),
   }

@@ -180,6 +180,18 @@ describe('Dev Lab ▸ Session builder', () => {
     await waitFor(() => expect(document.activeElement).toBe(first))
   })
 
+  it('adds a rest after a block from its menu, with the focus in it', async () => {
+    mount(<SessionBuilderPanel />)
+    await start()
+    const block = screen.getByRole('article')
+    expect(within(block).queryByLabelText('Rest after (s)')).toBeNull()
+    openMenu(within(block).getByRole('button', { name: /move or delete/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Rest after this block' }))
+    const after = within(block).getByLabelText('Rest after (s)')
+    await waitFor(() => expect(document.activeElement).toBe(after))
+    expect(useSessionBuilderStore.getState().draft.blocks[0].rest_after_sec).toBe(60)
+  })
+
   it('shows a note only when it is asked for or already written', async () => {
     mount(<SessionBuilderPanel />)
     await start()

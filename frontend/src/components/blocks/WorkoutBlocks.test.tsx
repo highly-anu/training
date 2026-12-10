@@ -70,6 +70,16 @@ describe('WorkoutBlocks', () => {
     expect(screen.getByText('3-4-5-4-3').style.width).toBe(long.style.width)
   })
 
+  it('says a station of max reps and the rest after it, between it and the next', () => {
+    const { container } = render(<WorkoutBlocks blocks={blocks.stations} />)
+    expect(screen.getAllByText('Max reps in 1 min')).toHaveLength(2)
+    const rest = container.querySelector('[data-rest-after="wall_ball"]')
+    expect(rest?.textContent).toBe('Then 1 min rest')
+    // Between the two stations, not inside the first.
+    expect(block(container, 'wall_ball').contains(rest)).toBe(false)
+    expect(container.querySelectorAll('[data-rest-after]')).toHaveLength(1)
+  })
+
   it('brackets alternating sets', () => {
     render(<WorkoutBlocks blocks={blocks.ladders} />)
     expect(screen.getByText('Alternate sets')).toBeTruthy()

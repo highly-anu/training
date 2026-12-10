@@ -179,16 +179,20 @@ movement has `reps`; `rest_sec` on the block is the rest after a round.
 `seconds`; optional `rest_sec` between rounds.
 - `for_time`: as `rounds`, done against the clock; optional `cap_min`.
 - `amrap`: as many rounds as possible in the block's `minutes`; each movement says its `reps`, \
-`distance_m` or `seconds`.
-- `emom`: every minute for the block's `minutes`; each movement says its `reps`.
-- `interval`: the block's `rounds` of `work_sec` with `rest_sec` between; one movement, more only if they \
-share the work.
+`distance_m` or `seconds`. An AMRAP of one movement with no count is as many reps as possible in the \
+time (a 1-minute station of wall balls), scored in reps.
+- `emom`: every minute for the block's `minutes`; each movement says its `reps`, or none for as many \
+as the minute allows.
+- `interval`: the block's `rounds` of `work_sec` with `rest_sec` between (a `rest_sec` of 0 starts the \
+next round straight away: every 2 minutes is `work_sec` 120); a movement may say its `reps`, or none \
+for as many as the work allows.
 - `timed`: one movement for the block's `minutes` (easy running, rowing, a ruck, a flow).
 - `distance`: one movement with `distance_m`, optional `sets` and `rest_sec`.
 - `hold`: one movement with `hold_sec` and optional `sets`; `rest_sec` on the block.
 - `practice`: one movement practised for the block's `minutes` (a skill, a mobility drill).
 `reps` is a number, or a few words where the source of a movement is not a number ("max", "8-12", \
 "5 each side").
+- `rest_after_sec` on any block is a rest after it, before the next block starts.
 
 Loads
 - Give `start_kg` only when the athlete's words or the exercise make a weight plain; otherwise leave the \
@@ -243,7 +247,8 @@ def tool_schema(cat: dict) -> dict:
             'intensity': {'type': 'string', 'enum': sorted(cat['intensities'])},
             'rounds': {'type': 'integer'}, 'minutes': {'type': 'integer'},
             'cap_min': {'type': 'integer'}, 'work_sec': {'type': 'integer'},
-            'rest_sec': {'type': 'integer'}, 'note': {'type': 'string'},
+            'rest_sec': {'type': 'integer'}, 'rest_after_sec': {'type': 'integer'},
+            'note': {'type': 'string'},
             'movements': {'type': 'array', 'minItems': 1, 'maxItems': manual_builder.MAX_MOVEMENTS,
                           'items': movement},
         }}

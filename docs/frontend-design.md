@@ -2686,6 +2686,10 @@ sessions, the archetype detail and the session panel.
   rest between rounds and the way back to the top ("2 min 30 s rest between rounds · 6
   rounds in all"). A lone movement has no rail. Blocks tied by `group` share a bracket
   ("Superset", "Alternate sets").
+- **A rest after a block** (`restAfter`, "Then 3 min rest") is a quiet line between it and
+  the next block, under a group's bracket when the block closes one.
+- **Max reps.** An AMRAP of one movement and no count reads "Max reps in 1 min", with no
+  loop back to the top: it is scored in reps, not rounds.
 - **Words on demand.** Notes, a long load text and what else may fill a slot open under
   the block or the movement; nothing of them shows collapsed.
 - **`BlockStrip`** is the session's shape in one line — a segment a block, the main work in
@@ -2805,6 +2809,12 @@ pushes, so Back closes it) through `SessionEditHost`, which Explore mounts.
   anything is typed (`similarExercises`: shared movement patterns, then the category, then
   equipment the athlete has) and keeps the movement's numbers. *Browse exercises* is the
   library column. The focus opens on the search.
+- **Each kind asks only what it needs.** EMOM and intervals are one kind, *EMOM /
+  intervals*: work, rest and rounds, a count optional on each movement (left out, as many
+  as the work allows); a minute's work with no rest is sent as an EMOM. A lone AMRAP
+  movement may leave its count out (max reps). Alternating sets name their rest *between
+  sets*, a superset *after each round*; Distance and Hold take a weight. Any block's menu
+  has *Rest after this block*, which shows the field with the focus in it.
 - **Escape is the field's first**: a list of suggestions closes, a search empties, a
   Replace gives up, the library closes — then the dialog.
 - **Nothing is lost by accident.** The draft is the dialog's, mirrored to

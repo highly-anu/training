@@ -26,13 +26,16 @@ def table() -> dict:
         return yaml.safe_load(fh) or {}
 
 
-def fields_for(slot_type: str | None, exercise: dict | None = None) -> list[str]:
-    """The fields a slot of this type logs for this exercise (no standard:
-    a test's scored slot asks for its result instead)."""
+def fields_for(slot_type: str | None, exercise: dict | None = None, load: dict | None = None) -> list[str]:
+    """The fields a slot of this type logs for this exercise and load (no
+    standard: a test's scored slot asks for its result instead). A rule on a
+    load flag (`load: max_reps`) matches only a load that carries it."""
     slot = (table().get('slot_types') or {}).get(slot_type or '') or {}
     fields = list(slot.get('fields') or [])
-    exercise = exercise or {}
+    exercise, load = exercise or {}, load or {}
     for rule in slot.get('when') or []:
+        if rule.get('load') and not load.get(rule['load']):
+            continue
         if rule.get('exercise_category') and exercise.get('category') != rule['exercise_category']:
             continue
         if rule.get('movement_pattern') and rule['movement_pattern'] not in (exercise.get('movement_patterns') or []):

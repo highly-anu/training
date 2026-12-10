@@ -282,6 +282,15 @@ class Sessions(unittest.TestCase):
         b = sb.for_session(s)[0]
         self.assertEqual((b['headline'], b['rest']), ('Every minute × 10', None))
 
+    def test_max_reps_and_a_rest_after_in_a_program(self):
+        from src.progression import calculate_load
+        written = slot('b1', 'amrap', duration_sec=60, max_reps=True, rest_after_sec=90)
+        load = calculate_load({'id': 'wall_ball'}, written, 'as_written', 1, 'build', 'intermediate', False)
+        b = sb.for_session({'exercises': [assignment('b1', 'amrap', load, 'Wall ball')]})[0]
+        self.assertEqual((b['headline'], b['again'], b['restAfter']),
+                         ('Max reps in 1 min', None, {'seconds': 90, 'text': 'Then 1 min 30 s rest'}))
+        self.assertEqual(sb.for_archetype(arch(written))[0]['headline'], 'Max reps in 1 min')
+
     def test_derived_on_read_never_stored(self):
         weeks = [{'week_number': 1, 'schedule': {'Monday': [dict(self.SESSION)], 'Tuesday': []}}]
         served = sb.with_blocks(weeks)
@@ -353,9 +362,12 @@ def fixture() -> dict:
     emom = arch(slot('emom', 'emom', rounds=20, reps_per_round=5), slot('row', sets=3, reps='10 each side', rest_sec=45))
     fran = arch(slot('fran', 'for_time', rep_scheme=[21, 15, 9], rounds=3, load='43 kg'),
                 child('fran_2', 'fran', rep_scheme=[21, 15, 9]))
+    stations = arch(slot('wall_ball', 'amrap', duration_sec=60, max_reps=True, rest_after_sec=60),
+                    slot('row_station', 'amrap', duration_sec=60, max_reps=True))
     return {'complex': sb.for_archetype(complex_, pools), 'ladders': sb.for_archetype(ladders),
             'pyramid': sb.for_archetype(pyramid), 'emom': sb.for_archetype(emom),
-            'fran': sb.for_archetype(fran, {'fran': _pool('Thruster'), 'fran_2': _pool('Pull-up')})}
+            'fran': sb.for_archetype(fran, {'fran': _pool('Thruster'), 'fran_2': _pool('Pull-up')}),
+            'stations': sb.for_archetype(stations, {'wall_ball': _pool('Wall ball'), 'row_station': _pool('Row')})}
 
 
 class WebFixture(unittest.TestCase):

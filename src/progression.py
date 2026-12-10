@@ -421,6 +421,10 @@ def _as_written(slot: dict, week: int = 1, is_deload: bool = False, steps: int |
         out = {'target_rounds': rounds, 'work_sec': slot['work_sec'], 'rest_sec': slot.get('rest_sec') or 0,
                'time_minutes': max(1, math.ceil(rounds * cycle / 60)), 'format': slot_type.upper()}
         out.update(round_count(slot))
+    elif slot_type == 'amrap' and slot.get('max_reps'):
+        # As many reps as possible of one movement (a Fight Gone Bad station):
+        # a countdown the watches run as a timed step, scored in reps.
+        out = {'time_minutes': minutes or 1, 'duration_minutes': minutes or 1, 'format': 'MAX REPS'}
     elif slot_type in ('amrap', 'emom'):
         out = {'time_minutes': minutes or 10, 'format': slot_type.upper()}
         out.update(_parent_count(slot))
@@ -560,13 +564,20 @@ def paced_rpm(exercise: dict, slot: dict) -> int | None:
 def watch_cues(slot: dict) -> dict:
     """What a slot asks of the athlete's watch beyond the load, carried in the
     load because the slot does not survive storage: a hand switch so many
-    seconds into the work, and an interval rest that ends on heart rate
-    (a share of max HR; api._encode_watch_exercise turns it into bpm)."""
+    seconds into the work, an interval rest that ends on heart rate
+    (a share of max HR; api._encode_watch_exercise turns it into bpm), an
+    AMRAP scored in reps and a rest after the block."""
     out = {}
     if slot.get('switch_at_sec'):
         out['switch_at_sec'] = int(slot['switch_at_sec'])
     if slot.get('rest_until_hr_pct') and slot.get('slot_type') == 'emom' and slot.get('rest_sec'):
         out['rest_until_hr_pct'] = slot['rest_until_hr_pct']
+    # An AMRAP scored in reps, and a rest after the block (session_blocks, the
+    # watches' restAfterSec).
+    if slot.get('max_reps') and slot.get('slot_type') == 'amrap':
+        out['max_reps'] = True
+    if slot.get('rest_after_sec'):
+        out['rest_after_sec'] = int(slot['rest_after_sec'])
     return out
 
 

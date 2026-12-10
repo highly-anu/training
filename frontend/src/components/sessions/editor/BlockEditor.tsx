@@ -30,9 +30,11 @@ export interface BlockActions {
   replaceExercise: (uid: string, exercise: Exercise) => void
   removeMovement: (uid: string) => void
   nudgeMovement: (uid: string, by: -1 | 1) => void
+  /** A rest after the block: the field shown, the focus in it. */
+  restAfter: () => void
 }
 
-const STEP: Partial<Record<string, number>> = { start_kg: 2.5, add_kg: 0.5, rest_sec: 15, work_sec: 5, hold_sec: 5, add_sec: 5, distance_m: 50, add_m: 50 }
+const STEP: Partial<Record<string, number>> = { start_kg: 2.5, add_kg: 0.5, rest_sec: 15, rest_after_sec: 15, work_sec: 5, hold_sec: 5, add_sec: 5, distance_m: 50, add_m: 50 }
 const iconButton = 'rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30'
 const textInput = 'h-9 rounded-md border border-input bg-background px-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
@@ -148,7 +150,9 @@ function MovementRow({ block, movement, index, name, actions, problems, exercise
                 onChange={(text) => set({ reps: /^\d+$/.test(text.trim()) ? Number(text) : text })} />
             }
             if (field === 'count') {
-              return <TextField key={field} label={label} className="w-28" placeholder="10, 21-15-9, 400 m" invalid={bad('reps')}
+              // Left out, it is as many as the time allows: an interval's, an EMOM's, a lone AMRAP movement's.
+              const maxOk = block.kind === 'interval' || (block.kind === 'amrap' && block.movements.length === 1)
+              return <TextField key={field} label={label} className="w-28" placeholder={maxOk ? 'max, or 10' : '10, 21-15-9, 400 m'} invalid={bad('reps')}
                 value={countText(movement)} onChange={(text) => actions.replaceMovement(movement.uid, withCount(movement, text))} />
             }
             if (field === 'load_text') {
@@ -192,7 +196,11 @@ export function BlockEditor({ block, index, exercises, catalog, actions, problem
   })
   const over = isOver && active?.data.current?.type === 'exercise'
   const own = problems.filter((p) => p.movement === null)
-  const bad = (field: string) => own.some((p) => p.field === field)
+  // An EMOM / intervals block goes to the server as an EMOM when it is one: its minutes are the rounds here.
+  const bad = (field: string) => own.some((p) => p.field === field || (field === 'rounds' && block.kind === 'interval' && p.field === 'minutes'))
+  const [afterShown, setAfterShown] = useState(block.rest_after_sec !== undefined)
+  const showAfter = afterShown || block.rest_after_sec !== undefined
+  const label = (field: keyof typeof FIELD_LABELS) => spec.labels?.[field as keyof NonNullable<typeof spec.labels>] ?? FIELD_LABELS[field]
   const intensities = spec.intensity === 'zone' ? ZONE_INTENSITIES : spec.intensity === 'load' ? LOAD_INTENSITIES
     : spec.intensity === 'both' ? [...ZONE_INTENSITIES, ...LOAD_INTENSITIES] : []
   const full = spec.max !== undefined && block.movements.length >= spec.max
@@ -232,21 +240,30 @@ export function BlockEditor({ block, index, exercises, catalog, actions, problem
           <DropdownMenuContent align="end" onCloseAutoFocus={onMenuClosed}>
             <DropdownMenuItem disabled={!canEarlier} onSelect={() => actions.nudge(-1)}>Move earlier</DropdownMenuItem>
             <DropdownMenuItem disabled={!canLater} onSelect={() => actions.nudge(1)}>Move later</DropdownMenuItem>
+            <DropdownMenuItem disabled={showAfter} onSelect={() => { setAfterShown(true); actions.restAfter() }}>Rest after this block</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={actions.remove}>Delete block</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
 
-      {spec.block.length > 0 && (
+      {(spec.block.length > 0 || showAfter) && (
         <div className="flex flex-wrap items-end gap-2">
           {spec.block.map((field) => (
-            <NumberField key={field} label={FIELD_LABELS[field]} value={block[field]} step={STEP[field] ?? 1} invalid={bad(field)}
+            <NumberField key={field} label={label(field)} value={block[field]} step={STEP[field] ?? 1} invalid={bad(field)}
               min={field === 'rest_sec' ? 0 : field === 'rest_until_hr_pct' ? 50 : 1} max={field === 'rest_until_hr_pct' ? 90 : undefined}
-              onChange={(v) => actions.update({ [field]: v })} className={field === 'rest_until_hr_pct' ? 'w-52' : 'w-28'} />
+              onChange={(v) => actions.update({ [field]: v })}
+              className={field === 'rest_until_hr_pct' ? 'w-52' : field === 'rest_sec' && spec.labels?.rest_sec ? 'w-44' : 'w-28'} />
           ))}
+          {showAfter && (
+            <div data-focus="after" className="contents">
+              <NumberField label={label('rest_after_sec')} value={block.rest_after_sec} step={STEP.rest_after_sec} min={0}
+                invalid={bad('rest_after_sec')} onChange={(v) => actions.update({ rest_after_sec: v })} className="w-28" />
+            </div>
+          )}
         </div>
       )}
+      {spec.fieldHint && <p className="text-xs text-muted-foreground">{spec.fieldHint}</p>}
       <ProgressFields fields={spec.blockProgress ?? []} rule={block.progress} onChange={(progress) => actions.update({ progress })} about={title} />
 
       <ul className="flex flex-col gap-1.5">

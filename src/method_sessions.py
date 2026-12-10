@@ -35,6 +35,7 @@ EDITOR_KEYS = {
     'role', 'slot_type', 'parent_slot_role', 'exercise_filter', 'stage', 'group', 'sets', 'reps', 'rest_sec',
     'intensity', 'hold_seconds', 'duration_minutes', 'duration_sec', 'distance_m', 'rounds', 'time_cap_sec',
     'work_sec', 'rest_until_hr_pct', 'reps_per_round', 'rep_scheme', 'start_kg', 'load', 'notes', 'progress',
+    'max_reps', 'rest_after_sec',
 }
 # What the dialog writes of the archetype itself; the rest is kept as stored.
 WRITTEN_TOP = ('name', 'notes', 'modality', 'duration_estimate_minutes', 'slots')
@@ -133,6 +134,7 @@ def reading(arch: dict, cat: dict) -> list[dict]:
             'title': session_blocks.step_name(s.get('role')),
             'intensity': s.get('intensity'),
             'rest': s.get('rest_sec') or 0,
+            'rest_after': s.get('rest_after_sec') or 0,
             'notes': s.get('notes') or None,
             'loads': loads,
             'other': {k: v for k, v in s.items() if k not in EDITOR_KEYS},
@@ -173,6 +175,9 @@ def _slot_losses(before: dict, after: dict | None, cat: dict) -> list[str]:
                    else f'{name} would be prescribed differently.')
     if before['rest'] != after['rest']:
         out.append(f'{name} would rest {_seconds(after["rest"])} instead of {_seconds(before["rest"])}.')
+    if before['rest_after'] != after['rest_after']:
+        out.append(f'{name} would rest {_seconds(after["rest_after"])} after its block instead of '
+                   f'{_seconds(before["rest_after"])}.')
     if before['notes'] != after['notes']:
         out.append(f'{name} would lose part of its note.')
     for key in before['other']:

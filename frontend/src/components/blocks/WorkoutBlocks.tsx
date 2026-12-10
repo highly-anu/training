@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import {
   ChevronDown, Clock, CornerLeftUp, Dumbbell, Flag, Hourglass, type LucideIcon, Pause, Repeat, Route, Sparkles,
   StickyNote, Timer, TrendingUp, Triangle, Zap,
@@ -255,6 +255,12 @@ function grouped(blocks: SessionBlock[]): SessionBlock[][] {
 
 const GROUP_LABEL = { superset: 'Superset', alternate: 'Alternate sets' } as const
 
+/** The rest after a block, between it and the next: the server's words. */
+function RestAfter({ block }: { block: SessionBlock }) {
+  if (!block.restAfter) return null
+  return <p className="pl-2.5 text-[11px] text-muted-foreground" data-rest-after={block.id}>{block.restAfter.text}</p>
+}
+
 /** A session's blocks, in stages: the start, the main work, a finisher, the
  *  cool-down. A stage is labelled only when the session has more than one. */
 export function WorkoutBlocks({ blocks, accent, onExercise, renderMovement, renderNote, className }: {
@@ -274,16 +280,21 @@ export function WorkoutBlocks({ blocks, accent, onExercise, renderMovement, rend
           {labelled && (
             <h4 className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{run.label}</h4>
           )}
-          {grouped(run.blocks).map((set) => set.length === 1 ? (
-            <BlockCard key={set[0].id} block={set[0]} accent={accent} onExercise={onExercise} renderMovement={renderMovement} renderNote={renderNote} />
-          ) : (
-            <div key={set[0].id} className="space-y-1.5 rounded-lg border-l-2 border-border pl-2"
-              style={accent ? { borderLeftColor: accent } : undefined}>
-              <p className="text-[10px] text-muted-foreground">{GROUP_LABEL[set[0].group!.kind]}</p>
-              {set.map((b) => (
-                <BlockCard key={b.id} block={b} accent={accent} onExercise={onExercise} renderMovement={renderMovement} renderNote={renderNote} />
-              ))}
-            </div>
+          {grouped(run.blocks).map((set) => (
+            <Fragment key={set[0].id}>
+              {set.length === 1 ? (
+                <BlockCard block={set[0]} accent={accent} onExercise={onExercise} renderMovement={renderMovement} renderNote={renderNote} />
+              ) : (
+                <div className="space-y-1.5 rounded-lg border-l-2 border-border pl-2"
+                  style={accent ? { borderLeftColor: accent } : undefined}>
+                  <p className="text-[10px] text-muted-foreground">{GROUP_LABEL[set[0].group!.kind]}</p>
+                  {set.map((b) => (
+                    <BlockCard key={b.id} block={b} accent={accent} onExercise={onExercise} renderMovement={renderMovement} renderNote={renderNote} />
+                  ))}
+                </div>
+              )}
+              <RestAfter block={set[set.length - 1]} />
+            </Fragment>
           ))}
         </section>
       ))}

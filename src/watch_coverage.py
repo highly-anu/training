@@ -42,7 +42,8 @@ def sketch(session: dict) -> dict:
         role = ea.get('slot_role') or ''
         slot_type = ea.get('slot_type') or slot.get('slot_type') or 'sets_reps'
         load = ea.get('load') if isinstance(ea.get('load'), dict) else {}
-        template = watch_spec.resolve(package, arch_id, role or None, slot_type)['template']
+        template = watch_spec.resolve(package, arch_id, role or None,
+                                      watch_spec.step_type(slot_type, load))['template']
         stage = stages.get(role) or 'main'
         steps.append({'exerciseId': ex.get('id'), 'name': ex.get('name') or session_blocks.step_name(role),
                       'slotRole': role, 'slotType': slot_type, 'isMeta': meta,

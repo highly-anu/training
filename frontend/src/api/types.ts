@@ -445,6 +445,8 @@ export interface SessionBlock {
   } | null
   rest: { seconds: number; between: 'rounds' | 'sets' | 'after'; text: string } | null
   again: string | null
+  /** A rest after the block, before the next one ("Then 3 min rest"). */
+  restAfter?: { seconds: number; text: string } | null
   cap: string | null
   load: string | null
   intensity: string | null

@@ -218,9 +218,11 @@ def _weight(slot: dict, m: dict) -> None:
         slot['notes'] = note
 
 
-def _count_in_piece(slot: dict, m: dict, i: int, j: int, problems: list) -> None:
+def _count_in_piece(slot: dict, m: dict, i: int, j: int, problems: list,
+                    optional: bool = False, several: bool = False) -> None:
     """What a movement of a piece does each round: reps, a round-by-round
-    scheme, metres or seconds."""
+    scheme, metres or seconds. In an interval, an EMOM and an AMRAP of one
+    movement it may be left out: as many as the time allows."""
     scheme = _scheme(m.get('rep_scheme'))
     metres = _int(m.get('distance_m'), 1, 100000)
     seconds = _int(m.get('seconds'), 1, 36000)
@@ -235,8 +237,9 @@ def _count_in_piece(slot: dict, m: dict, i: int, j: int, problems: list) -> None
         slot['reps_per_round'] = reps
     elif isinstance(m.get('reps'), str) and m['reps'].strip():
         slot['notes'] = ' · '.join(p for p in (m['reps'].strip()[:40], slot.get('notes')) if p)
-    else:
-        problems.append(_problem('Say how many each round: reps, metres or seconds.', i, j, 'reps'))
+    elif not optional:
+        problems.append(_problem('In an AMRAP of several movements, say how many of each make a round.'
+                                 if several else 'Say how many each round: reps, metres or seconds.', i, j, 'reps'))
 
 
 def _block_slots(block: dict, i: int, problems: list, cat: dict) -> list[dict]:
@@ -290,7 +293,8 @@ def _block_slots(block: dict, i: int, problems: list, cat: dict) -> list[dict]:
                 slot['rest_sec'] = own_rest if own_rest is not None else rest
             if kind in GROUPED:
                 slot['group'] = {'id': lead_role, 'kind': kind}
-                if rest is not None and j == len(movements) - 1:
+                # Alternating sets rest between every set; a superset after the round.
+                if rest is not None and (kind == 'alternate' or j == len(movements) - 1):
                     slot['rest_sec'] = rest
             if intensity:
                 slot['intensity'] = intensity
@@ -322,10 +326,11 @@ def _block_slots(block: dict, i: int, problems: list, cat: dict) -> list[dict]:
             if intensity:
                 slot['intensity'] = intensity
         else:  # a piece
-            if not (kind == 'interval' and first and not any(
-                    m.get(k) for k in ('reps', 'rep_scheme', 'distance_m'))):
-                # An interval's own movement is its seconds of work.
-                _count_in_piece(slot, m, i, j, problems)
+            # An interval's or an EMOM's movement may be its seconds of work,
+            # and an AMRAP of one movement as many reps as the time allows.
+            _count_in_piece(slot, m, i, j, problems,
+                            optional=kind in ('interval', 'emom') or (kind == 'amrap' and len(movements) == 1),
+                            several=kind == 'amrap')
             if first:
                 rounds, minutes = _int(block.get('rounds'), 1, 200), _int(block.get('minutes'), 1, 600)
                 cap = _int(block.get('cap_min'), 1, 600)
@@ -334,6 +339,11 @@ def _block_slots(block: dict, i: int, problems: list, cat: dict) -> list[dict]:
                         problems.append(_problem('How many minutes is the AMRAP?', i, None, 'minutes'))
                     else:
                         slot['duration_sec'] = minutes * 60
+                    if len(movements) == 1 and not any(
+                            slot.get(k) for k in ('reps_per_round', 'rep_scheme', 'distance_m')):
+                        # One movement and no count ("max" or nothing): as
+                        # many reps as possible, scored in reps.
+                        slot['max_reps'] = True
                 elif kind == 'emom':
                     if not minutes:
                         problems.append(_problem('How many minutes is the EMOM?', i, None, 'minutes'))
@@ -374,6 +384,11 @@ def _block_slots(block: dict, i: int, problems: list, cat: dict) -> list[dict]:
         note = _text(block.get('note'))
         if note and 'notes' not in slots[0]:
             slots[0]['notes'] = note
+    after = _int(block.get('rest_after_sec'), 1, 3600)
+    if after and slots:
+        # On the step the block ends with: a piece's lead (its movements are
+        # one step), else the last slot.
+        slots[0 if piece else -1]['rest_after_sec'] = after
     return slots
 
 
@@ -382,6 +397,7 @@ def minutes_of(slots: list[dict]) -> int:
     total = 0.0
     for s in slots:
         kind, sets, rest = s['slot_type'], s.get('sets') or 1, s.get('rest_sec') or 0
+        total += s.get('rest_after_sec') or 0
         if kind == 'sets_reps':
             reps = s.get('reps') if isinstance(s.get('reps'), int) else 8
             total += sets * (reps * 4 + (rest or 60))
@@ -503,8 +519,10 @@ def from_archetype(arch: dict) -> dict:
         home = by_lead.get(parent or group or '')
         if home is not None and (parent or home['kind'] in GROUPED):
             home['movements'].append(_movement_of(slot, home['kind'], False))
-            if home['kind'] in GROUPED and slot.get('rest_sec') is not None:
+            if home['kind'] in GROUPED and slot.get('rest_sec') is not None and 'rest_sec' not in home:
                 home['rest_sec'] = slot['rest_sec']
+            if slot.get('rest_after_sec'):
+                home['rest_after_sec'] = slot['rest_after_sec']
             continue
         kind = _kind_of(slot)
         # The stage the role implies where none is written (a method's `push_up_finisher`).
@@ -537,6 +555,8 @@ def from_archetype(arch: dict) -> dict:
             block['rest_sec'] = slot['rest_sec']
         if slot.get('intensity'):
             block['intensity'] = slot['intensity']
+        if slot.get('rest_after_sec'):
+            block['rest_after_sec'] = slot['rest_after_sec']
         if piece and slot.get('notes'):
             block['note'] = slot['notes']
         if piece and slot.get('progress'):

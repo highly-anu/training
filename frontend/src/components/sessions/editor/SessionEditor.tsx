@@ -31,7 +31,7 @@ const field = 'h-9 rounded-md border border-input bg-background px-2 text-sm pla
 /** Where the focus goes after an edit, so the keyboard never loses its place. */
 type Focus =
   | { movement: string }
-  | { block: string; at: 'add' | 'part' | 'menu' }
+  | { block: string; at: 'add' | 'part' | 'menu' | 'after' }
   | { at: 'first' }
 
 function focusTarget(root: HTMLElement, want: Focus): HTMLElement | null {
@@ -48,6 +48,7 @@ function focusTarget(root: HTMLElement, want: Focus): HTMLElement | null {
     if (!block) return first()
     const menu = block.querySelector<HTMLElement>('[data-focus="menu"]')
     if (want.at === 'add') return block.querySelector<HTMLElement>('input[role="combobox"]') ?? menu
+    if (want.at === 'after') return block.querySelector<HTMLElement>('[data-focus="after"] input') ?? menu
     return block.querySelector<HTMLElement>(`[data-focus="${want.at}"]`) ?? menu
   }
   return first()
@@ -202,6 +203,10 @@ export function SessionEditor({
         focusOn({ block: id, at: 'add' })
       },
       nudgeMovement: (uid, by) => change((d) => nudgeMovement(d, id, uid, by)),
+      restAfter: () => {
+        change((d) => updateBlock(d, id, { rest_after_sec: 60 }))
+        focusOn({ block: id, at: 'after' })
+      },
     }
   }
 
