@@ -158,8 +158,8 @@ function MovementRow({ block, movement, index, name, actions, problems, exercise
                 onChange={(text) => set({ reps: /^\d+$/.test(text.trim()) ? Number(text) : text })} />
             }
             if (field === 'count') {
-              // Left out, it is as many as the time allows: an interval's, an EMOM's, a lone AMRAP movement's.
-              const maxOk = block.kind === 'interval' || (block.kind === 'amrap' && block.movements.length === 1)
+              // Left out, it is as many as the work allows: an interval's, an EMOM's.
+              const maxOk = block.kind === 'interval'
               return <TextField key={field} label={label} className="w-28" placeholder={maxOk ? 'max, or 10' : '10, 21-15-9, 400 m'} invalid={bad('reps')}
                 value={countText(movement)} onChange={(text) => actions.replaceMovement(movement.uid, withCount(movement, text))} />
             }

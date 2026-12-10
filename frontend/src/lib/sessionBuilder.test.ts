@@ -225,6 +225,13 @@ describe('EMOM / intervals', () => {
     expect(wire({ kind: 'interval', rounds: 8, work_sec: 60, rest_sec: 30 }).kind).toBe('interval')
     expect(wire({ kind: 'interval', rounds: 8, work_sec: 60, rest_sec: 0, rest_until_hr_pct: 70 }).kind).toBe('interval')
   })
+  it('offers max reps as a kind of its own: one exercise, its minutes, no count', () => {
+    expect(KIND_ORDER).toContain('max_reps')
+    expect(BLOCK_KINDS.max_reps.movement).not.toContain('count')
+    expect(BLOCK_KINDS.amrap.movement).toContain('count')
+    const block = insertBlock(emptyDraft(), blockFor(pullUp, 'main', 'max_reps'), 'main').blocks[0]
+    expect([block.kind, block.minutes, block.movements[0].reps]).toEqual(['max_reps', 1, undefined])
+  })
   it('names each rest for what it is', () => {
     expect(BLOCK_KINDS.alternate.labels?.rest_sec).toBe('Rest between sets (s)')
     expect(BLOCK_KINDS.superset.labels?.rest_sec).toBe('Rest after each round (s)')

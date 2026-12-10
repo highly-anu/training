@@ -57,6 +57,9 @@ KINDS: dict[str, tuple[str, bool, int | None]] = {
     'alternate': ('sets_reps', False, None),
     'rounds': ('rounds_for_time', True, None),
     'amrap': ('amrap', True, None),
+    # One exercise, as many reps as the minutes allow (a Fight Gone Bad
+    # station): an amrap slot marked `max_reps`, scored in reps, no count.
+    'max_reps': ('amrap', False, 1),
     'emom': ('emom', True, None),
     'for_time': ('for_time', True, None),
     'interval': ('emom', True, None),
@@ -230,11 +233,10 @@ def _weight(slot: dict, m: dict) -> None:
         slot['notes'] = note
 
 
-def _count_in_piece(slot: dict, m: dict, i, j: int, problems: list,
-                    optional: bool = False, several: bool = False) -> None:
+def _count_in_piece(slot: dict, m: dict, i, j: int, problems: list, optional: bool = False) -> None:
     """What a movement of a piece does each round: reps, a round-by-round
-    scheme, metres or seconds. In an interval, an EMOM and an AMRAP of one
-    movement it may be left out: as many as the time allows."""
+    scheme, metres or seconds. In an interval and an EMOM it may be left out:
+    as many as the time allows."""
     scheme = _scheme(m.get('rep_scheme'))
     metres = _int(m.get('distance_m'), 1, 100000)
     seconds = _int(m.get('seconds'), 1, 36000)
@@ -250,8 +252,7 @@ def _count_in_piece(slot: dict, m: dict, i, j: int, problems: list,
     elif isinstance(m.get('reps'), str) and m['reps'].strip():
         slot['notes'] = ' · '.join(p for p in (m['reps'].strip()[:40], slot.get('notes')) if p)
     elif not optional:
-        problems.append(_problem('In an AMRAP of several movements, say how many of each make a round.'
-                                 if several else 'Say how many each round: reps, metres or seconds.', i, j, 'reps'))
+        problems.append(_problem('Say how many each round: reps, metres or seconds.', i, j, 'reps'))
 
 
 def _block_slots(block: dict, i: int, problems: list, cat: dict,
@@ -321,6 +322,15 @@ def _block_slots(block: dict, i: int, problems: list, cat: dict,
             slot.update({'sets': sets, **({'hold_seconds': seconds} if seconds else {})})
             if rest is not None:
                 slot['rest_sec'] = rest
+        elif kind == 'max_reps':
+            minutes = _int(block.get('minutes'), 1, 600)
+            if not minutes:
+                problems.append(_problem('How many minutes?', at, None, 'minutes'))
+            else:
+                slot['duration_sec'] = minutes * 60
+            slot['max_reps'] = True
+            if intensity:
+                slot['intensity'] = intensity
         elif kind in ('timed', 'practice'):
             minutes = _int(block.get('minutes'), 1, 600)
             if not minutes:
@@ -342,11 +352,10 @@ def _block_slots(block: dict, i: int, problems: list, cat: dict,
             if intensity:
                 slot['intensity'] = intensity
         else:  # a piece
-            # An interval's or an EMOM's movement may be its seconds of work,
-            # and an AMRAP of one movement as many reps as the time allows.
-            _count_in_piece(slot, m, at, j, problems,
-                            optional=kind in ('interval', 'emom') or (kind == 'amrap' and len(movements) == 1),
-                            several=kind == 'amrap')
+            # An interval's or an EMOM's movement may be its seconds of work;
+            # an AMRAP's counts make its round (one exercise as many reps as
+            # the time allows is a `max_reps` block).
+            _count_in_piece(slot, m, at, j, problems, optional=kind in ('interval', 'emom'))
             if first:
                 rounds, minutes = _int(block.get('rounds'), 1, 200), _int(block.get('minutes'), 1, 600)
                 cap = _int(block.get('cap_min'), 1, 600)
@@ -355,11 +364,6 @@ def _block_slots(block: dict, i: int, problems: list, cat: dict,
                         problems.append(_problem('How many minutes is the AMRAP?', at, None, 'minutes'))
                     else:
                         slot['duration_sec'] = minutes * 60
-                    if len(movements) == 1 and not any(
-                            slot.get(k) for k in ('reps_per_round', 'rep_scheme', 'distance_m')):
-                        # One movement and no count ("max" or nothing): as
-                        # many reps as possible, scored in reps.
-                        slot['max_reps'] = True
                 elif kind == 'emom':
                     if not minutes:
                         problems.append(_problem('How many minutes is the EMOM?', at, None, 'minutes'))
@@ -583,6 +587,8 @@ def _kind_of(slot: dict) -> str:
         return (slot.get('group') or {}).get('kind') or 'sets'
     if t == 'emom':
         return 'interval' if slot.get('work_sec') else 'emom'
+    if t == 'amrap' and slot.get('max_reps'):
+        return 'max_reps'
     return {'rounds_for_time': 'rounds', 'amrap': 'amrap', 'for_time': 'for_time', 'time_domain': 'timed',
             'distance': 'distance', 'static_hold': 'hold', 'skill_practice': 'practice'}.get(t, 'sets')
 
@@ -657,7 +663,7 @@ def _blocks_of(slots: list[dict]) -> list[dict]:
             block['rounds'] = slot.get('sets')
             if slot.get('rest_sec') is not None:
                 block['rest_sec'] = slot['rest_sec']
-        elif kind in ('amrap', 'emom', 'timed', 'practice'):
+        elif kind in ('amrap', 'emom', 'timed', 'practice', 'max_reps'):
             block['minutes'] = minutes
         elif kind == 'interval':
             block.update({'rounds': slot.get('sets') or slot.get('rounds'), 'work_sec': slot.get('work_sec'),

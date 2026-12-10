@@ -2688,8 +2688,8 @@ sessions, the archetype detail and the session panel.
   ("Superset", "Alternate sets").
 - **A rest after a block** (`restAfter`, "Then 3 min rest") is a quiet line between it and
   the next block, under a group's bracket when the block closes one.
-- **Max reps.** An AMRAP of one movement and no count reads "Max reps in 1 min", with no
-  loop back to the top: it is scored in reps, not rounds.
+- **Max reps.** A max-reps block reads "Max reps in 1 min", with no loop back to the top:
+  it is scored in reps, not rounds.
 - **Rounds of blocks** (`container`, the same on each block inside) sit in one quiet box
   headed by the server's words ("3 rounds · 1 min rest between", "For time · 1 h cap"), a
   superset's bracket inside it, its rest after under it.
@@ -2814,8 +2814,9 @@ pushes, so Back closes it) through `SessionEditHost`, which Explore mounts.
   library column. The focus opens on the search.
 - **Each kind asks only what it needs.** EMOM and intervals are one kind, *EMOM /
   intervals*: work, rest and rounds, a count optional on each movement (left out, as many
-  as the work allows); a minute's work with no rest is sent as an EMOM. A lone AMRAP
-  movement may leave its count out (max reps). Alternating sets name their rest *between
+  as the work allows); a minute's work with no rest is sent as an EMOM. An AMRAP's counts
+  make its round; *Max reps* is a kind of its own — one exercise, its minutes, no count (a
+  Fight Gone Bad station). Alternating sets name their rest *between
   sets*, a superset *after each round*; Distance and Hold take a weight. Any block's menu
   has *Rest after this block*, which shows the field with the focus in it.
 - **Rounds of blocks.** A block's menu has *Repeat in rounds*: the block becomes the first

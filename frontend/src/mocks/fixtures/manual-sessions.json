@@ -285,7 +285,7 @@
       "rest_sec": 30
      },
      {
-      "kind": "amrap",
+      "kind": "max_reps",
       "stage": "main",
       "movements": [
        {
@@ -1005,7 +1005,7 @@
       "note": "Count every rep.",
       "blocks": [
        {
-        "kind": "amrap",
+        "kind": "max_reps",
         "movements": [
          {
           "exercise_id": "wall_ball",
@@ -1015,7 +1015,7 @@
         "minutes": 1
        },
        {
-        "kind": "amrap",
+        "kind": "max_reps",
         "movements": [
          {
           "exercise_id": "box_jump"
@@ -1024,7 +1024,7 @@
         "minutes": 1
        },
        {
-        "kind": "amrap",
+        "kind": "max_reps",
         "movements": [
          {
           "exercise_id": "push_press",
@@ -1034,7 +1034,7 @@
         "minutes": 1
        },
        {
-        "kind": "amrap",
+        "kind": "max_reps",
         "movements": [
          {
           "exercise_id": "row_easy"

@@ -2417,9 +2417,10 @@ with the program builder; per-set weights are later; existing exercises only.
   not be saved (the validator wants twenty minutes of room; on master since 24.2).
 
 - **24.6 Workout forms — on the server and the web, the clients' half to come.** Each block
-  kind asks only what it needs (2026-12-10): a count is optional in an EMOM, an interval and
-  an AMRAP of one movement, which is max reps (`max_reps`: a timed step on the watches,
-  scored in reps); EMOM and intervals are one kind in the editor; alternating sets rest
+  kind asks only what it needs (2026-12-10): a count is optional in an EMOM and an interval;
+  an AMRAP keeps its counts (they make the round) and *Max reps* is a kind of its own — one
+  exercise, its minutes, no count (`max_reps`: a timed step on the watches, scored in reps);
+  EMOM and intervals are one kind in the editor; alternating sets rest
   between sets; Distance and Hold take a weight; any block may rest after it
   (`rest_after_sec`). *Rounds of blocks* (`repeat`): blocks done for their rounds, one level
   deep — Fight Gone Bad, Murph — written as a `repeat` on each slot inside, carried in the
