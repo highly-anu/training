@@ -291,6 +291,24 @@ class Sessions(unittest.TestCase):
                          ('Max reps in 1 min', None, {'seconds': 90, 'text': 'Then 1 min 30 s rest'}))
         self.assertEqual(sb.for_archetype(arch(written))[0]['headline'], 'Max reps in 1 min')
 
+    def test_rounds_of_blocks(self):
+        rounds = {'id': 'r', 'rounds': 3, 'rest_sec': 60, 'rest_after_sec': 120}
+        blocks = sb.for_archetype(arch(slot('a', 'amrap', duration_sec=60, max_reps=True, repeat=rounds),
+                                       slot('b', 'amrap', duration_sec=60, max_reps=True, repeat=rounds),
+                                       slot('c', sets=3, reps=5)))
+        self.assertEqual([(b['container'] or {}).get('headline') for b in blocks],
+                         ['3 rounds · 1 min rest between'] * 2 + [None])
+        self.assertEqual(blocks[0]['container']['restAfter'], {'seconds': 120, 'text': 'Then 2 min rest'})
+        raced = sb.for_archetype(arch(slot('d', 'distance', distance_m=1600,
+                                           repeat={'id': 'm', 'rounds': 1, 'for_time': True, 'time_cap_sec': 3600})))
+        self.assertEqual(raced[0]['container']['headline'], 'For time · 1 h cap')
+        # In a program the load carries it.
+        from src.progression import calculate_load
+        load = calculate_load({'id': 'wall_ball'}, slot('a', 'amrap', duration_sec=60, max_reps=True, repeat=rounds),
+                              'as_written', 1, 'build', 'intermediate', False)
+        b = sb.for_session({'exercises': [assignment('a', 'amrap', load, 'Wall ball')]})[0]
+        self.assertEqual(b['container']['rounds'], 3)
+
     def test_derived_on_read_never_stored(self):
         weeks = [{'week_number': 1, 'schedule': {'Monday': [dict(self.SESSION)], 'Tuesday': []}}]
         served = sb.with_blocks(weeks)
@@ -362,12 +380,21 @@ def fixture() -> dict:
     emom = arch(slot('emom', 'emom', rounds=20, reps_per_round=5), slot('row', sets=3, reps='10 each side', rest_sec=45))
     fran = arch(slot('fran', 'for_time', rep_scheme=[21, 15, 9], rounds=3, load='43 kg'),
                 child('fran_2', 'fran', rep_scheme=[21, 15, 9]))
+    rounds = {'id': 'fgb', 'rounds': 3, 'rest_sec': 60, 'rest_after_sec': 120}
+    fgb = arch(slot('wall_ball', 'amrap', duration_sec=60, max_reps=True, repeat=rounds),
+               slot('box_jump', 'amrap', duration_sec=60, max_reps=True, repeat=rounds),
+               slot('front_squat', sets=1, reps=10, group={'id': 'p', 'kind': 'superset'}, repeat=rounds),
+               slot('row', sets=1, reps=10, rest_sec=30, group={'id': 'p', 'kind': 'superset'}, repeat=rounds),
+               slot('walk', 'time_domain', duration_minutes=5, stage='cooldown'))
     stations = arch(slot('wall_ball', 'amrap', duration_sec=60, max_reps=True, rest_after_sec=60),
                     slot('row_station', 'amrap', duration_sec=60, max_reps=True))
     return {'complex': sb.for_archetype(complex_, pools), 'ladders': sb.for_archetype(ladders),
             'pyramid': sb.for_archetype(pyramid), 'emom': sb.for_archetype(emom),
             'fran': sb.for_archetype(fran, {'fran': _pool('Thruster'), 'fran_2': _pool('Pull-up')}),
-            'stations': sb.for_archetype(stations, {'wall_ball': _pool('Wall ball'), 'row_station': _pool('Row')})}
+            'stations': sb.for_archetype(stations, {'wall_ball': _pool('Wall ball'), 'row_station': _pool('Row')}),
+            'rounds': sb.for_archetype(fgb, {'wall_ball': _pool('Wall ball'), 'box_jump': _pool('Box jump'),
+                                             'front_squat': _pool('Front squat'), 'row': _pool('Ring row'),
+                                             'walk': _pool('Walk')})}
 
 
 class WebFixture(unittest.TestCase):

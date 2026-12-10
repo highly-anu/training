@@ -31,7 +31,7 @@ final class WorkoutSessionState: ObservableObject {
         didSet {
             if let left = Self.stepLeft(oldValue, for: phase, windowSec: windowSeconds(oldValue.exerciseIndex)),
                let exercises = session?.exercises, exercises.indices.contains(left.index) {
-                recordOutcome(exercises[left.index].exerciseId, rounds: left.rounds, durationSec: left.durationSec)
+                recordOutcome(exercises[left.index].logKey, rounds: left.rounds, durationSec: left.durationSec)
             }
             noteStep(phase.exerciseIndex)
         }
@@ -181,6 +181,9 @@ final class WorkoutSessionState: ObservableObject {
     /// The rest running now follows a step's last set: when it ends, the
     /// next step comes up (the Garmin's advanceAfterRest).
     var restAdvances = false
+    /// The step whose rest after it (`restAfterSec`) has run or is running:
+    /// moving on past it rests once.
+    var restedAfter: Int? = nil
     /// The rest running now, whole: its ring's full circle (+30 s grows it).
     @Published var restTotalSec = 0
     /// The coming sets' reps, weight and RPE, as Set Next or Edit Set left
@@ -255,7 +258,7 @@ final class WorkoutSessionState: ObservableObject {
         currentSetStartOffset = nil
         showOvertimePrompt = false
         stepWindows = [:]; currentStep = nil
-        sideIsLeft = true; holdStartedAt = nil; clockStarts = [:]; restAdvances = false
+        sideIsLeft = true; holdStartedAt = nil; clockStarts = [:]; restAdvances = false; restedAfter = nil
         workingSets = [:]; metronomeOn = true
         countInTask?.cancel(); countInTask = nil; countIn = nil
     }
@@ -306,11 +309,20 @@ final class WorkoutSessionState: ObservableObject {
         endRest(exerciseIndex: exerciseIndex, completedSet: completedSet)
     }
 
-    /// The next set — or, after a step's last set, the next step.
+    /// The next set — or, after a step's last set, the next step: a timed
+    /// step after a timed step's rest after it starts at once, as it would
+    /// have without the rest (a station of rounds of blocks).
     private func endRest(exerciseIndex: Int, completedSet: Int) {
         if restAdvances {
             restAdvances = false
-            advance(to: indexAfter(exerciseIndex))
+            let next = indexAfter(exerciseIndex)
+            if restedAfter == exerciseIndex, let exercises = session?.exercises, exercises.indices.contains(next),
+               exercises[exerciseIndex].durationMinutes != nil, exercises[next].durationMinutes != nil {
+                isTimerPaused = false
+                phase = .timedWork(exerciseIndex: next, secondsElapsed: 0)
+            } else {
+                advance(to: next)
+            }
         } else {
             currentSetStartOffset = elapsedSeconds
             phase = .active(exerciseIndex: exerciseIndex, setIndex: completedSet + 1)
@@ -410,15 +422,15 @@ final class WorkoutSessionState: ObservableObject {
     /// analytics read reps and holds), a clock or rounds as its outcome.
     func setResult(_ ex: WatchExercise, value: Double) {
         switch ex.standard?.result {
-        case "duration": recordOutcome(ex.exerciseId, durationSec: Int(value.rounded()))
-        case "rounds":   recordOutcome(ex.exerciseId, rounds: Int(value.rounded()))
-        case "distance": recordOutcome(ex.exerciseId, distanceKm: value)
+        case "duration": recordOutcome(ex.logKey, durationSec: Int(value.rounded()))
+        case "rounds":   recordOutcome(ex.logKey, rounds: Int(value.rounded()))
+        case "distance": recordOutcome(ex.logKey, distanceKm: value)
         case "hold":
-            setLogs[ex.exerciseId] = [WatchSetLog(setIndex: 0, repsActual: nil, weightKg: ex.weightKg, rpe: nil,
+            setLogs[ex.logKey] = [WatchSetLog(setIndex: 0, repsActual: nil, weightKg: ex.weightKg, rpe: nil,
                                                   completed: true, durationSeconds: Int(value.rounded()),
                                                   startOffset: nil, endOffset: nil)]
         default:
-            setLogs[ex.exerciseId] = [WatchSetLog(setIndex: 0, repsActual: Int(value.rounded()), weightKg: ex.weightKg,
+            setLogs[ex.logKey] = [WatchSetLog(setIndex: 0, repsActual: Int(value.rounded()), weightKg: ex.weightKg,
                                                   rpe: nil, completed: true, durationSeconds: nil,
                                                   startOffset: nil, endOffset: nil)]
         }
@@ -427,7 +439,7 @@ final class WorkoutSessionState: ObservableObject {
     /// A count step's reps entered at the end: the step's one set, as a
     /// timed test's reps are (the rate reads them over the step's seconds).
     func setCount(_ ex: WatchExercise, reps: Int) {
-        setLogs[ex.exerciseId] = [WatchSetLog(setIndex: 0, repsActual: reps, weightKg: ex.weightKg, rpe: nil,
+        setLogs[ex.logKey] = [WatchSetLog(setIndex: 0, repsActual: reps, weightKg: ex.weightKg, rpe: nil,
                                               completed: true, durationSeconds: nil,
                                               startOffset: nil, endOffset: nil)]
     }
@@ -441,6 +453,7 @@ final class WorkoutSessionState: ObservableObject {
     /// also counted the time spent on the previous screen (its
     /// `durationSeconds` is start → logger open).
     func advance(to exerciseIndex: Int) {
+        if let from = phase.exerciseIndex, restAfterStep(from, to: exerciseIndex) { return }
         currentSetStartOffset = elapsedSeconds
         sideIsLeft = true
         holdStartedAt = nil
@@ -466,10 +479,32 @@ final class WorkoutSessionState: ObservableObject {
         play(.success)
     }
 
+    /// A step's rest after it (`restAfterSec`: the rest between rounds of
+    /// blocks, a block's rest after it), in place of moving on from `from` to
+    /// the step after it — once; what the step produced is kept first. True
+    /// when the rest started.
+    func restAfterStep(_ from: Int, to target: Int) -> Bool {
+        guard restedAfter != from, let exercises = session?.exercises, exercises.indices.contains(from),
+              let rest = exercises[from].restAfterSec, rest > 0,
+              target == indexAfter(from), target < exercises.count else { return false }
+        if case .resting = phase { return false }
+        if let left = Self.stepLeft(phase, for: .sessionComplete, windowSec: windowSeconds(from)) {
+            recordOutcome(exercises[from].logKey, rounds: left.rounds, durationSec: left.durationSec)
+        }
+        restedAfter = from
+        restAdvances = true
+        restTotalSec = rest
+        phase = .resting(exerciseIndex: from, completedSet: max(0, (setLogs[exercises[from].logKey]?.count ?? 1) - 1),
+                         secondsRemaining: rest)
+        return true
+    }
+
     /// Called by the master ticker when the next exercise is also timed — skips the
-    /// intermediate .active state so the next timer starts immediately.
+    /// intermediate .active state so the next timer starts immediately (after
+    /// the step's rest after it, when it has one).
     func autoAdvanceToNextTimedWork(currentExerciseId: String, nextIndex: Int) {
         markExerciseComplete(id: currentExerciseId)
+        if let from = phase.exerciseIndex, restAfterStep(from, to: nextIndex) { return }
         isTimerPaused = false
         phase = .timedWork(exerciseIndex: nextIndex, secondsElapsed: 0)
         play(.start)

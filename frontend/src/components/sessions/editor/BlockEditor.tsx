@@ -3,7 +3,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { ArrowLeftRight, ChevronDown, ChevronUp, GripVertical, MoreHorizontal, Trash2 } from 'lucide-react'
 import type { Exercise } from '@/api/types'
 import {
-  BLOCK_KINDS, FIELD_LABELS, INTENSITY_LABELS, KIND_ORDER, LOAD_INTENSITIES, STAGES, ZONE_INTENSITIES, countText, withCount,
+  BLOCK_KINDS, FIELD_LABELS, INNER_KIND_ORDER, INTENSITY_LABELS, KIND_ORDER, LOAD_INTENSITIES, STAGES, ZONE_INTENSITIES, countText, withCount,
   type BlockKind, type BlockStage, type BuilderProblem, type DraftBlock, type DraftMovement, type ProgressField,
   type ProgressRule, similarExercises,
 } from '@/lib/sessionBuilder'
@@ -32,10 +32,18 @@ export interface BlockActions {
   nudgeMovement: (uid: string, by: -1 | 1) => void
   /** A rest after the block: the field shown, the focus in it. */
   restAfter: () => void
+  /** The block made the first of new rounds of blocks. */
+  wrap: () => void
+  /** A block inside rounds of blocks taken out, after them. */
+  moveOut: () => void
+  /** Rounds of blocks undone, their blocks in their place. */
+  unwrap: () => void
+  /** A new block of a kind inside rounds of blocks. */
+  addInside: (kind: BlockKind) => void
 }
 
 const STEP: Partial<Record<string, number>> = { start_kg: 2.5, add_kg: 0.5, rest_sec: 15, rest_after_sec: 15, work_sec: 5, hold_sec: 5, add_sec: 5, distance_m: 50, add_m: 50 }
-const iconButton = 'rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30'
+export const iconButton = 'rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30'
 const textInput = 'h-9 rounded-md border border-input bg-background px-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 function TextField({ label, value, onChange, placeholder, invalid, className }: {
@@ -51,7 +59,7 @@ function TextField({ label, value, onChange, placeholder, invalid, className }: 
   )
 }
 
-function Choice({ label, value, onChange, children, className, focusKey }: {
+export function Choice({ label, value, onChange, children, className, focusKey }: {
   label: string; value: string; onChange: (value: string) => void; children: ReactNode; className?: string
   /** The name the builder finds it by, to put the focus back after a move. */
   focusKey?: string
@@ -173,10 +181,12 @@ function MovementRow({ block, movement, index, name, actions, problems, exercise
 }
 
 /** One block of the session: its kind, its numbers, its exercises. Takes a dropped exercise. */
-export function BlockEditor({ block, index, exercises, catalog, actions, problems, canEarlier, canLater, onMenuClosed }: {
+export function BlockEditor({ block, index, inside, exercises, catalog, actions, problems, canEarlier, canLater, onMenuClosed }: {
   block: DraftBlock
   /** Its place in the session, which is how the server names it in a problem. */
   index: number
+  /** Its place inside rounds of blocks, when it is in them: its part is theirs, and it is never rounds itself. */
+  inside?: number
   exercises: Exercise[]
   catalog: Record<string, Exercise>
   actions: BlockActions
@@ -187,7 +197,7 @@ export function BlockEditor({ block, index, exercises, catalog, actions, problem
   onMenuClosed: (e: Event) => void
 }) {
   const spec = BLOCK_KINDS[block.kind]
-  const title = `${spec.label} ${index + 1}`
+  const title = `${spec.label} ${index + 1}${inside !== undefined ? `.${inside + 1}` : ''}`
   const { attributes, listeners, setNodeRef: dragRef, setActivatorNodeRef, isDragging } = useDraggable({
     id: `blk|${block.uid}`, data: { type: 'block', uid: block.uid, title },
   })
@@ -217,11 +227,13 @@ export function BlockEditor({ block, index, exercises, catalog, actions, problem
           </button>
         </Tip>
         <Choice label="Block" value={block.kind} onChange={(kind) => actions.setKind(kind as BlockKind)} className="w-40">
-          {KIND_ORDER.map((kind) => <option key={kind} value={kind}>{BLOCK_KINDS[kind].label}</option>)}
+          {(inside !== undefined ? INNER_KIND_ORDER : KIND_ORDER).map((kind) => <option key={kind} value={kind}>{BLOCK_KINDS[kind].label}</option>)}
         </Choice>
-        <Choice label="Part" value={block.stage} onChange={(stage) => actions.toStage(stage as BlockStage)} className="w-32" focusKey="part">
-          {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-        </Choice>
+        {inside === undefined && (
+          <Choice label="Part" value={block.stage} onChange={(stage) => actions.toStage(stage as BlockStage)} className="w-32" focusKey="part">
+            {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </Choice>
+        )}
         {intensities.length > 0 && (
           <Choice label="Intensity" value={block.intensity ?? ''} onChange={(v) => actions.update({ intensity: v || undefined })} className="w-32">
             <option value="">Not set</option>
@@ -241,6 +253,9 @@ export function BlockEditor({ block, index, exercises, catalog, actions, problem
             <DropdownMenuItem disabled={!canEarlier} onSelect={() => actions.nudge(-1)}>Move earlier</DropdownMenuItem>
             <DropdownMenuItem disabled={!canLater} onSelect={() => actions.nudge(1)}>Move later</DropdownMenuItem>
             <DropdownMenuItem disabled={showAfter} onSelect={() => { setAfterShown(true); actions.restAfter() }}>Rest after this block</DropdownMenuItem>
+            {inside === undefined
+              ? <DropdownMenuItem onSelect={actions.wrap}>Repeat in rounds</DropdownMenuItem>
+              : <DropdownMenuItem onSelect={actions.moveOut}>Move out of the rounds</DropdownMenuItem>}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={actions.remove}>Delete block</DropdownMenuItem>
           </DropdownMenuContent>

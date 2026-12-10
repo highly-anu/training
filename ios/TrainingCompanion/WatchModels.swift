@@ -909,6 +909,21 @@ struct WatchExercise: Codable, Hashable {
     /// then hand-to-hand swings): that movement's name; nil on every other step.
     var alternateName: String? = nil
 
+    /// Rounds of blocks the server wrote out (src/repeats.py): which round of
+    /// how many this step is, and of which rounds; nil on a step in none.
+    var round: Int? = nil
+    var rounds: Int? = nil
+    var repeatId: String? = nil
+    /// A rest after the step, before the next one: the rest between rounds
+    /// of blocks, or a block's rest after it.
+    var restAfterSec: Int? = nil
+
+    /// What the engine keeps the step's sets and outcome under: its exercise,
+    /// and in rounds of blocks its round too — the same exercise in round 2 is
+    /// another step with its own result. The upload merges them back
+    /// (`WatchLogKey`).
+    var logKey: String { WatchLogKey.key(exerciseId, round: round) }
+
     /// Its reps are counted by the athlete and entered at the end.
     var asksReps: Bool { standard == nil && (logs ?? []).contains("reps") }
 
@@ -919,7 +934,7 @@ struct WatchExercise: Codable, Hashable {
         case lastTime = "last", standard
         case category, movementPattern, bilateral, targetRpm, workSec, intervalRestSec, distanceM
         case repsPerRound, repScheme, packLoadKg, focus, parentSlotRole, bells, eachSide, switchAtSec, restUntilHr, screen
-        case logs, alternateName
+        case logs, alternateName, round, rounds, repeatId, restAfterSec
     }
 }
 
@@ -974,6 +989,63 @@ extension WatchExercise {
         screen = try? c.decodeIfPresent(String.self, forKey: .screen)
         logs = try? c.decodeIfPresent([String].self, forKey: .logs)
         alternateName = try? c.decodeIfPresent(String.self, forKey: .alternateName)
+        round = c.lenientInt(.round)
+        rounds = c.lenientInt(.rounds)
+        repeatId = try? c.decodeIfPresent(String.self, forKey: .repeatId)
+        restAfterSec = c.lenientInt(.restAfterSec)
+    }
+}
+
+/// A step's log key and its exercise again: `swing#2` is the swing's step in
+/// round 2 of rounds of blocks. Every round is kept apart while the workout
+/// runs and merged into its exercise for the server, each round a set
+/// (`WatchUpload.sessionLog`).
+nonisolated enum WatchLogKey {
+    static let mark: Character = "#"
+
+    static func key(_ exerciseId: String, round: Int?) -> String {
+        guard let round else { return exerciseId }
+        return "\(exerciseId)\(mark)\(round)"
+    }
+
+    /// The exercise and the round a key names (round nil: no rounds).
+    static func parse(_ key: String) -> (exerciseId: String, round: Int?) {
+        guard let at = key.lastIndex(of: mark), let round = Int(key[key.index(after: at)...]) else {
+            return (key, nil)
+        }
+        return (String(key[..<at]), round)
+    }
+
+    /// The rounds merged into their exercise, as the server keys a log: its
+    /// sets one after another, round by round (`setIndex` counted through
+    /// them, so round 2's set of a one-set step is set 1), its rounds,
+    /// seconds and km summed.
+    static func merged(sets: [String: [WatchSetLog]], outcomes: [String: WatchOutcome])
+        -> (sets: [String: [WatchSetLog]], outcomes: [String: WatchOutcome]) {
+        var outSets: [String: [WatchSetLog]] = [:]
+        let byExercise = Dictionary(grouping: sets.keys, by: { parse($0).exerciseId })
+        for (id, keys) in byExercise {
+            let ordered = keys.sorted { (parse($0).round ?? 0) < (parse($1).round ?? 0) }
+            var all: [WatchSetLog] = []
+            for key in ordered {
+                for log in sets[key] ?? [] {
+                    all.append(WatchSetLog(setIndex: all.count, repsActual: log.repsActual, weightKg: log.weightKg,
+                                           rpe: log.rpe, completed: log.completed, durationSeconds: log.durationSeconds,
+                                           startOffset: log.startOffset, endOffset: log.endOffset))
+                }
+            }
+            outSets[id] = keys.count == 1 && parse(keys[0]).round == nil ? sets[keys[0]] : all
+        }
+        var outOutcomes: [String: WatchOutcome] = [:]
+        for (key, o) in outcomes {
+            let id = parse(key).exerciseId
+            var m = outOutcomes[id] ?? WatchOutcome()
+            if let r = o.rounds { m.rounds = (m.rounds ?? 0) + r }
+            if let d = o.durationSec { m.durationSec = (m.durationSec ?? 0) + d }
+            if let k = o.distanceKm { m.distanceKm = (m.distanceKm ?? 0) + k }
+            outOutcomes[id] = m
+        }
+        return (outSets, outOutcomes)
     }
 }
 

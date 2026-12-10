@@ -76,7 +76,7 @@ extension WorkoutSessionState {
     func stepState(_ ex: WatchExercise, index: Int, screen: WatchScreen, now: Date? = nil) -> WatchStepState {
         let now = now ?? self.now
         var s = WatchStepState()
-        let logs = setLogs[ex.exerciseId] ?? []
+        let logs = setLogs[ex.logKey] ?? []
         // The working set: Set Next's or Edit Set's, else what the logger
         // last took, else the prescription.
         let working = workingSet(ex)
@@ -86,12 +86,12 @@ extension WorkoutSessionState {
         s.setsDone = logs.count
         if case let .resting(ei, _, _) = phase, ei == index { s.resting = true }
         s.sideIsLeft = sideIsLeft
-        s.rounds = outcomes[ex.exerciseId]?.rounds ?? 0
+        s.rounds = outcomes[ex.logKey]?.rounds ?? 0
         s.repsDone = logs.compactMap(\.repsActual).reduce(0, +)
         if case let .amrapRunning(ei, left) = phase, ei == index { s.capLeftSec = left }
         else { s.capLeftSec = (ex.timeMinutes ?? 0) * 60 }
         s.elapsedSec = clockElapsed(index, ex, now: now)
-        s.distanceKm = outcomes[ex.exerciseId]?.distanceKm ?? distanceMeters / 1000
+        s.distanceKm = outcomes[ex.logKey]?.distanceKm ?? distanceMeters / 1000
         if let started = holdStartedAt {
             s.holdRunning = true
             s.holdLeftSec = max(0, (ex.holdSeconds ?? 30) - Int(now.timeIntervalSince(started)))
@@ -127,8 +127,8 @@ extension WorkoutSessionState {
     /// The set the next log starts from: Set Next's or Edit Set's values,
     /// else the last logged set's, else the prescription's.
     func workingSet(_ ex: WatchExercise) -> WorkingSet {
-        if let w = workingSets[ex.exerciseId] { return w }
-        if let last = setLogs[ex.exerciseId]?.last {
+        if let w = workingSets[ex.logKey] { return w }
+        if let last = setLogs[ex.logKey]?.last {
             return WorkingSet(reps: last.repsActual ?? 0, weightKg: last.weightKg, rpe: last.rpe ?? ex.targetRpe)
         }
         return WorkingSet(reps: Int(ex.reps?.prefix { $0.isNumber } ?? "") ?? 0,
@@ -137,18 +137,18 @@ extension WorkoutSessionState {
 
     /// Set Next: the coming sets' reps, weight and RPE.
     func setNext(_ ex: WatchExercise, _ set: WorkingSet) {
-        workingSets[ex.exerciseId] = set
+        workingSets[ex.logKey] = set
     }
 
     /// Edit Set: corrects the last logged set and carries the values forward
     /// to the sets after it, as the Garmin's Strength does.
     func editLastSet(_ ex: WatchExercise, _ set: WorkingSet) {
-        guard var logs = setLogs[ex.exerciseId], let last = logs.popLast() else { return }
+        guard var logs = setLogs[ex.logKey], let last = logs.popLast() else { return }
         logs.append(WatchSetLog(setIndex: last.setIndex, repsActual: set.reps, weightKg: set.weightKg, rpe: set.rpe,
                                 completed: last.completed, durationSeconds: last.durationSeconds,
                                 startOffset: last.startOffset, endOffset: last.endOffset))
-        setLogs[ex.exerciseId] = logs
-        workingSets[ex.exerciseId] = set
+        setLogs[ex.logKey] = logs
+        workingSets[ex.logKey] = set
     }
 
     // MARK: - The primary button
@@ -165,10 +165,10 @@ extension WorkoutSessionState {
         case .stopHold:
             stopHold(index, ex, screen)
         case .logRound:
-            recordOutcome(ex.exerciseId, rounds: (outcomes[ex.exerciseId]?.rounds ?? 0) + 1)
+            recordOutcome(ex.logKey, rounds: (outcomes[ex.logKey]?.rounds ?? 0) + 1)
             play(.click)
         case .logRoundAndNext:
-            recordOutcome(ex.exerciseId, rounds: (outcomes[ex.exerciseId]?.rounds ?? 0) + 1)
+            recordOutcome(ex.logKey, rounds: (outcomes[ex.logKey]?.rounds ?? 0) + 1)
             finishStep(index, ex, screen)
         case .next:
             finishStep(index, ex, screen)
@@ -184,10 +184,10 @@ extension WorkoutSessionState {
         let held = max(0, Int(now.timeIntervalSince(started)))
         let end = elapsedSeconds
         holdStartedAt = nil
-        completeSet(WatchSetLog(setIndex: setLogs[ex.exerciseId]?.count ?? 0, repsActual: nil, weightKg: ex.weightKg,
+        completeSet(WatchSetLog(setIndex: setLogs[ex.logKey]?.count ?? 0, repsActual: nil, weightKg: ex.weightKg,
                                 rpe: nil, completed: true, durationSeconds: held,
                                 startOffset: max(0, end - held), endOffset: end),
-                    for: ex.exerciseId)
+                    for: ex.logKey)
         finishSet(index, ex, screen)
     }
 
@@ -196,10 +196,15 @@ extension WorkoutSessionState {
     /// Garmin's does.
     func finishSet(_ index: Int, _ ex: WatchExercise, _ screen: WatchScreen) {
         if WatchSpecText.sideTracked(ex, screen) { sideIsLeft.toggle() }
-        let done = setLogs[ex.exerciseId]?.count ?? 0
+        let done = setLogs[ex.logKey]?.count ?? 0
         let last = done >= WatchSpecText.setCount(ex, screen)
-        if last { markExerciseComplete(id: ex.exerciseId) }
-        let rest = WatchSteps.restSec(ex, screen)
+        if last { markExerciseComplete(id: ex.logKey) }
+        var rest = WatchSteps.restSec(ex, screen)
+        if last, let after = ex.restAfterSec, after > 0, indexAfter(index) < (session?.exercises.count ?? 0) {
+            // The rest after the step is the rest after its last set, once.
+            rest = max(rest, after)
+            restedAfter = index
+        }
         if last && (rest == 0 || indexAfter(index) >= (session?.exercises.count ?? 0)) {
             advance(to: indexAfter(index))
             return
@@ -214,21 +219,21 @@ extension WorkoutSessionState {
         let secs = clockElapsed(index, ex)
         switch screen.template {
         case .forTime:
-            recordOutcome(ex.exerciseId, durationSec: secs)
+            recordOutcome(ex.logKey, durationSec: secs)
         case .distance:
-            let km = outcomes[ex.exerciseId]?.distanceKm ?? (distanceMeters > 0 ? distanceMeters / 1000 : nil)
-            recordOutcome(ex.exerciseId, durationSec: secs, distanceKm: km)
+            let km = outcomes[ex.logKey]?.distanceKm ?? (distanceMeters > 0 ? distanceMeters / 1000 : nil)
+            recordOutcome(ex.logKey, durationSec: secs, distanceKm: km)
         case .rounds where ex.timeMinutes == nil:
-            recordOutcome(ex.exerciseId, durationSec: secs)
+            recordOutcome(ex.logKey, durationSec: secs)
         default:
             break
         }
         holdStartedAt = nil
         if case let .timedWork(ei, _) = phase, ei == index {
-            completeTimedWork(exerciseIndex: index, exerciseId: ex.exerciseId)
+            completeTimedWork(exerciseIndex: index, exerciseId: ex.logKey)
             return
         }
-        markExerciseComplete(id: ex.exerciseId)
+        markExerciseComplete(id: ex.logKey)
         advance(to: indexAfter(index))
         play(.success)
     }

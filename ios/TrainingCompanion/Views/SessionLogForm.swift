@@ -269,7 +269,7 @@ struct SessionLogForm: View {
     @ViewBuilder
     private func outcomeRows(_ index: Int) -> some View {
         let draft = drafts[index]
-        ForEach(draft.fields, id: \.self) { field in
+        ForEach(draft.fields.filter { !(draft.countsPerRound && ($0 == .reps || $0 == .seconds)) }, id: \.self) { field in
             HStack {
                 Text(field.label)
                 Spacer()
@@ -297,6 +297,21 @@ struct SessionLogForm: View {
                 .accessibilityLabel("\(draft.name) \(field.label)")
             }
             .monospacedDigit()
+        }
+        // In rounds of blocks, a station's reps (a hold's seconds) a round.
+        if draft.countsPerRound {
+            let label = draft.fields.contains(.reps) ? OutcomeField.reps.label : OutcomeField.seconds.label
+            ForEach(0..<draft.rounds, id: \.self) { k in
+                HStack {
+                    Text("\(label) · round \(k + 1)")
+                    Spacer()
+                    TextField("0", value: value(index, \.perRound[k]), format: .number).keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 96)
+                        .accessibilityLabel("\(draft.name) \(label), round \(k + 1)")
+                }
+                .monospacedDigit()
+            }
         }
     }
 

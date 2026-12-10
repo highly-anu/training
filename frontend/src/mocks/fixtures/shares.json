@@ -626,6 +626,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 min",
         "id": "movement_prep",
@@ -666,6 +667,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 × 3",
         "id": "primary_power_pull",
@@ -732,6 +734,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "4 × 5",
         "id": "overhead_press_power",
@@ -798,6 +801,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 8",
         "id": "posterior_chain_accessory",
@@ -1042,6 +1046,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 3",
         "id": "barbell_warm_up",
@@ -1108,6 +1113,7 @@
        {
         "again": "Start again every minute",
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "Every minute × 10",
         "id": "primary_emom_lift",
@@ -1173,6 +1179,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 5",
         "id": "accessory_pull",
@@ -1433,6 +1440,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "8 min",
         "id": "warm_up",
@@ -1493,6 +1501,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 20",
         "id": "squat_volume",
@@ -1539,6 +1548,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 20 m",
         "id": "locomotion_block",
@@ -1597,6 +1607,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 40 m",
         "id": "carry_finisher",
@@ -1788,6 +1799,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "1 h",
         "id": "aerobic_main",
@@ -1848,6 +1860,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "10 min",
         "id": "mobility_finisher",
@@ -1974,6 +1987,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 10",
         "id": "warm_up_swing",
@@ -2036,6 +2050,7 @@
        {
         "again": "Again, until the time is up",
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "40 min AMRAP",
         "id": "breathing_ladder",
@@ -2098,6 +2113,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "10 min",
         "id": "cool_down",
@@ -2318,6 +2334,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "4 × 6",
         "id": "barbell_complex_warm_up",
@@ -2384,6 +2401,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 × 3",
         "id": "primary_strength",
@@ -2450,6 +2468,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 × 6",
         "id": "core_skill_block",
@@ -2516,6 +2535,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 × 60 s hold",
         "id": "static_hold",
@@ -2578,6 +2598,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "2 km for time",
         "id": "conditioning_finisher",
@@ -3131,6 +3152,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 5",
         "id": "warm_up_mobility",
@@ -3173,6 +3195,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 × 5",
         "id": "primary_strength",
@@ -3235,6 +3258,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 × 2",
         "id": "loaded_step",
@@ -3281,6 +3305,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 × 60 s hold",
         "id": "shoulder_core_endurance",
@@ -3462,6 +3487,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "10 min",
         "id": "warm_up",
@@ -3506,6 +3532,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "2 km for time",
         "id": "row_2k",
@@ -3546,6 +3573,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "10 min",
         "id": "cool_down",
@@ -3662,6 +3690,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "10 min",
         "id": "warm_up_row",
@@ -3722,6 +3751,7 @@
        {
         "again": "Start again every 4 min 50 s",
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "Every 4 min 50 s × 6",
         "id": "row_interval",
@@ -3787,6 +3817,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "10 min",
         "id": "cool_down",
@@ -4015,6 +4046,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "10 × 5",
         "id": "tgu_volume",
@@ -4733,6 +4765,7 @@
      {
       "again": null,
       "cap": null,
+      "container": null,
       "group": null,
       "headline": "3 × 5",
       "id": "warm_up_mobility",
@@ -4770,6 +4803,7 @@
      {
       "again": null,
       "cap": null,
+      "container": null,
       "group": null,
       "headline": "5 × 5",
       "id": "primary_strength",
@@ -4807,6 +4841,7 @@
      {
       "again": null,
       "cap": null,
+      "container": null,
       "group": null,
       "headline": "5 × 2",
       "id": "loaded_step",
@@ -4844,6 +4879,7 @@
      {
       "again": null,
       "cap": null,
+      "container": null,
       "group": null,
       "headline": "5 × 60 s hold",
       "id": "shoulder_core_endurance",

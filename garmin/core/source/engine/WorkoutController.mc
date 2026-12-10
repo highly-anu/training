@@ -125,7 +125,8 @@ class WorkoutController {
 
     // setLogs: { exerciseId => [ {reps, weightKg, rpe} ] }
     hidden var _setLogs;
-    hidden var _outcomes;   // name -> { durationSec, distanceKm }: what a step produced that is not a set
+    hidden var _outcomes;   // log key -> { durationSec, distanceKm }: what a step produced that is not a set
+    hidden var _restedAfter = -1;   // the step whose rest after it has run (or is running)
     hidden var _exStartDistM;   // _distanceM when the current exercise became active
     hidden var _stepTimes;      // exercise index -> [exercise, start, end] in _elapsed seconds
     hidden var _resultDecision; // "save" | "dismiss" | null: the Results menu's answer
@@ -174,6 +175,7 @@ class WorkoutController {
         _metronome = true; _alert = null;
         _setLogs = {};
         _outcomes = {};
+        _restedAfter = -1;
         _exStartDistM = 0;
         _stepTimes = {};
         _resultDecision = null;
@@ -821,6 +823,10 @@ class WorkoutController {
             if (rest > 0) { startRest(rest, false); }
             return;
         }
+        // The rest after the step is the rest after its last set, once (the
+        // rest ends in nextExercise while RESTING, which starts no other).
+        var after = ex.restAfterSec();
+        if (after != null && after > rest && hasNextExercise()) { rest = after; }
         if (hasNextExercise() && rest > 0) { startRest(rest, true); return; }
         nextExercise();
     }
@@ -832,7 +838,9 @@ class WorkoutController {
         return (_lastLogIdx < arr.size()) ? arr[_lastLogIdx] : null;
     }
 
-    function lastSetName()   { return _lastLogName; }
+    // The exercise of the last logged set, as the athlete reads it; its log key.
+    function lastSetName()   { return (_lastLogName == null) ? null : WorkoutController.keyName(_lastLogName); }
+    function lastSetKey()    { return _lastLogName; }
     function lastSetNumber() { return _lastLogIdx + 1; }
 
     // Edit Set: replace the last logged set's values; the sets after it on the
@@ -844,7 +852,7 @@ class WorkoutController {
         set["weightKg"] = weightKg;
         set["rpe"] = rpe;
         var ex = currentExercise();
-        if (ex != null && ex.name().equals(_lastLogName)) {
+        if (ex != null && WorkoutController.logKey(ex).equals(_lastLogName)) {
             if (reps != null) { _editReps = reps; }
             _editWeight = weightKg;
             _editRpe = rpe;
@@ -854,7 +862,7 @@ class WorkoutController {
     // Sets logged for one exercise (the step list's "Now: 2/5").
     function setsDoneFor(ex) {
         if (ex == null) { return 0; }
-        var id = ex.name();
+        var id = WorkoutController.logKey(ex);
         return _setLogs.hasKey(id) ? _setLogs[id].size() : 0;
     }
 
@@ -862,8 +870,8 @@ class WorkoutController {
     // get-ups): an edited set counts what it logged, not the next set's reps.
     // An exercise prescribed without reps counts its sets.
     function repsDoneFor(ex) {
-        if (ex == null || !_setLogs.hasKey(ex.name())) { return 0; }
-        var arr = _setLogs[ex.name()];
+        if (ex == null || !_setLogs.hasKey(WorkoutController.logKey(ex))) { return 0; }
+        var arr = _setLogs[WorkoutController.logKey(ex)];
         if (ex.reps() == null) { return arr.size(); }
         var n = 0;
         for (var i = 0; i < arr.size(); i += 1) {
@@ -902,11 +910,32 @@ class WorkoutController {
     }
 
     hidden function exerciseNamed(name) {
+        name = WorkoutController.keyName(name);
         var list = _session.exercises();
         for (var i = 0; i < list.size(); i += 1) {
             if (name.equals(list[i].name())) { return list[i]; }
         }
         return null;
+    }
+
+    // What a step's sets and outcome are kept under: its name, and in rounds
+    // of blocks its round too ("Wall ball#2") — round 2 is another step with
+    // its own result. Wire.exercises merges the rounds into their exercise.
+    static function logKey(ex) {
+        var r = ex.round();
+        return (r == null) ? ex.name() : ex.name() + "#" + r.toString();
+    }
+
+    // The name a log key is kept under, without its round.
+    static function keyName(key) {
+        var at = key.find("#");
+        return (at == null) ? key : key.substring(0, at);
+    }
+
+    // A step's title where several are one exercise: "Wall ball · round 2".
+    static function stepTitle(ex) {
+        var r = ex.round();
+        return (r == null) ? ex.name() : ex.name() + " · round " + r.toString();
     }
 
     function calories()       { return _calories; }
@@ -1102,7 +1131,7 @@ class WorkoutController {
         Haptics.lap();
         var ex = currentExercise();
         if (ex == null) { return; }
-        _setLogs[ex.name()] = [ { "reps" => _amrapRounds, "weightKg" => null, "rpe" => null } ];
+        _setLogs[WorkoutController.logKey(ex)] = [ { "reps" => _amrapRounds, "weightKg" => null, "rpe" => null } ];
     }
 
     function emomRound()          { return _emomRound; }
@@ -1144,8 +1173,9 @@ class WorkoutController {
         // returned to keeps its first start.
         var start = _stepTimes.hasKey(_exIndex) ? _stepTimes[_exIndex][1] : _exStartSec;
         _stepTimes[_exIndex] = [ex, start, _elapsed];
-        if (_entered.hasKey(ex.name())) { return; }
-        var out = _outcomes.hasKey(ex.name()) ? _outcomes[ex.name()] : {};
+        var key = WorkoutController.logKey(ex);
+        if (_entered.hasKey(key)) { return; }
+        var out = _outcomes.hasKey(key) ? _outcomes[key] : {};
         // A clock, a timed block's seconds (a cadence is its reps over them)
         // and an interval's seconds.
         if (ex.isTemplate("for_time") || ex.isTemplate("timed") || ex.isTemplate("interval")) {
@@ -1158,7 +1188,7 @@ class WorkoutController {
         }
         var d = _distanceM - _exStartDistM;
         if ((ex.isTemplate("distance") || isLocomotion(ex)) && d > 0) { out["distanceKm"] = d / 1000.0; }
-        if (out.size() > 0) { _outcomes[ex.name()] = out; }
+        if (out.size() > 0) { _outcomes[key] = out; }
     }
 
     // The rounds of an interval step done when it was left: the current round,
@@ -1192,7 +1222,7 @@ class WorkoutController {
         var st = ex.standard();
         var kind = (st != null) ? st["result"] : null;
         if (kind == null) { return null; }
-        var name = ex.name();
+        var name = WorkoutController.logKey(ex);
         var o = _outcomes.hasKey(name) ? _outcomes[name] : {};
         if (kind.equals("duration")) { return o.hasKey("durationSec") ? o["durationSec"] : null; }
         if (kind.equals("distance")) { return o.hasKey("distanceKm") ? o["distanceKm"] : null; }
@@ -1228,7 +1258,7 @@ class WorkoutController {
     // step's durationSec.
     function setResult(ex, v) {
         var kind = ex.standard()["result"];
-        var name = ex.name();
+        var name = WorkoutController.logKey(ex);
         _entered[name] = true;
         if (kind.equals("duration") || kind.equals("distance")) {
             var o = _outcomes.hasKey(name) ? _outcomes[name] : {};
@@ -1269,15 +1299,15 @@ class WorkoutController {
 
     // The reps entered for a count step, or null before they are.
     function countValue(ex) {
-        var name = ex.name();
+        var name = WorkoutController.logKey(ex);
         if (!_entered.hasKey(name) || !_setLogs.hasKey(name) || _setLogs[name].size() == 0) { return null; }
         return _setLogs[name][0]["reps"];
     }
 
     // The count as the step's one set, as a timed test's reps are.
     function setCount(ex, v) {
-        _entered[ex.name()] = true;
-        _setLogs[ex.name()] = [ { "reps" => v, "weightKg" => ex.weightKg(), "rpe" => null } ];
+        _entered[WorkoutController.logKey(ex)] = true;
+        _setLogs[WorkoutController.logKey(ex)] = [ { "reps" => v, "weightKg" => ex.weightKg(), "rpe" => null } ];
     }
 
     // ── progression ────────────────────────────────────────────────────────────────    // ── progression ────────────────────────────────────────────────────────────────
@@ -1314,7 +1344,7 @@ class WorkoutController {
     function currentSetCount() {
         var ex = currentExercise();
         if (ex == null) { return 0; }
-        var id = ex.name();
+        var id = WorkoutController.logKey(ex);
         return _setLogs.hasKey(id) ? _setLogs[id].size() : 0;
     }
 
@@ -1322,7 +1352,7 @@ class WorkoutController {
     function logSet(reps, weightKg, rpe) {
         var ex = currentExercise();
         if (ex == null) { return; }
-        var id = ex.name();   // TODO: prefer a stable exerciseId; backend keys by it.
+        var id = WorkoutController.logKey(ex);   // Wire.exercises keys the upload by exercise id
         if (!_setLogs.hasKey(id)) { _setLogs[id] = []; }
         _setLogs[id].add({ "reps" => reps, "weightKg" => weightKg, "rpe" => rpe });
         _lastLogName = id;
@@ -1396,9 +1426,23 @@ class WorkoutController {
         return [ex.name(), Steps.preview(ex)];
     }
 
-    // Advance to the next exercise (or finish).
+    // Advance to the next exercise (or finish) — after the step's rest after
+    // it (`restAfterSec`: the rest between rounds of blocks, a block's rest
+    // after it), which runs once, with what the step produced kept first.
     function nextExercise() {
-        noteStepEnd(currentExercise());
+        var cur = currentExercise();
+        if (_restedAfter != _exIndex) {
+            noteStepEnd(cur);
+            var after = (cur != null) ? cur.restAfterSec() : null;
+            if (after != null && after > 0 && hasNextExercise() && _state != RESTING) {
+                _restedAfter = _exIndex;
+                startRest(after, true);
+                Haptics.restOver();
+                queueAlert("Rest", Text.mmss(after));
+                return;
+            }
+        }
+        _restedAfter = -1;
         _exIndex += 1;
         // Skip component movements already folded into the AMRAP screen above —
         // they are part of that round, not separate exercises to work through.

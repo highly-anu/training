@@ -217,6 +217,7 @@ def _extra_checks(data: dict, schema_filename: str, path: str | None = None) -> 
             rounds = slot.get('rounds') or rounds_of.get(slot.get('parent_slot_role'))
             if rounds and rounds != len(scheme):
                 errors.append(f"slot '{slot.get('role')}': rep_scheme {scheme} in {rounds} rounds")
+        errors.extend(_repeat_errors(data.get('slots') or []))
 
     if schema_filename == 'benchmark.schema.json':
         # A standard's `derived_from` lifts link it to every program that
@@ -459,6 +460,35 @@ def _package_standards_errors(data: dict, schema: dict, path: str) -> list[str]:
         if item['id'] in with_commons or item['id'].startswith('cell_'):
             errors.append(f"{where}: the commons already define '{item['id']}' (data/benchmarks/); "
                           'a package standard needs an id of its own')
+    return errors
+
+
+def _repeat_errors(slots: list) -> list[str]:
+    """Rounds of blocks (a slot's `repeat`): its slots are consecutive, carry
+    the same object, and a piece's movements are in their piece's rounds."""
+    errors: list[str] = []
+    seen: dict = {}
+    closed: set = set()
+    previous = None
+    by_role = {s.get('role'): s for s in slots if isinstance(s, dict)}
+    for slot in slots:
+        if not isinstance(slot, dict):
+            continue
+        rep = slot.get('repeat') if isinstance(slot.get('repeat'), dict) else None
+        rid = rep.get('id') if rep else None
+        if previous and previous != rid:
+            closed.add(previous)
+        if rid:
+            if rid in closed:
+                errors.append(f"slot '{slot.get('role')}': repeat '{rid}' is not one run of slots")
+            elif rid in seen and seen[rid] != rep:
+                errors.append(f"slot '{slot.get('role')}': repeat '{rid}' differs from its first slot's")
+            seen.setdefault(rid, rep)
+        parent = by_role.get(slot.get('parent_slot_role'))
+        if parent is not None and (parent.get('repeat') or None) != (rep or None):
+            errors.append(f"slot '{slot.get('role')}': not in the same rounds as its piece "
+                          f"'{slot.get('parent_slot_role')}'")
+        previous = rid
     return errors
 
 

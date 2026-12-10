@@ -254,7 +254,7 @@ struct PlayerHeader: View {
             HStack(spacing: 3) {
                 ForEach(steps, id: \.self) { i in
                     Capsule()
-                        .fill(engine.completedExerciseIds.contains(session.exercises[i].exerciseId) ? tint
+                        .fill(engine.completedExerciseIds.contains(session.exercises[i].logKey) ? tint
                               : i == index ? tint.opacity(0.55) : Color.secondary.opacity(AppColor.Opacity.fillStrong))
                         .frame(height: 4)
                 }
@@ -599,7 +599,7 @@ struct PlayerControls: View {
     }
 
     private func addKm(_ delta: Double, _ st: WatchStepState) {
-        engine.recordOutcome(exercise.exerciseId, distanceKm: max(0, st.distanceKm + delta))
+        engine.recordOutcome(exercise.logKey, distanceKm: max(0, st.distanceKm + delta))
     }
 
     /// The button says what it will do (the watch's own words).
@@ -832,11 +832,11 @@ struct PlayerSetLogger: View {
     private func log() {
         let screen = session.screen(for: exercise)
         let start = engine.currentSetStartOffset ?? engine.elapsedSeconds
-        let set = WatchSetLog(setIndex: engine.setLogs[exercise.exerciseId]?.count ?? 0, repsActual: reps,
+        let set = WatchSetLog(setIndex: engine.setLogs[exercise.logKey]?.count ?? 0, repsActual: reps,
                               weightKg: kg > 0 ? kg : nil, rpe: rpe > 0 ? rpe : nil, completed: true,
                               durationSeconds: max(0, engine.elapsedSeconds - start),
                               startOffset: start, endOffset: engine.elapsedSeconds)
-        engine.completeSet(set, for: exercise.exerciseId)
+        engine.completeSet(set, for: exercise.logKey)
         // What was done is where the next set starts.
         engine.setNext(exercise, .init(reps: reps, weightKg: kg > 0 ? kg : nil, rpe: rpe > 0 ? rpe : nil))
         engine.finishSet(index, exercise, screen)
@@ -859,11 +859,11 @@ struct PlayerStepList: View {
                     if !WatchSteps.isFolded(session, i) {
                         Button { onPick(i) } label: {
                             HStack {
-                                Image(systemName: engine.completedExerciseIds.contains(ex.exerciseId) ? "checkmark.circle.fill"
+                                Image(systemName: engine.completedExerciseIds.contains(ex.logKey) ? "checkmark.circle.fill"
                                       : engine.phase.exerciseIndex == i ? "play.circle.fill" : "circle")
-                                    .foregroundStyle(engine.completedExerciseIds.contains(ex.exerciseId) ? AppColor.complete
+                                    .foregroundStyle(engine.completedExerciseIds.contains(ex.logKey) ? AppColor.complete
                                                      : engine.phase.exerciseIndex == i ? .accentColor : .secondary)
-                                    .accessibilityLabel(engine.completedExerciseIds.contains(ex.exerciseId) ? "Done"
+                                    .accessibilityLabel(engine.completedExerciseIds.contains(ex.logKey) ? "Done"
                                                         : engine.phase.exerciseIndex == i ? "Current step" : "To do")
                                 VStack(alignment: .leading) {
                                     Text(ex.name).foregroundStyle(.primary)

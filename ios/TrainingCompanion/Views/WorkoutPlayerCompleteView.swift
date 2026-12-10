@@ -61,10 +61,10 @@ struct WorkoutPlayerCompleteView: View {
                 }
                 if !testSteps.isEmpty {
                     Section {
-                        ForEach(testSteps, id: \.exerciseId) { ex in
+                        ForEach(testSteps, id: \.logKey) { ex in
                             ResultField(title: ex.standard?.name ?? ex.name, exercise: ex,
-                                        value: WatchResults.value(ex, sets: engine.setLogs[ex.exerciseId] ?? [],
-                                                                  outcome: engine.outcomes[ex.exerciseId])) { v in
+                                        value: WatchResults.value(ex, sets: engine.setLogs[ex.logKey] ?? [],
+                                                                  outcome: engine.outcomes[ex.logKey])) { v in
                                 engine.setResult(ex, value: v)
                             }
                         }
@@ -76,9 +76,9 @@ struct WorkoutPlayerCompleteView: View {
                 }
                 if !countSteps.isEmpty {
                     Section("Reps counted") {
-                        ForEach(countSteps, id: \.exerciseId) { ex in
+                        ForEach(countSteps, id: \.logKey) { ex in
                             CountField(title: ex.name,
-                                       reps: engine.setLogs[ex.exerciseId]?.first?.repsActual) { n in
+                                       reps: engine.setLogs[ex.logKey]?.first?.repsActual) { n in
                                 engine.setCount(ex, reps: n)
                             }
                         }

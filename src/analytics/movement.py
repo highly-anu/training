@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from src import repeats
 from src.analytics.context import Context
 from src.analytics.primitives.load import best_completed_set
 
@@ -81,7 +82,7 @@ def build(ctx: Context, specs: list) -> dict:
             load = ea.get('load') or {}
             bil = _bilateral(ctx, ea)
             if ea.get('slot_type') in SET_SLOT_TYPES or (load.get('sets') and not load.get('duration_minutes')):
-                p_sets = float(load.get('sets') or 0)
+                p_sets = float(load.get('sets') or 0) * repeats.rounds_of(load)
                 d_sets = 0.0
                 if completed:
                     sets = [s for s in ((logged.get(ex['id']) or {}).get('sets') or []) if s.get('completed')]
@@ -95,7 +96,7 @@ def build(ctx: Context, specs: list) -> dict:
                 unilateral['total_planned'] += p_sets
                 unilateral['total_done'] += d_sets
             else:
-                p_min = float(load.get('duration_minutes') or 0)
+                p_min = float(load.get('duration_minutes') or 0) * repeats.rounds_of(load)
                 if p_min <= 0:
                     continue
                 d_min = 0.0

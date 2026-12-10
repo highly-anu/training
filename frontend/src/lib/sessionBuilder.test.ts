@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Exercise } from '@/api/types'
 import {
-  BLOCK_KINDS, KIND_ORDER, addExercise, blockFor, blockReady, blocksOfStage, canNudge, countText, emptyBlock, emptyDraft, fromWire, insertBlock, kindFor, moveBlock,
+  BLOCK_KINDS, INNER_KIND_ORDER, KIND_ORDER, addExercise, allBlocks, blockFor, blockReady, insertChild, isBlank, locate,
+  moveIntoRepeat, moveOutOfRepeat, problemsAt, removeBlock, unwrapRepeat, updateBlock, wrapInRepeat, blocksOfStage, canNudge, countText, emptyBlock, emptyDraft, fromWire, insertBlock, kindFor, moveBlock,
   nudgeBlock, parseCount, programSlot, removeMovement, searchExercises, searchScore, setKind, similarExercises, suggestModality, toWire,
   updateMovement, withCount, type DraftSession,
 } from './sessionBuilder'
@@ -229,5 +230,85 @@ describe('EMOM / intervals', () => {
     expect(BLOCK_KINDS.superset.labels?.rest_sec).toBe('Rest after each round (s)')
     expect(BLOCK_KINDS.distance.movement).toContain('start_kg')
     expect(BLOCK_KINDS.hold.movement).toContain('start_kg')
+  })
+})
+
+describe('rounds of blocks', () => {
+  const two = () => {
+    let d = withBlock(squat)
+    d = insertBlock(d, blockFor(pullUp, 'main', 'amrap'), 'main')
+    d = insertBlock(d, blockFor(plank, 'finisher'), 'finisher')
+    return d
+  }
+  it('wraps a block in new rounds, in its place, and never rounds in rounds', () => {
+    const d = two()
+    const [first] = d.blocks
+    const wrapped = wrapInRepeat(d, first.uid)
+    const rounds = wrapped.blocks[0]
+    expect([rounds.kind, rounds.rounds, rounds.rest_sec, rounds.blocks?.map((b) => b.uid)]).toEqual(['repeat', 3, 60, [first.uid]])
+    expect(locate(wrapped, first.uid)?.parent?.uid).toBe(rounds.uid)
+    expect(wrapInRepeat(wrapped, first.uid)).toBe(wrapped)
+    expect(setKind(wrapped, first.uid, 'repeat', CATALOG)).toBe(wrapped)
+    expect(KIND_ORDER).toContain('repeat')
+    expect(INNER_KIND_ORDER).not.toContain('repeat')
+  })
+  it('takes blocks in and out, and keeps them in the rounds\' part', () => {
+    let d = two()
+    const [squatBlock, amrap] = d.blocks
+    d = wrapInRepeat(d, squatBlock.uid)
+    const rounds = d.blocks[0]
+    d = moveIntoRepeat(d, amrap.uid, rounds.uid)
+    expect(d.blocks[0].blocks?.map((b) => b.uid)).toEqual([squatBlock.uid, amrap.uid])
+    d = moveIntoRepeat(d, amrap.uid, rounds.uid, 0)
+    expect(d.blocks[0].blocks?.map((b) => b.uid)).toEqual([amrap.uid, squatBlock.uid])
+    expect(nudgeBlock(d, amrap.uid, 1).blocks[0].blocks?.map((b) => b.uid)).toEqual([squatBlock.uid, amrap.uid])
+    const plankBlock = d.blocks.find((b) => b.stage === 'finisher')!
+    d = moveIntoRepeat(d, plankBlock.uid, rounds.uid)
+    expect(d.blocks[0].blocks?.map((b) => b.stage)).toEqual(['main', 'main', 'main'])
+    expect(moveIntoRepeat(d, rounds.uid, rounds.uid)).toBe(d)
+    const out = moveOutOfRepeat(d, amrap.uid)
+    expect(out.blocks.map((b) => b.uid)).toEqual([rounds.uid, amrap.uid])
+    const undone = unwrapRepeat(d, rounds.uid)
+    expect(undone.blocks.map((b) => b.uid)).toEqual([amrap.uid, squatBlock.uid, plankBlock.uid])
+    expect(undone.blocks.every((b) => !b.blocks)).toBe(true)
+  })
+  it('edits a block inside wherever it is', () => {
+    const base = two()
+    let d = wrapInRepeat(base, base.blocks[0].uid)
+    const rounds = d.blocks[0]
+    const inside = rounds.blocks![0]
+    d = updateBlock(d, inside.uid, { note: 'Heavy' })
+    expect(d.blocks[0].blocks![0].note).toBe('Heavy')
+    d = addExercise(d, rounds.uid, plank)
+    expect(d.blocks[0].blocks!.map((b) => b.kind)).toEqual(['sets', 'hold'])
+    d = removeBlock(d, inside.uid)
+    expect(d.blocks[0].blocks!.map((b) => b.kind)).toEqual(['hold'])
+    expect(allBlocks(d).length).toBe(d.blocks.length + 1)
+  })
+  it('is ready once it has a block and each is ready; blank when every block inside is', () => {
+    const empty = insertBlock(emptyDraft(), emptyBlock('repeat', 'main'), 'main')
+    expect(blockReady(empty.blocks[0])).toBe(false)
+    expect(isBlank(empty)).toBe(true)
+    const one = insertChild(empty, empty.blocks[0].uid, blockFor(pullUp, 'main', 'amrap'))
+    expect(blockReady(one.blocks[0])).toBe(true)
+    expect(isBlank(one)).toBe(false)
+  })
+  it('goes to the server with its blocks inside and their part left out, and comes back the same', () => {
+    let d = two()
+    d = wrapInRepeat(d, d.blocks[0].uid)
+    d = { ...d, name: 'Rounds', modality: 'max_strength' }
+    const wire = toWire(d)
+    expect(wire.blocks[0]).toMatchObject({ kind: 'repeat', rounds: 3, movements: [] })
+    expect(wire.blocks[0].blocks?.[0]).not.toHaveProperty('stage')
+    expect(wire.blocks[0].blocks?.[0]).not.toHaveProperty('uid')
+    const back = fromWire(wire)
+    expect(back.blocks[0].blocks?.[0].stage).toBe('main')
+    expect(toWire(back)).toEqual(wire)
+  })
+  it('reads a problem inside by its place there', () => {
+    const problems = [{ block: 0, inner: 1, movement: null, field: 'minutes', message: 'How many?' },
+      { block: 0, inner: null, movement: null, field: 'rounds', message: 'How many rounds?' }]
+    expect(problemsAt(problems, 0).map((p) => p.field)).toEqual(['rounds'])
+    expect(problemsAt(problems, 0, 1).map((p) => p.field)).toEqual(['minutes'])
   })
 })

@@ -134,6 +134,12 @@ class WorkoutExercise {
     // An interval whose even rounds are another movement (Option C: two-hand,
     // then hand-to-hand swings): that movement's name; null on every other step.
     function alternateName()   { return g("alternateName"); }
+    // Rounds of blocks the server wrote out (src/repeats.py): this step's
+    // round of how many, and the rest after it (the rest between rounds, a
+    // block's rest after it); null on a step in none and on an older server.
+    function round()           { return g("round"); }
+    function rounds()          { return g("rounds"); }
+    function restAfterSec()    { return g("restAfterSec"); }
     function asksReps()        { var l = logs(); return l != null && l.indexOf("reps") >= 0; }
     function rir()             { return g("rir"); }
     // Set on an amrap_movement to name the amrap slot it belongs to.

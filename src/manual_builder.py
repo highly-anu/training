@@ -66,6 +66,15 @@ KINDS: dict[str, tuple[str, bool, int | None]] = {
     'practice': ('skill_practice', False, 1),
 }
 GROUPED = ('superset', 'alternate')
+# A block of other blocks, done for its rounds (Fight Gone Bad's three rounds
+# of five stations; Murph's run, rounds and run, for time). One level deep:
+# each block inside is any kind but this. Every slot of it carries the same
+# `repeat` (its id, rounds, rest, for_time, time cap, rest after, note); the
+# watches get its rounds unrolled (src/repeats.py), at most REPEAT_MAX_STEPS.
+REPEAT = 'repeat'
+REPEAT_MAX_BLOCKS = 8
+REPEAT_MAX_ROUNDS = 50
+REPEAT_MAX_STEPS = 40
 
 PROGRESS_KEYS = ('add_kg', 'add_reps', 'top_reps', 'add_sec', 'add_m', 'add_rounds', 'every_weeks')
 
@@ -120,8 +129,11 @@ def new_session_id(prefix: str, name: str, taken) -> str:
 
 # ─── Reading the request ─────────────────────────────────────────────────────
 
-def _problem(message: str, block: int | None = None, movement: int | None = None, field: str | None = None) -> dict:
-    return {'block': block, 'movement': movement, 'field': field, 'message': message}
+def _problem(message: str, block=None, movement: int | None = None, field: str | None = None) -> dict:
+    """A problem at its block (by index; a block inside rounds of blocks is
+    `(index, inner)`), its movement and field, in the athlete's words."""
+    block, inner = block if isinstance(block, tuple) else (block, None)
+    return {'block': block, 'inner': inner, 'movement': movement, 'field': field, 'message': message}
 
 
 def _int(value, low: int = 1, high: int = 100000) -> int | None:
@@ -218,7 +230,7 @@ def _weight(slot: dict, m: dict) -> None:
         slot['notes'] = note
 
 
-def _count_in_piece(slot: dict, m: dict, i: int, j: int, problems: list,
+def _count_in_piece(slot: dict, m: dict, i, j: int, problems: list,
                     optional: bool = False, several: bool = False) -> None:
     """What a movement of a piece does each round: reps, a round-by-round
     scheme, metres or seconds. In an interval, an EMOM and an AMRAP of one
@@ -242,32 +254,36 @@ def _count_in_piece(slot: dict, m: dict, i: int, j: int, problems: list,
                                  if several else 'Say how many each round: reps, metres or seconds.', i, j, 'reps'))
 
 
-def _block_slots(block: dict, i: int, problems: list, cat: dict) -> list[dict]:
+def _block_slots(block: dict, i: int, problems: list, cat: dict,
+                 inner: int | None = None, base: str | None = None) -> list[dict]:
+    """One block's slots. A block inside rounds of blocks (`inner`, its place
+    there) is named by `base` (`b3x2`), and its problems by (block, inner)."""
+    at = (i, inner)
     kind = block.get('kind')
     if kind not in KINDS:
-        problems.append(_problem('Pick what kind of block this is.', i, None, 'kind'))
+        problems.append(_problem('Pick what kind of block this is.', at, None, 'kind'))
         return []
     slot_type, piece, most = KINDS[kind]
     movements = [m for m in block.get('movements') or [] if isinstance(m, dict)]
     if not movements:
-        problems.append(_problem('Add an exercise to this block.', i))
+        problems.append(_problem('Add an exercise to this block.', at))
         return []
     if len(movements) > (most or MAX_MOVEMENTS):
         problems.append(_problem('This kind of block takes one exercise.' if most == 1
-                                 else f'A block takes at most {MAX_MOVEMENTS} exercises.', i))
+                                 else f'A block takes at most {MAX_MOVEMENTS} exercises.', at))
         return []
     if kind in GROUPED and len(movements) < 2:
-        problems.append(_problem('A superset needs at least two exercises.', i))
+        problems.append(_problem('A superset needs at least two exercises.', at))
     stage = block.get('stage') if block.get('stage') in STAGES else 'main'
     intensity = block.get('intensity') if block.get('intensity') in cat['intensities'] else None
     rest = _int(block.get('rest_sec'), 0, 3600)
     slots: list[dict] = []
-    lead_role = f'b{i + 1}'
+    lead_role = base or f'b{i + 1}'
     for j, m in enumerate(movements):
         ex_id = m.get('exercise_id')
         if ex_id not in cat['exercises']:
             problems.append(_problem('This exercise is no longer available.' if ex_id else 'Pick an exercise.',
-                                     i, j, 'exercise_id'))
+                                     at, j, 'exercise_id'))
             continue
         first = j == 0
         if piece:
@@ -283,10 +299,10 @@ def _block_slots(block: dict, i: int, problems: list, cat: dict) -> list[dict]:
             sets = _int(m.get('sets') if kind == 'sets' else block.get('rounds', m.get('sets')), 1, 50)
             reps = _reps(m.get('reps'))
             if not sets:
-                problems.append(_problem('How many sets?', i, j if kind == 'sets' else None,
+                problems.append(_problem('How many sets?', at, j if kind == 'sets' else None,
                                          'sets' if kind == 'sets' else 'rounds'))
             if reps is None:
-                problems.append(_problem('How many reps? A number, or words such as "max" or "8-12".', i, j, 'reps'))
+                problems.append(_problem('How many reps? A number, or words such as "max" or "8-12".', at, j, 'reps'))
             slot.update({k: v for k, v in (('sets', sets), ('reps', reps)) if v is not None})
             own_rest = _int(m.get('rest_sec'), 0, 3600) if kind == 'sets' else None
             if kind == 'sets' and (own_rest if own_rest is not None else rest) is not None:
@@ -301,14 +317,14 @@ def _block_slots(block: dict, i: int, problems: list, cat: dict) -> list[dict]:
         elif kind == 'hold':
             sets, seconds = _int(m.get('sets'), 1, 50) or 1, _int(m.get('hold_sec'), 1, 3600)
             if not seconds:
-                problems.append(_problem('How many seconds is the hold?', i, j, 'hold_sec'))
+                problems.append(_problem('How many seconds is the hold?', at, j, 'hold_sec'))
             slot.update({'sets': sets, **({'hold_seconds': seconds} if seconds else {})})
             if rest is not None:
                 slot['rest_sec'] = rest
         elif kind in ('timed', 'practice'):
             minutes = _int(block.get('minutes'), 1, 600)
             if not minutes:
-                problems.append(_problem('How many minutes?', i, None, 'minutes'))
+                problems.append(_problem('How many minutes?', at, None, 'minutes'))
             else:
                 slot['duration_minutes'] = minutes
             if intensity and kind == 'timed':
@@ -316,7 +332,7 @@ def _block_slots(block: dict, i: int, problems: list, cat: dict) -> list[dict]:
         elif kind == 'distance':
             metres, sets = _int(m.get('distance_m'), 1, 500000), _int(m.get('sets'), 1, 100)
             if not metres:
-                problems.append(_problem('How far? Give the metres.', i, j, 'distance_m'))
+                problems.append(_problem('How far? Give the metres.', at, j, 'distance_m'))
             else:
                 slot['distance_m'] = metres
             if sets and sets > 1:
@@ -328,7 +344,7 @@ def _block_slots(block: dict, i: int, problems: list, cat: dict) -> list[dict]:
         else:  # a piece
             # An interval's or an EMOM's movement may be its seconds of work,
             # and an AMRAP of one movement as many reps as the time allows.
-            _count_in_piece(slot, m, i, j, problems,
+            _count_in_piece(slot, m, at, j, problems,
                             optional=kind in ('interval', 'emom') or (kind == 'amrap' and len(movements) == 1),
                             several=kind == 'amrap')
             if first:
@@ -336,7 +352,7 @@ def _block_slots(block: dict, i: int, problems: list, cat: dict) -> list[dict]:
                 cap = _int(block.get('cap_min'), 1, 600)
                 if kind == 'amrap':
                     if not minutes:
-                        problems.append(_problem('How many minutes is the AMRAP?', i, None, 'minutes'))
+                        problems.append(_problem('How many minutes is the AMRAP?', at, None, 'minutes'))
                     else:
                         slot['duration_sec'] = minutes * 60
                     if len(movements) == 1 and not any(
@@ -346,25 +362,25 @@ def _block_slots(block: dict, i: int, problems: list, cat: dict) -> list[dict]:
                         slot['max_reps'] = True
                 elif kind == 'emom':
                     if not minutes:
-                        problems.append(_problem('How many minutes is the EMOM?', i, None, 'minutes'))
+                        problems.append(_problem('How many minutes is the EMOM?', at, None, 'minutes'))
                     else:
                         slot['duration_minutes'] = minutes
                 elif kind == 'interval':
                     work, hr = _int(block.get('work_sec'), 1, 3600), _int(block.get('rest_until_hr_pct'), 50, 90)
                     if not rounds:
-                        problems.append(_problem('How many rounds?', i, None, 'rounds'))
+                        problems.append(_problem('How many rounds?', at, None, 'rounds'))
                     if not work:
-                        problems.append(_problem('How many seconds of work each round?', i, None, 'work_sec'))
+                        problems.append(_problem('How many seconds of work each round?', at, None, 'work_sec'))
                     slot.update({k: v for k, v in (('sets', rounds), ('work_sec', work)) if v})
                     slot['rest_sec'] = rest or 0
                     if hr and rest:
                         slot['rest_until_hr_pct'] = hr
                     elif hr:
                         problems.append(_problem('A rest that ends on heart rate needs a longest rest in seconds.',
-                                                 i, None, 'rest_sec'))
+                                                 at, None, 'rest_sec'))
                 else:  # rounds, for_time
                     if not rounds:
-                        problems.append(_problem('How many rounds?', i, None, 'rounds'))
+                        problems.append(_problem('How many rounds?', at, None, 'rounds'))
                     else:
                         slot['rounds'] = rounds
                     if cap:
@@ -392,29 +408,91 @@ def _block_slots(block: dict, i: int, problems: list, cat: dict) -> list[dict]:
     return slots
 
 
-def minutes_of(slots: list[dict]) -> int:
-    """About how long the session takes, from what its blocks write."""
+def _repeat_slots(block: dict, i: int, problems: list, cat: dict) -> list[dict]:
+    """Rounds of blocks: each block inside as its own slots, named `b3x1`,
+    `b3x2`…, every slot carrying the same `repeat`."""
+    children = [b for b in block.get('blocks') or [] if isinstance(b, dict)]
+    rounds = _int(block.get('rounds'), 1, REPEAT_MAX_ROUNDS)
+    if not rounds:
+        problems.append(_problem('How many rounds?', i, None, 'rounds'))
+    if not children:
+        problems.append(_problem('Add a block inside the rounds.', i))
+        return []
+    if len(children) > REPEAT_MAX_BLOCKS:
+        problems.append(_problem(f'Rounds of blocks take at most {REPEAT_MAX_BLOCKS} blocks.', i))
+        return []
+    stage = block.get('stage') if block.get('stage') in STAGES else 'main'
+    repeat: dict = {'id': f'b{i + 1}', 'rounds': rounds or 1}
+    rest, cap, after = (_int(block.get('rest_sec'), 0, 3600), _int(block.get('cap_min'), 1, 600),
+                        _int(block.get('rest_after_sec'), 1, 3600))
+    if rest:
+        repeat['rest_sec'] = rest
+    if block.get('for_time') is True:
+        repeat['for_time'] = True
+    if cap:
+        repeat['time_cap_sec'] = cap * 60
+    if after:
+        repeat['rest_after_sec'] = after
+    note = _text(block.get('note'))
+    if note:
+        repeat['notes'] = note
+    slots: list[dict] = []
+    for k, child in enumerate(children):
+        if child.get('kind') == REPEAT:
+            problems.append(_problem('A block inside rounds cannot hold rounds of blocks itself.', (i, k), None, 'kind'))
+            continue
+        got = _block_slots({**child, 'stage': stage}, i, problems, cat, inner=k, base=f'b{i + 1}x{k + 1}')
+        for slot in got:
+            slot['repeat'] = dict(repeat)
+        slots += got
+    steps = sum(1 for s in slots if s['slot_type'] != 'amrap_movement') * (rounds or 1)
+    if steps > REPEAT_MAX_STEPS:
+        problems.append(_problem(f'A watch runs at most {REPEAT_MAX_STEPS} steps of one set of rounds; '
+                                 f'this one runs {steps}.', i, None, 'rounds'))
+    return slots
+
+
+def _slot_seconds(s: dict) -> float:
+    """About how long one slot takes, from what it writes."""
     total = 0.0
+    kind, sets, rest = s['slot_type'], s.get('sets') or 1, s.get('rest_sec') or 0
+    total += s.get('rest_after_sec') or 0
+    if kind == 'sets_reps':
+        reps = s.get('reps') if isinstance(s.get('reps'), int) else 8
+        total += sets * (reps * 4 + (rest or 60))
+    elif kind == 'static_hold':
+        total += sets * ((s.get('hold_seconds') or 30) + (rest or 30))
+    elif kind in ('time_domain', 'skill_practice'):
+        total += (s.get('duration_minutes') or 5) * 60
+    elif kind == 'distance':
+        total += sets * ((s.get('distance_m') or 400) * 0.36 + rest)
+    elif kind == 'amrap':
+        total += s.get('duration_sec') or 600
+    elif kind == 'emom' and s.get('work_sec'):
+        total += sets * (s['work_sec'] + rest)
+    elif kind == 'emom':
+        total += (s.get('duration_minutes') or 10) * 60
+    elif kind in ('for_time', 'rounds_for_time'):
+        total += s.get('time_cap_sec') or (s.get('rounds') or 1) * (180 + rest)
+    return total
+
+
+def minutes_of(slots: list[dict]) -> int:
+    """About how long the session takes, from what its blocks write: rounds
+    of blocks are their blocks' time a round, the rests between, and the rest
+    after; a time cap is their time."""
+    total = 0.0
+    repeats: dict = {}
     for s in slots:
-        kind, sets, rest = s['slot_type'], s.get('sets') or 1, s.get('rest_sec') or 0
-        total += s.get('rest_after_sec') or 0
-        if kind == 'sets_reps':
-            reps = s.get('reps') if isinstance(s.get('reps'), int) else 8
-            total += sets * (reps * 4 + (rest or 60))
-        elif kind == 'static_hold':
-            total += sets * ((s.get('hold_seconds') or 30) + (rest or 30))
-        elif kind in ('time_domain', 'skill_practice'):
-            total += (s.get('duration_minutes') or 5) * 60
-        elif kind == 'distance':
-            total += sets * ((s.get('distance_m') or 400) * 0.36 + rest)
-        elif kind == 'amrap':
-            total += s.get('duration_sec') or 600
-        elif kind == 'emom' and s.get('work_sec'):
-            total += sets * (s['work_sec'] + rest)
-        elif kind == 'emom':
-            total += (s.get('duration_minutes') or 10) * 60
-        elif kind in ('for_time', 'rounds_for_time'):
-            total += s.get('time_cap_sec') or (s.get('rounds') or 1) * (180 + rest)
+        rep = s.get('repeat')
+        if isinstance(rep, dict) and rep.get('id'):
+            repeats.setdefault(rep['id'], [rep, 0.0])[1] += _slot_seconds(s)
+        else:
+            total += _slot_seconds(s)
+    for rep, seconds in repeats.values():
+        rounds = rep.get('rounds') or 1
+        took = rep.get('time_cap_sec') or seconds * rounds + (rep.get('rest_sec') or 0) * (rounds - 1)
+        total += took + (rep.get('rest_after_sec') or 0)
     return max(5, int(math.ceil(total / 60 / 5.0) * 5))
 
 
@@ -434,12 +512,13 @@ def to_archetype(session: dict, archetype_id: str, cat: dict | None = None) -> t
     blocks = [b for b in session.get('blocks') or [] if isinstance(b, dict)]
     if not blocks:
         problems.append(_problem('Add a block to the session.'))
-    if len(blocks) > MAX_BLOCKS:
+    counted = sum(len(b.get('blocks') or []) if b.get('kind') == REPEAT else 1 for b in blocks)
+    if counted > MAX_BLOCKS:
         problems.append(_problem(f'A session takes at most {MAX_BLOCKS} blocks.'))
         blocks = blocks[:MAX_BLOCKS]
     slots: list[dict] = []
     for i, block in enumerate(blocks):
-        slots += _block_slots(block, i, problems, cat)
+        slots += (_repeat_slots if block.get('kind') == REPEAT else _block_slots)(block, i, problems, cat)
     if problems:
         return None, problems
     used = [cat['exercises'][s['exercise_filter']['exercise_ids'][0]] for s in slots]
@@ -461,8 +540,8 @@ def to_archetype(session: dict, archetype_id: str, cat: dict | None = None) -> t
         path = list(err.path)
         at = None
         if len(path) >= 2 and path[0] == 'slots':
-            role = slots[path[1]]['role']
-            at = int(re.match(r'b(\d+)', role).group(1)) - 1
+            found = re.match(r'b(\d+)(?:x(\d+))?', slots[path[1]]['role'])
+            at = (int(found.group(1)) - 1, int(found.group(2)) - 1 if found.group(2) else None)
         problems.append(_problem(f'This cannot be saved as written ({err.message}).', at))
     return (None, problems) if problems else (arch, [])
 
@@ -510,11 +589,52 @@ def _kind_of(slot: dict) -> str:
 
 def from_archetype(arch: dict) -> dict:
     """An archetype `to_archetype` wrote, as the session it was written from
-    (and one a method wrote, read as near as the blocks go: src/method_sessions.py)."""
+    (and one a method wrote, read as near as the blocks go: src/method_sessions.py).
+    Consecutive slots that share a `repeat` are rounds of the blocks they make."""
+    slots = [s for s in arch.get('slots') or [] if isinstance(s, dict)]
+    blocks: list[dict] = []
+    i = 0
+    while i < len(slots):
+        rep = slots[i].get('repeat') if isinstance(slots[i].get('repeat'), dict) else None
+        j = i + 1
+        while j < len(slots) and (_repeat_id(slots[j]) == (rep or {}).get('id') if rep else not _repeat_id(slots[j])):
+            j += 1
+        if rep is None:
+            blocks += _blocks_of(slots[i:j])
+        else:
+            inside = _blocks_of(slots[i:j])
+            block: dict = {'kind': REPEAT, 'stage': inside[0]['stage'] if inside else 'main',
+                           'rounds': rep.get('rounds') or 1}
+            for src, dst in (('rest_sec', 'rest_sec'), ('rest_after_sec', 'rest_after_sec'), ('notes', 'note')):
+                if rep.get(src):
+                    block[dst] = rep[src]
+            if rep.get('for_time'):
+                block['for_time'] = True
+            if rep.get('time_cap_sec'):
+                block['cap_min'] = round(rep['time_cap_sec'] / 60)
+            block['blocks'] = [{k: v for k, v in b.items() if k != 'stage'} for b in inside]
+            block['movements'] = []
+            blocks.append(block)
+        i = j
+    out = {'id': arch.get('id'), 'name': arch.get('name'), 'modality': arch.get('modality'),
+           'minutes': arch.get('duration_estimate_minutes'), 'blocks': blocks}
+    if arch.get('notes'):
+        out['notes'] = arch['notes']
+    return out
+
+
+def _repeat_id(slot: dict) -> str | None:
+    rep = slot.get('repeat')
+    return rep.get('id') if isinstance(rep, dict) else None
+
+
+def _blocks_of(slots: list[dict]) -> list[dict]:
+    """Slots as the blocks they were written from: a piece with its movements,
+    a group's members as one block, any other slot a block of its own."""
     from src import session_blocks
     blocks: list[dict] = []
     by_lead: dict[str, dict] = {}
-    for slot in arch.get('slots') or []:
+    for slot in slots:
         parent, group = slot.get('parent_slot_role'), (slot.get('group') or {}).get('id')
         home = by_lead.get(parent or group or '')
         if home is not None and (parent or home['kind'] in GROUPED):
@@ -563,11 +683,7 @@ def from_archetype(arch: dict) -> dict:
             block['progress'] = dict(slot['progress'])
         blocks.append({k: v for k, v in block.items() if v is not None})
         by_lead[group or slot.get('role')] = blocks[-1]
-    out = {'id': arch.get('id'), 'name': arch.get('name'), 'modality': arch.get('modality'),
-           'minutes': arch.get('duration_estimate_minutes'), 'blocks': blocks}
-    if arch.get('notes'):
-        out['notes'] = arch['notes']
-    return out
+    return blocks
 
 
 # ─── Every session → one package ─────────────────────────────────────────────

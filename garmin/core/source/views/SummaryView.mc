@@ -434,8 +434,8 @@ class SummaryView extends Ui.View {
         var shown = 0;
         for (var i = 0; i < list.size() && shown < 6; i += 1) {
             if (_ctl.isFoldedComponent(i)) { continue; }
-            var name = list[i].name();
-            var t = _ctl.loggedText(name);
+            var name = WorkoutController.stepTitle(list[i]);
+            var t = _ctl.loggedText(WorkoutController.logKey(list[i]));
             var line = name + ((t != null) ? ("  " + t) : "");
             Native.fitted(dc, g.cx, y, Text.small(), line,
                           (t != null) ? Gfx.COLOR_WHITE : Native.DIM,
