@@ -578,6 +578,10 @@ def watch_cues(slot: dict) -> dict:
         out['max_reps'] = True
     if slot.get('rest_after_sec'):
         out['rest_after_sec'] = int(slot['rest_after_sec'])
+    # Rounds of blocks the slot is in (src/repeats.py): what the volume, the
+    # blocks and the watches' unrolled steps read on a stored session.
+    if isinstance(slot.get('repeat'), dict):
+        out['repeat'] = dict(slot['repeat'])
     return out
 
 

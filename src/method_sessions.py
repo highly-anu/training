@@ -35,7 +35,7 @@ EDITOR_KEYS = {
     'role', 'slot_type', 'parent_slot_role', 'exercise_filter', 'stage', 'group', 'sets', 'reps', 'rest_sec',
     'intensity', 'hold_seconds', 'duration_minutes', 'duration_sec', 'distance_m', 'rounds', 'time_cap_sec',
     'work_sec', 'rest_until_hr_pct', 'reps_per_round', 'rep_scheme', 'start_kg', 'load', 'notes', 'progress',
-    'max_reps', 'rest_after_sec',
+    'max_reps', 'rest_after_sec', 'repeat',
 }
 # What the dialog writes of the archetype itself; the rest is kept as stored.
 WRITTEN_TOP = ('name', 'notes', 'modality', 'duration_estimate_minutes', 'slots')
@@ -111,6 +111,7 @@ def reading(arch: dict, cat: dict) -> list[dict]:
     slots = arch.get('slots') or []
     at = {s.get('role'): i for i, s in enumerate(slots)}
     groups: dict = {}
+    repeats: dict = {}
     out = []
     for i, s in enumerate(slots):
         flt = s.get('exercise_filter') or {}
@@ -130,6 +131,10 @@ def reading(arch: dict, cat: dict) -> list[dict]:
             'type': s.get('slot_type'),
             'parent': at.get(s.get('parent_slot_role')) if s.get('parent_slot_role') else None,
             'group': (groups.setdefault(gid, i), (s.get('group') or {}).get('kind')) if gid else None,
+            # Rounds of blocks by where they start and what they say, not their id.
+            'repeat': (repeats.setdefault(rep['id'], i), *(rep.get(k) for k in (
+                'rounds', 'rest_sec', 'for_time', 'time_cap_sec', 'rest_after_sec', 'notes')))
+            if isinstance((rep := s.get('repeat')), dict) and rep.get('id') else None,
             'stage': session_blocks.stage_of(s.get('role'), s.get('stage')),
             'title': session_blocks.step_name(s.get('role')),
             'intensity': s.get('intensity'),
@@ -161,6 +166,9 @@ def _slot_losses(before: dict, after: dict | None, cat: dict) -> list[str]:
         out.append(f'{name} is picked by its movement, which the editor does not write.')
     if (before['type'], before['parent'], before['group']) != (after['type'], after['parent'], after['group']):
         out.append(f'{name} would sit in its block differently.')
+    if before['repeat'] != after['repeat']:
+        out.append(f'{name} would be done in other rounds.' if before['repeat']
+                   else f'{name} would be done in rounds with other blocks.')
     if before['stage'] != after['stage']:
         out.append(f'{name} would move from {before["stage"]} to {after["stage"]}.')
     if before['title'] != after['title'] and before['title']:

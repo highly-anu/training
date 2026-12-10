@@ -242,6 +242,18 @@ function SingleExtras({ movement: m, onExercise }: { movement: BlockMovement; on
   )
 }
 
+/** Consecutive blocks in the same rounds of blocks, together; a block in none alone. */
+function contained(blocks: SessionBlock[]): SessionBlock[][] {
+  const out: SessionBlock[][] = []
+  for (const b of blocks) {
+    const last = out[out.length - 1]
+    if (b.container && last && last[0].container?.id === b.container.id) last.push(b)
+    else if (!b.container && last && !last[0].container) last.push(b)
+    else out.push([b])
+  }
+  return out
+}
+
 /** Blocks tied by `group` (a superset, alternating sets) under one bracket. */
 function grouped(blocks: SessionBlock[]): SessionBlock[][] {
   const out: SessionBlock[][] = []
@@ -280,22 +292,39 @@ export function WorkoutBlocks({ blocks, accent, onExercise, renderMovement, rend
           {labelled && (
             <h4 className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{run.label}</h4>
           )}
-          {grouped(run.blocks).map((set) => (
-            <Fragment key={set[0].id}>
-              {set.length === 1 ? (
-                <BlockCard block={set[0]} accent={accent} onExercise={onExercise} renderMovement={renderMovement} renderNote={renderNote} />
-              ) : (
-                <div className="space-y-1.5 rounded-lg border-l-2 border-border pl-2"
-                  style={accent ? { borderLeftColor: accent } : undefined}>
-                  <p className="text-[10px] text-muted-foreground">{GROUP_LABEL[set[0].group!.kind]}</p>
-                  {set.map((b) => (
-                    <BlockCard key={b.id} block={b} accent={accent} onExercise={onExercise} renderMovement={renderMovement} renderNote={renderNote} />
-                  ))}
-                </div>
-              )}
-              <RestAfter block={set[set.length - 1]} />
-            </Fragment>
-          ))}
+          {contained(run.blocks).map((run) => {
+            const sets = grouped(run).map((set) => (
+              <Fragment key={set[0].id}>
+                {set.length === 1 ? (
+                  <BlockCard block={set[0]} accent={accent} onExercise={onExercise} renderMovement={renderMovement} renderNote={renderNote} />
+                ) : (
+                  <div className="space-y-1.5 rounded-lg border-l-2 border-border pl-2"
+                    style={accent ? { borderLeftColor: accent } : undefined}>
+                    <p className="text-[10px] text-muted-foreground">{GROUP_LABEL[set[0].group!.kind]}</p>
+                    {set.map((b) => (
+                      <BlockCard key={b.id} block={b} accent={accent} onExercise={onExercise} renderMovement={renderMovement} renderNote={renderNote} />
+                    ))}
+                  </div>
+                )}
+                <RestAfter block={set[set.length - 1]} />
+              </Fragment>
+            ))
+            const rounds = run[0].container
+            if (!rounds) return <Fragment key={run[0].id}>{sets}</Fragment>
+            return (
+              <Fragment key={`rounds-${rounds.id}`}>
+                <section aria-label={rounds.headline} data-container={rounds.id}
+                  className="space-y-1.5 rounded-lg border border-border/60 bg-muted/20 p-2">
+                  <p className="flex items-center gap-1.5 font-mono text-xs font-semibold text-foreground">
+                    <Repeat className="size-3.5 text-muted-foreground" aria-hidden /> {rounds.headline}
+                  </p>
+                  {rounds.note && <p className="text-[11px] text-muted-foreground">{rounds.note}</p>}
+                  {sets}
+                </section>
+                {rounds.restAfter && <p className="pl-2.5 text-[11px] text-muted-foreground">{rounds.restAfter.text}</p>}
+              </Fragment>
+            )
+          })}
         </section>
       ))}
     </div>

@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
-from src import intensities
+from src import intensities, repeats
 from src import phases as phases_mod
 from src.analytics.families import is_strength
 from src.scheduler import consecutive_allowances, recovery_window, window_reach_days
@@ -70,9 +70,10 @@ def _work(session: dict) -> list:
 
 
 def _slot_minutes(ea: dict) -> float:
-    """A timed slot's minutes: a duration, or an AMRAP / EMOM's time."""
+    """A timed slot's minutes: a duration, or an AMRAP / EMOM's time, once
+    for each of the rounds of blocks it is in (src/repeats.py)."""
     load = ea.get('load') or {}
-    return float(load.get('duration_minutes') or load.get('time_minutes') or 0)
+    return float(load.get('duration_minutes') or load.get('time_minutes') or 0) * repeats.rounds_of(load)
 
 
 def _timed_rows(session: dict) -> list:

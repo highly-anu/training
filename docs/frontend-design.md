@@ -2690,6 +2690,9 @@ sessions, the archetype detail and the session panel.
   the next block, under a group's bracket when the block closes one.
 - **Max reps.** An AMRAP of one movement and no count reads "Max reps in 1 min", with no
   loop back to the top: it is scored in reps, not rounds.
+- **Rounds of blocks** (`container`, the same on each block inside) sit in one quiet box
+  headed by the server's words ("3 rounds · 1 min rest between", "For time · 1 h cap"), a
+  superset's bracket inside it, its rest after under it.
 - **Words on demand.** Notes, a long load text and what else may fill a slot open under
   the block or the movement; nothing of them shows collapsed.
 - **`BlockStrip`** is the session's shape in one line — a segment a block, the main work in
@@ -2815,6 +2818,14 @@ pushes, so Back closes it) through `SessionEditHost`, which Explore mounts.
   movement may leave its count out (max reps). Alternating sets name their rest *between
   sets*, a superset *after each round*; Distance and Hold take a weight. Any block's menu
   has *Rest after this block*, which shows the field with the focus in it.
+- **Rounds of blocks.** A block's menu has *Repeat in rounds*: the block becomes the first
+  inside a *Rounds of blocks* card (rounds, rest between rounds, *For time* with its cap),
+  the focus on its rounds. Inside, blocks sit on a rail, numbered 2.1, 2.2…, with no part of
+  their own and never rounds themselves; *Add block inside* and an exercise typed into the
+  card add one (the focus on its exercise field), and blocks and exercises are dragged in
+  between them. A block inside has *Move out of the rounds* (it lands after them); the card
+  has *Take the blocks out of the rounds* and *Delete*. A problem inside is drawn at its
+  block (`inner`). One level deep only.
 - **Escape is the field's first**: a list of suggestions closes, a search empties, a
   Replace gives up, the library closes — then the dialog.
 - **Nothing is lost by accident.** The draft is the dialog's, mirrored to

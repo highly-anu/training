@@ -192,6 +192,48 @@ describe('Dev Lab ▸ Session builder', () => {
     expect(useSessionBuilderStore.getState().draft.blocks[0].rest_after_sec).toBe(60)
   })
 
+  it('puts a block in rounds, adds another inside, and takes one out, the focus following each', async () => {
+    mount(<SessionBuilderPanel />)
+    await start()
+    openMenu(screen.getByRole('button', { name: /move or delete/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Repeat in rounds' }))
+    const rounds = await screen.findByRole('article', { name: 'Rounds of blocks 1' })
+    await waitFor(() => expect(document.activeElement).toBe(within(rounds).getByLabelText('Rounds')))
+    const inside = within(rounds).getByRole('article', { name: 'Sets × reps 1.1' })
+    expect(within(inside).queryByLabelText('Part')).toBeNull()
+    expect([...(within(inside).getByLabelText('Block') as HTMLSelectElement).options].map((o) => o.value)).not.toContain('repeat')
+
+    openMenu(within(rounds).getByRole('button', { name: 'Add block inside' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^AMRAP/ }))
+    const second = await within(rounds).findByRole('article', { name: 'AMRAP 1.2' })
+    const field = within(second).getByRole('combobox', { name: /Add an exercise to/ })
+    await waitFor(() => expect(document.activeElement).toBe(field))
+    pick(field, 'pull')
+    expect(useSessionBuilderStore.getState().draft.blocks[0].blocks?.map((b) => b.kind)).toEqual(['sets', 'amrap'])
+
+    openMenu(within(second).getByRole('button', { name: /move or delete/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move out of the rounds' }))
+    const out = await screen.findByRole('article', { name: 'AMRAP 2' })
+    expect(rounds.contains(out)).toBe(false)
+    await waitFor(() => expect(document.activeElement).toBe(within(out).getByRole('button', { name: /move or delete/ })))
+  })
+
+  it('draws a problem inside the rounds at the block it names', async () => {
+    api.post.mockImplementation((url: string) => Promise.resolve(url === '/manual/preview'
+      ? { ok: false, problems: [{ block: 0, inner: 0, movement: null, field: 'minutes', message: 'How many minutes is the AMRAP?' }] }
+      : { session: recorded.list.sessions[0] }))
+    mount(<SessionBuilderPanel />)
+    await start('pull')
+    const block = screen.getByRole('article')
+    fireEvent.change(within(block).getByLabelText('Block'), { target: { value: 'amrap' } })
+    openMenu(within(screen.getByRole('article')).getByRole('button', { name: /move or delete/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Repeat in rounds' }))
+    const rounds = await screen.findByRole('article', { name: 'Rounds of blocks 1' })
+    const inside = within(rounds).getByRole('article', { name: 'AMRAP 1.1' })
+    expect(await within(inside).findByText('How many minutes is the AMRAP?')).toBeTruthy()
+    expect(within(rounds).getAllByRole('alert')).toHaveLength(1)
+  })
+
   it('shows a note only when it is asked for or already written', async () => {
     mount(<SessionBuilderPanel />)
     await start()

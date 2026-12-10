@@ -1,0 +1,482 @@
+{
+ "session": {
+  "archetype": {
+   "category": "conditioning",
+   "duration_estimate_minutes": 30,
+   "id": "u1_ms_fgb",
+   "modality": "mixed_modal_conditioning",
+   "name": "Fight Gone Bad",
+   "pool_only": true,
+   "required_equipment": [
+    "barbell",
+    "box",
+    "medicine_ball",
+    "plates",
+    "rack"
+   ],
+   "slots": [
+    {
+     "duration_minutes": 5,
+     "exercise_filter": {
+      "exercise_ids": [
+       "squat_air"
+      ],
+      "ordered": true
+     },
+     "role": "b1",
+     "slot_type": "skill_practice",
+     "stage": "prep"
+    },
+    {
+     "duration_sec": 60,
+     "exercise_filter": {
+      "exercise_ids": [
+       "wall_ball"
+      ],
+      "ordered": true
+     },
+     "max_reps": true,
+     "repeat": {
+      "id": "b2",
+      "rest_after_sec": 120,
+      "rest_sec": 60,
+      "rounds": 3
+     },
+     "role": "b2x1",
+     "slot_type": "amrap",
+     "stage": "main",
+     "start_kg": 9
+    },
+    {
+     "duration_sec": 60,
+     "exercise_filter": {
+      "exercise_ids": [
+       "box_jump"
+      ],
+      "ordered": true
+     },
+     "max_reps": true,
+     "repeat": {
+      "id": "b2",
+      "rest_after_sec": 120,
+      "rest_sec": 60,
+      "rounds": 3
+     },
+     "role": "b2x2",
+     "slot_type": "amrap",
+     "stage": "main"
+    },
+    {
+     "duration_sec": 60,
+     "exercise_filter": {
+      "exercise_ids": [
+       "push_press"
+      ],
+      "ordered": true
+     },
+     "max_reps": true,
+     "repeat": {
+      "id": "b2",
+      "rest_after_sec": 120,
+      "rest_sec": 60,
+      "rounds": 3
+     },
+     "role": "b2x3",
+     "slot_type": "amrap",
+     "stage": "main",
+     "start_kg": 35
+    },
+    {
+     "exercise_filter": {
+      "exercise_ids": [
+       "burpee"
+      ],
+      "ordered": true
+     },
+     "repeat": {
+      "id": "b2",
+      "rest_after_sec": 120,
+      "rest_sec": 60,
+      "rounds": 3
+     },
+     "reps_per_round": 5,
+     "rest_sec": 30,
+     "role": "b2x4",
+     "sets": 1,
+     "slot_type": "emom",
+     "stage": "main",
+     "work_sec": 60
+    },
+    {
+     "exercise_filter": {
+      "exercise_ids": [
+       "push_up"
+      ],
+      "ordered": true
+     },
+     "parent_slot_role": "b2x4",
+     "repeat": {
+      "id": "b2",
+      "rest_after_sec": 120,
+      "rest_sec": 60,
+      "rounds": 3
+     },
+     "reps_per_round": 5,
+     "role": "b2x4_2",
+     "slot_type": "amrap_movement",
+     "stage": "main"
+    },
+    {
+     "exercise_filter": {
+      "exercise_ids": [
+       "push_up"
+      ],
+      "ordered": true
+     },
+     "reps": 10,
+     "role": "b3",
+     "sets": 2,
+     "slot_type": "sets_reps",
+     "stage": "cooldown"
+    }
+   ],
+   "sources": [
+    "Composed by the athlete."
+   ]
+  },
+  "exercises": [
+   {
+    "exercise": {
+     "category": "bodyweight",
+     "equipment": [
+      "none"
+     ],
+     "id": "squat_air",
+     "movement_patterns": [
+      "squat"
+     ],
+     "name": "Air Squat"
+    },
+    "load": {
+     "duration_minutes": 5
+    },
+    "parent_slot_role": null,
+    "rest_sec": null,
+    "slot_role": "b1",
+    "slot_type": "skill_practice"
+   },
+   {
+    "exercise": {
+     "category": "bodyweight",
+     "equipment": [
+      "medicine_ball"
+     ],
+     "id": "wall_ball",
+     "movement_patterns": [
+      "squat",
+      "vertical_push"
+     ],
+     "name": "Wall-Ball Shot"
+    },
+    "load": {
+     "duration_minutes": 1,
+     "format": "MAX REPS",
+     "max_reps": true,
+     "repeat": {
+      "id": "b2",
+      "rest_after_sec": 120,
+      "rest_sec": 60,
+      "rounds": 3
+     },
+     "time_minutes": 1,
+     "weight_kg": 9
+    },
+    "parent_slot_role": null,
+    "rest_sec": null,
+    "slot_role": "b2x1",
+    "slot_type": "amrap"
+   },
+   {
+    "exercise": {
+     "category": "bodyweight",
+     "equipment": [
+      "box"
+     ],
+     "id": "box_jump",
+     "movement_patterns": [
+      "squat",
+      "jump"
+     ],
+     "name": "Box Jump"
+    },
+    "load": {
+     "duration_minutes": 1,
+     "format": "MAX REPS",
+     "max_reps": true,
+     "repeat": {
+      "id": "b2",
+      "rest_after_sec": 120,
+      "rest_sec": 60,
+      "rounds": 3
+     },
+     "time_minutes": 1
+    },
+    "parent_slot_role": null,
+    "rest_sec": null,
+    "slot_role": "b2x2",
+    "slot_type": "amrap"
+   },
+   {
+    "exercise": {
+     "category": "barbell",
+     "equipment": [
+      "barbell",
+      "rack",
+      "plates"
+     ],
+     "id": "push_press",
+     "movement_patterns": [
+      "vertical_push"
+     ],
+     "name": "Push Press"
+    },
+    "load": {
+     "duration_minutes": 1,
+     "format": "MAX REPS",
+     "max_reps": true,
+     "repeat": {
+      "id": "b2",
+      "rest_after_sec": 120,
+      "rest_sec": 60,
+      "rounds": 3
+     },
+     "time_minutes": 1,
+     "weight_kg": 35
+    },
+    "parent_slot_role": null,
+    "rest_sec": null,
+    "slot_role": "b2x3",
+    "slot_type": "amrap"
+   },
+   {
+    "exercise": {
+     "category": "bodyweight",
+     "equipment": [
+      "none"
+     ],
+     "id": "burpee",
+     "movement_patterns": [
+      "horizontal_push",
+      "squat",
+      "locomotion"
+     ],
+     "name": "Burpee"
+    },
+    "load": {
+     "format": "EMOM",
+     "repeat": {
+      "id": "b2",
+      "rest_after_sec": 120,
+      "rest_sec": 60,
+      "rounds": 3
+     },
+     "reps_per_round": 5,
+     "rest_sec": 30,
+     "target_rounds": 1,
+     "time_minutes": 2,
+     "work_sec": 60
+    },
+    "parent_slot_role": null,
+    "rest_sec": 30,
+    "slot_role": "b2x4",
+    "slot_type": "emom"
+   },
+   {
+    "exercise": {
+     "category": "bodyweight",
+     "equipment": [],
+     "id": "push_up",
+     "movement_patterns": [
+      "horizontal_push"
+     ],
+     "name": "Full Push-Up Progression"
+    },
+    "load": {
+     "repeat": {
+      "id": "b2",
+      "rest_after_sec": 120,
+      "rest_sec": 60,
+      "rounds": 3
+     },
+     "reps_per_round": 5
+    },
+    "parent_slot_role": "b2x4",
+    "rest_sec": null,
+    "slot_role": "b2x4_2",
+    "slot_type": "amrap_movement"
+   },
+   {
+    "exercise": {
+     "category": "bodyweight",
+     "equipment": [],
+     "id": "push_up",
+     "movement_patterns": [
+      "horizontal_push"
+     ],
+     "name": "Full Push-Up Progression"
+    },
+    "load": {
+     "reps": 10,
+     "sets": 2
+    },
+    "parent_slot_role": null,
+    "rest_sec": null,
+    "slot_role": "b3",
+    "slot_type": "sets_reps"
+   }
+  ],
+  "modality": "mixed_modal_conditioning"
+ },
+ "steps": [
+  {
+   "exerciseId": "squat_air",
+   "focus": null,
+   "repeatId": null,
+   "restAfterSec": null,
+   "round": null,
+   "rounds": null,
+   "slotRole": "b1",
+   "slotType": "skill_practice"
+  },
+  {
+   "exerciseId": "wall_ball",
+   "focus": "Round 1 of 3",
+   "repeatId": "b2",
+   "restAfterSec": null,
+   "round": 1,
+   "rounds": 3,
+   "slotRole": "b2x1",
+   "slotType": "amrap"
+  },
+  {
+   "exerciseId": "box_jump",
+   "focus": "Round 1 of 3",
+   "repeatId": "b2",
+   "restAfterSec": null,
+   "round": 1,
+   "rounds": 3,
+   "slotRole": "b2x2",
+   "slotType": "amrap"
+  },
+  {
+   "exerciseId": "push_press",
+   "focus": "Round 1 of 3",
+   "repeatId": "b2",
+   "restAfterSec": null,
+   "round": 1,
+   "rounds": 3,
+   "slotRole": "b2x3",
+   "slotType": "amrap"
+  },
+  {
+   "exerciseId": "burpee",
+   "focus": "Round 1 of 3 \u00b7 5 Burpee \u00b7 5 Full Push-Up Progression",
+   "repeatId": "b2",
+   "restAfterSec": 60,
+   "round": 1,
+   "rounds": 3,
+   "slotRole": "b2x4",
+   "slotType": "emom"
+  },
+  {
+   "exerciseId": "wall_ball",
+   "focus": "Round 2 of 3",
+   "repeatId": "b2",
+   "restAfterSec": null,
+   "round": 2,
+   "rounds": 3,
+   "slotRole": "b2x1",
+   "slotType": "amrap"
+  },
+  {
+   "exerciseId": "box_jump",
+   "focus": "Round 2 of 3",
+   "repeatId": "b2",
+   "restAfterSec": null,
+   "round": 2,
+   "rounds": 3,
+   "slotRole": "b2x2",
+   "slotType": "amrap"
+  },
+  {
+   "exerciseId": "push_press",
+   "focus": "Round 2 of 3",
+   "repeatId": "b2",
+   "restAfterSec": null,
+   "round": 2,
+   "rounds": 3,
+   "slotRole": "b2x3",
+   "slotType": "amrap"
+  },
+  {
+   "exerciseId": "burpee",
+   "focus": "Round 2 of 3 \u00b7 5 Burpee \u00b7 5 Full Push-Up Progression",
+   "repeatId": "b2",
+   "restAfterSec": 60,
+   "round": 2,
+   "rounds": 3,
+   "slotRole": "b2x4",
+   "slotType": "emom"
+  },
+  {
+   "exerciseId": "wall_ball",
+   "focus": "Round 3 of 3",
+   "repeatId": "b2",
+   "restAfterSec": null,
+   "round": 3,
+   "rounds": 3,
+   "slotRole": "b2x1",
+   "slotType": "amrap"
+  },
+  {
+   "exerciseId": "box_jump",
+   "focus": "Round 3 of 3",
+   "repeatId": "b2",
+   "restAfterSec": null,
+   "round": 3,
+   "rounds": 3,
+   "slotRole": "b2x2",
+   "slotType": "amrap"
+  },
+  {
+   "exerciseId": "push_press",
+   "focus": "Round 3 of 3",
+   "repeatId": "b2",
+   "restAfterSec": null,
+   "round": 3,
+   "rounds": 3,
+   "slotRole": "b2x3",
+   "slotType": "amrap"
+  },
+  {
+   "exerciseId": "burpee",
+   "focus": "Round 3 of 3 \u00b7 5 Burpee \u00b7 5 Full Push-Up Progression",
+   "repeatId": "b2",
+   "restAfterSec": 120,
+   "round": 3,
+   "rounds": 3,
+   "slotRole": "b2x4",
+   "slotType": "emom"
+  },
+  {
+   "exerciseId": "push_up",
+   "focus": null,
+   "repeatId": null,
+   "restAfterSec": null,
+   "round": null,
+   "rounds": null,
+   "slotRole": "b3",
+   "slotType": "sets_reps"
+  }
+ ]
+}

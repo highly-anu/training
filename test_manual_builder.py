@@ -82,10 +82,31 @@ EVERY_KIND = {'name': 'Everything', 'modality': 'mixed_modal_conditioning', 'blo
         {'exercise_id': 'push_up', 'reps': 10}, {'exercise_id': RUN, 'distance_m': 200}]},
 ]}
 
+# Rounds of blocks: Fight Gone Bad's three rounds of one-minute stations, a
+# minute's rest between; Murph's run, rounds and run, for time.
+FGB = {'name': 'Fight Gone Bad', 'modality': 'mixed_modal_conditioning', 'blocks': [
+    {'kind': 'repeat', 'rounds': 3, 'rest_sec': 60, 'note': 'Count every rep.', 'blocks': [
+        {'kind': 'amrap', 'minutes': 1, 'movements': [{'exercise_id': 'wall_ball', 'start_kg': 9}]},
+        {'kind': 'amrap', 'minutes': 1, 'movements': [{'exercise_id': 'box_jump'}]},
+        {'kind': 'amrap', 'minutes': 1, 'movements': [{'exercise_id': 'push_press', 'start_kg': 35}]},
+        {'kind': 'amrap', 'minutes': 1, 'movements': [{'exercise_id': ROW}]},
+    ]},
+]}
+MURPH = {'name': 'Murph', 'modality': 'mixed_modal_conditioning', 'blocks': [
+    {'kind': 'practice', 'stage': 'prep', 'minutes': 5, 'movements': [{'exercise_id': 'squat_air'}]},
+    {'kind': 'repeat', 'rounds': 1, 'for_time': True, 'cap_min': 60, 'rest_after_sec': 300, 'blocks': [
+        {'kind': 'distance', 'movements': [{'exercise_id': RUN, 'distance_m': 1600}]},
+        {'kind': 'rounds', 'rounds': 20, 'rest_sec': 0, 'movements': [
+            {'exercise_id': 'pull_up', 'reps': 5}, {'exercise_id': 'push_up', 'reps': 10},
+            {'exercise_id': 'squat_air', 'reps': 15}]},
+        {'kind': 'distance', 'movements': [{'exercise_id': RUN, 'distance_m': 1600}]},
+    ]},
+]}
+
 
 def test_round_trip():
     print('a session is written as an archetype and read back as itself')
-    for session in (SESSION, EVERY_KIND):
+    for session in (SESSION, EVERY_KIND, FGB, MURPH):
         arch, problems = mb.to_archetype(session, 'u1_ms_x', CAT)
         check(f"{session['name']}: reads", arch is not None, problems)
         if arch is None:
@@ -182,6 +203,54 @@ def test_forms():
         {'exercise_id': 'pull_up', 'reps': 5}, {'exercise_id': 'push_up'}]}]}, 'u1_ms_x', CAT)
     check('an AMRAP of several movements still needs each count', arch is None and any(
         p['block'] == 0 and p['movement'] == 1 and 'several' in p['message'] for p in problems), problems)
+
+
+def test_repeat():
+    print('rounds of blocks: written on every slot inside, read back, refused where they cannot be')
+    from src import repeats, session_blocks
+    arch, problems = mb.to_archetype(FGB, 'u1_ms_fgb', CAT)
+    check('Fight Gone Bad reads', arch is not None, problems)
+    if arch is None:
+        return
+    roles = [s['role'] for s in arch['slots']]
+    check('each block inside is named by the rounds and its place', roles == ['b1x1', 'b1x2', 'b1x3', 'b1x4'], roles)
+    check('every slot carries the same rounds', all(s['repeat'] == {
+        'id': 'b1', 'rounds': 3, 'rest_sec': 60, 'notes': 'Count every rep.'} for s in arch['slots']),
+        arch['slots'][0].get('repeat'))
+    check('…each a station of max reps', all(s.get('max_reps') for s in arch['slots']))
+    check('the minutes are its rounds and the rests between', arch['duration_estimate_minutes'] == 15,
+          arch['duration_estimate_minutes'])
+    blocks = session_blocks.for_archetype(arch)
+    check('its blocks say the rounds around them', [b['container']['headline'] for b in blocks]
+          == ['3 rounds · 1 min rest between'] * 4 and blocks[0]['title'] == '', blocks[0].get('container'))
+    back = mb.from_archetype(arch)['blocks']
+    check('read back as one block of four', len(back) == 1 and back[0]['kind'] == 'repeat'
+          and [b['kind'] for b in back[0]['blocks']] == ['amrap'] * 4 and back[0]['note'] == 'Count every rep.', back)
+
+    murph, problems = mb.to_archetype(MURPH, 'u1_ms_murph', CAT)
+    check('Murph reads: one round for time, a cap and a rest after', murph is not None and murph['slots'][1]['repeat']
+          == {'id': 'b2', 'rounds': 1, 'for_time': True, 'time_cap_sec': 3600, 'rest_after_sec': 300}, problems)
+    check('…its warm-up outside the rounds', murph and 'repeat' not in murph['slots'][0])
+    check('…a cap is its time', murph and murph['duration_estimate_minutes'] == 70, murph and murph['duration_estimate_minutes'])
+
+    steps = repeats.unroll([{'slotRole': s['role'], 'name': s['role'], '_repeat': s['repeat']} for s in arch['slots']])
+    check('the watches get a step a station a round', len(steps) == 12 and [s['round'] for s in steps]
+          == [1] * 4 + [2] * 4 + [3] * 4 and steps[5]['focus'] == 'Round 2 of 3', [s.get('focus') for s in steps])
+    check('…the rest between rounds after each round but the last',
+          [s.get('restAfterSec') for s in steps] == [None, None, None, 60] * 2 + [None] * 4)
+    check('…and nothing of the rounds left on a step', not any('_repeat' in s for s in steps))
+
+    def refused(session, block, inner, field=None):
+        got, problems = mb.to_archetype(session, 'u1_ms_x', CAT)
+        return got is None and any(p['block'] == block and p['inner'] == inner and (field is None or p['field'] == field)
+                                   for p in problems), problems
+    nested = {**FGB, 'blocks': [{**FGB['blocks'][0], 'blocks': [FGB['blocks'][0]]}]}
+    check('no rounds inside rounds', *refused(nested, 0, 0, 'kind'))
+    check('rounds need a block inside', *refused({**FGB, 'blocks': [{'kind': 'repeat', 'rounds': 3, 'blocks': []}]}, 0, None))
+    check('…and their rounds', *refused({**FGB, 'blocks': [{**FGB['blocks'][0], 'rounds': None}]}, 0, None, 'rounds'))
+    check('a problem inside says the block inside', *refused({**FGB, 'blocks': [{**FGB['blocks'][0], 'blocks': [
+        FGB['blocks'][0]['blocks'][0], {'kind': 'amrap', 'movements': [{'exercise_id': 'box_jump'}]}]}]}, 0, 1, 'minutes'))
+    check('at most forty steps on a watch', *refused({**FGB, 'blocks': [{**FGB['blocks'][0], 'rounds': 11}]}, 0, None, 'rounds'))
 
 
 def test_package():
@@ -401,6 +470,9 @@ def test_routes(write: bool = False):
     second = client.post('/api/manual/sessions', json={'session': EVERY_KIND}).get_json()['session']
     listed = client.get('/api/manual/sessions').get_json()
     check('listed in the order made', [s['id'] for s in listed['sessions']] == [sid, second['id']], listed)
+    fgb = client.post('/api/manual/sessions', json={'session': FGB}).get_json()['session']
+    check('rounds of blocks are saved and read back, their blocks drawn in them', fgb['blocks'][0]['kind'] == 'repeat'
+          and len(fgb['blocks'][0]['blocks']) == 4 and fgb['preview'][0]['container']['rounds'] == 3, fgb)
     check('and read back as the session sent',
           listed['sessions'][0]['blocks'][1]['movements'][0]['progress'] == {'add_kg': 2.5}
           and listed['sessions'][0]['notes'] == SESSION['notes'])
@@ -509,6 +581,7 @@ def test_routes(write: bool = False):
     finally:
         db.get_user_program = real
     check('deleted', client.delete(f'/api/manual/sessions/{sid}').status_code == 200
+          and client.delete(f"/api/manual/sessions/{fgb['id']}").status_code == 200
           and [s['id'] for s in client.get('/api/manual/sessions').get_json()['sessions']] == [second['id']])
     check('the last one takes the package with it', client.delete(f"/api/manual/sessions/{second['id']}").status_code == 200
           and client.get('/api/manual/sessions').get_json()['sessions'] == []
@@ -653,6 +726,7 @@ if __name__ == '__main__':
     test_round_trip()
     test_problems()
     test_forms()
+    test_repeat()
     test_package()
     test_tracks()
     test_any_session()

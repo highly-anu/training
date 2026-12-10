@@ -17,6 +17,7 @@ tracker paired two separately filtered lists (src/progression_tracker.py).
 """
 from __future__ import annotations
 
+from src import repeats
 from src.analytics.context import Context
 from src.analytics.primitives.load import _rpe_target, best_completed_set, prescribed_reps
 from src.output import _fmt_load
@@ -58,6 +59,9 @@ def prescribed_values(ea: dict, session: dict) -> dict:
     if weight is None:
         weight = _num(load.get('suggested_weight_kg'))
     sets = _num(load.get('sets'))
+    if sets is not None:
+        # Once for each of the rounds of blocks it is in (src/repeats.py).
+        sets *= repeats.rounds_of(load)
     reps = prescribed_reps(load)
     if reps is None:
         reps = _num(load.get('reps_per_round'))

@@ -11,6 +11,7 @@
    "rest": null,
    "again": null,
    "restAfter": null,
+   "container": null,
    "cap": null,
    "load": null,
    "intensity": null,
@@ -61,6 +62,7 @@
    },
    "again": "6 rounds in all",
    "restAfter": null,
+   "container": null,
    "cap": null,
    "load": "Moderate-heavy bell, about your 8-rep press bell",
    "intensity": "heavy",
@@ -162,6 +164,7 @@
    },
    "again": null,
    "restAfter": null,
+   "container": null,
    "cap": null,
    "load": null,
    "intensity": "high",
@@ -217,6 +220,7 @@
    },
    "again": null,
    "restAfter": null,
+   "container": null,
    "cap": null,
    "load": "Heavy bell",
    "intensity": "heavy",
@@ -258,6 +262,7 @@
    },
    "again": null,
    "restAfter": null,
+   "container": null,
    "cap": null,
    "load": null,
    "intensity": null,
@@ -302,6 +307,7 @@
    },
    "again": null,
    "restAfter": null,
+   "container": null,
    "cap": null,
    "load": null,
    "intensity": null,
@@ -355,6 +361,7 @@
    },
    "again": null,
    "restAfter": null,
+   "container": null,
    "cap": null,
    "load": null,
    "intensity": null,
@@ -419,6 +426,7 @@
    "rest": null,
    "again": "Start again every minute",
    "restAfter": null,
+   "container": null,
    "cap": null,
    "load": null,
    "intensity": null,
@@ -460,6 +468,7 @@
    },
    "again": null,
    "restAfter": null,
+   "container": null,
    "cap": null,
    "load": null,
    "intensity": null,
@@ -504,6 +513,7 @@
    "rest": null,
    "again": null,
    "restAfter": null,
+   "container": null,
    "cap": null,
    "load": "43 kg",
    "intensity": null,
@@ -564,18 +574,17 @@
    "id": "wall_ball",
    "stage": "main",
    "stageLabel": "Main work",
-   "shape": "amrap",
+   "shape": "timed",
    "title": "Wall ball",
    "headline": "Max reps in 1 min",
-   "repeat": {
-    "minutes": 1
-   },
+   "repeat": null,
    "rest": null,
    "again": null,
    "restAfter": {
     "seconds": 60,
     "text": "Then 1 min rest"
    },
+   "container": null,
    "cap": null,
    "load": null,
    "intensity": null,
@@ -609,15 +618,14 @@
    "id": "row_station",
    "stage": "main",
    "stageLabel": "Main work",
-   "shape": "amrap",
+   "shape": "timed",
    "title": "Row station",
    "headline": "Max reps in 1 min",
-   "repeat": {
-    "minutes": 1
-   },
+   "repeat": null,
    "rest": null,
    "again": null,
    "restAfter": null,
+   "container": null,
    "cap": null,
    "load": null,
    "intensity": null,
@@ -640,6 +648,271 @@
       {
        "id": "row",
        "name": "Row"
+      }
+     ],
+     "listed": true,
+     "more": 0
+    }
+   ]
+  }
+ ],
+ "rounds": [
+  {
+   "id": "wall_ball",
+   "stage": "main",
+   "stageLabel": "Main work",
+   "shape": "timed",
+   "title": "Wall ball",
+   "headline": "Max reps in 1 min",
+   "repeat": null,
+   "rest": null,
+   "again": null,
+   "restAfter": null,
+   "container": {
+    "id": "fgb",
+    "rounds": 3,
+    "restSec": 60,
+    "forTime": false,
+    "capMin": null,
+    "headline": "3 rounds · 1 min rest between",
+    "note": null,
+    "restAfter": {
+     "seconds": 120,
+     "text": "Then 2 min rest"
+    }
+   },
+   "cap": null,
+   "load": null,
+   "intensity": null,
+   "rpe": null,
+   "note": null,
+   "standard": null,
+   "group": null,
+   "roles": [
+    "wall_ball"
+   ],
+   "movements": [
+    {
+     "role": "wall_ball",
+     "name": "Wall ball",
+     "count": null,
+     "perRound": null,
+     "eachSide": false,
+     "note": null,
+     "exercises": [
+      {
+       "id": "wall_ball",
+       "name": "Wall ball"
+      }
+     ],
+     "listed": true,
+     "more": 0
+    }
+   ]
+  },
+  {
+   "id": "box_jump",
+   "stage": "main",
+   "stageLabel": "Main work",
+   "shape": "timed",
+   "title": "Box jump",
+   "headline": "Max reps in 1 min",
+   "repeat": null,
+   "rest": null,
+   "again": null,
+   "restAfter": null,
+   "container": {
+    "id": "fgb",
+    "rounds": 3,
+    "restSec": 60,
+    "forTime": false,
+    "capMin": null,
+    "headline": "3 rounds · 1 min rest between",
+    "note": null,
+    "restAfter": {
+     "seconds": 120,
+     "text": "Then 2 min rest"
+    }
+   },
+   "cap": null,
+   "load": null,
+   "intensity": null,
+   "rpe": null,
+   "note": null,
+   "standard": null,
+   "group": null,
+   "roles": [
+    "box_jump"
+   ],
+   "movements": [
+    {
+     "role": "box_jump",
+     "name": "Box jump",
+     "count": null,
+     "perRound": null,
+     "eachSide": false,
+     "note": null,
+     "exercises": [
+      {
+       "id": "box_jump",
+       "name": "Box jump"
+      }
+     ],
+     "listed": true,
+     "more": 0
+    }
+   ]
+  },
+  {
+   "id": "front_squat",
+   "stage": "main",
+   "stageLabel": "Main work",
+   "shape": "sets",
+   "title": "Front squat",
+   "headline": "10 reps",
+   "repeat": null,
+   "rest": null,
+   "again": null,
+   "restAfter": null,
+   "container": {
+    "id": "fgb",
+    "rounds": 3,
+    "restSec": 60,
+    "forTime": false,
+    "capMin": null,
+    "headline": "3 rounds · 1 min rest between",
+    "note": null,
+    "restAfter": {
+     "seconds": 120,
+     "text": "Then 2 min rest"
+    }
+   },
+   "cap": null,
+   "load": null,
+   "intensity": null,
+   "rpe": null,
+   "note": null,
+   "standard": null,
+   "group": {
+    "id": "p",
+    "kind": "superset"
+   },
+   "roles": [
+    "front_squat"
+   ],
+   "movements": [
+    {
+     "role": "front_squat",
+     "name": "Front squat",
+     "count": null,
+     "perRound": null,
+     "eachSide": false,
+     "note": null,
+     "exercises": [
+      {
+       "id": "front_squat",
+       "name": "Front squat"
+      }
+     ],
+     "listed": true,
+     "more": 0
+    }
+   ]
+  },
+  {
+   "id": "row",
+   "stage": "main",
+   "stageLabel": "Main work",
+   "shape": "sets",
+   "title": "Row",
+   "headline": "10 reps",
+   "repeat": null,
+   "rest": {
+    "seconds": 30,
+    "between": "after",
+    "text": "30 s rest"
+   },
+   "again": null,
+   "restAfter": null,
+   "container": {
+    "id": "fgb",
+    "rounds": 3,
+    "restSec": 60,
+    "forTime": false,
+    "capMin": null,
+    "headline": "3 rounds · 1 min rest between",
+    "note": null,
+    "restAfter": {
+     "seconds": 120,
+     "text": "Then 2 min rest"
+    }
+   },
+   "cap": null,
+   "load": null,
+   "intensity": null,
+   "rpe": null,
+   "note": null,
+   "standard": null,
+   "group": {
+    "id": "p",
+    "kind": "superset"
+   },
+   "roles": [
+    "row"
+   ],
+   "movements": [
+    {
+     "role": "row",
+     "name": "Ring row",
+     "count": null,
+     "perRound": null,
+     "eachSide": false,
+     "note": null,
+     "exercises": [
+      {
+       "id": "ring_row",
+       "name": "Ring row"
+      }
+     ],
+     "listed": true,
+     "more": 0
+    }
+   ]
+  },
+  {
+   "id": "walk",
+   "stage": "cooldown",
+   "stageLabel": "Cool-down",
+   "shape": "timed",
+   "title": "Walk",
+   "headline": "5 min",
+   "repeat": null,
+   "rest": null,
+   "again": null,
+   "restAfter": null,
+   "container": null,
+   "cap": null,
+   "load": null,
+   "intensity": null,
+   "rpe": null,
+   "note": null,
+   "standard": null,
+   "group": null,
+   "roles": [
+    "walk"
+   ],
+   "movements": [
+    {
+     "role": "walk",
+     "name": "Walk",
+     "count": null,
+     "perRound": null,
+     "eachSide": false,
+     "note": null,
+     "exercises": [
+      {
+       "id": "walk",
+       "name": "Walk"
       }
      ],
      "listed": true,

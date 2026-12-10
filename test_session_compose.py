@@ -139,6 +139,32 @@ class Composer(unittest.TestCase):
         swing = next(e for e in session['exercises'] if (e['slot'].get('start_kg') == 16))
         self.assertIn('16', json.dumps(swing['load']), 'a written weight reaches the prescription')
 
+    def test_rounds_of_blocks_are_filled_and_checked_inside(self):
+        def rounds(params):
+            ids = offered(params)
+            swing = next((i for i in ids if 'swing' in i), ids[3])
+            d = draft_of(ids[:5])
+            d['blocks'][1:3] = [{'kind': 'repeat', 'stage': 'main', 'rounds': 3, 'rest_sec': 60, 'movements': [],
+                                 'blocks': [{k: v for k, v in d['blocks'][1].items() if k != 'stage'},
+                                            {'kind': 'emom', 'minutes': 2, 'movements': [{'exercise_id': swing}]}]}]
+            return call(d)
+        with mock.patch.object(sc, 'MODEL_TURN', Script(rounds)):
+            made = sc.compose({'description': WORDS}, self.data, self.settings(), self.flags)
+        inside = [s for s in made['session']['archetype']['slots'] if s.get('repeat')]
+        self.assertEqual([s['role'] for s in inside], ['b2x1_1', 'b2x1_2', 'b2x2'])
+        self.assertEqual({s['repeat']['rounds'] for s in inside}, {3})
+        self.assertEqual(made['draft']['blocks'][1]['kind'], 'repeat')
+
+        def outside(params):
+            d = rounds(params)['content'][0]['input']
+            d['blocks'][1]['blocks'][1]['movements'][0]['exercise_id'] = 'back_squat'
+            return call(d)
+        script = Script(outside, rounds)
+        with mock.patch.object(sc, 'MODEL_TURN', script):
+            sc.compose({'description': WORDS}, self.data, self.settings(), self.flags)
+        self.assertIn('"back_squat" is not one of the listed exercises',
+                      script.requests[1]['messages'][2]['content'][0]['content'])
+
     def test_an_exercise_that_was_not_offered_goes_back_once(self):
         def bad(params):
             d = draft_of(offered(params)[:5])

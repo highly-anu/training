@@ -447,6 +447,11 @@ export interface SessionBlock {
   again: string | null
   /** A rest after the block, before the next one ("Then 3 min rest"). */
   restAfter?: { seconds: number; text: string } | null
+  /** The rounds of blocks it is in, the same on each of them (src/session_blocks._container). */
+  container?: {
+    id: string; rounds: number; restSec: number | null; forTime: boolean; capMin: number | null
+    headline: string; note: string | null; restAfter: { seconds: number; text: string } | null
+  } | null
   cap: string | null
   load: string | null
   intensity: string | null
