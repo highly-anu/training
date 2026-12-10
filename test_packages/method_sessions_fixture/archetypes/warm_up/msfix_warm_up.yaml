@@ -1,0 +1,27 @@
+id: msfix_warm_up
+name: Warm-up
+modality: strength_endurance
+category: kettlebell
+duration_estimate_minutes: 5
+applicable_phases: [build]
+training_levels: [intermediate, advanced, elite]
+required_equipment: [kettlebell]
+pool_only: true
+slots:
+  - role: halo
+    slot_type: sets_reps
+    stage: prep
+    sets: 2
+    reps: "5 each way"
+    rest_sec: 0
+    intensity: light
+    load: "Light bell"
+    exercise_filter: {exercise_ids: [msfix_halo]}
+  - role: easy_skipping
+    slot_type: time_domain
+    duration_minutes: 2
+    intensity: zone2
+    notes: "No rope: jog on the spot."
+    exercise_filter: {exercise_ids: [msfix_jump_rope, msfix_run], ordered: true}
+sources:
+  - Written for the repository's tests.

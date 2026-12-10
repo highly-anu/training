@@ -1,0 +1,30 @@
+id: msfix_swing_rounds
+name: Swing rounds
+modality: mixed_modal_conditioning
+category: kettlebell
+duration_estimate_minutes: 22
+applicable_phases: [build]
+training_levels: [intermediate, advanced, elite]
+required_equipment: [kettlebell]
+pool_only: true
+slots:
+  - role: chipper
+    slot_type: for_time
+    reps_per_round: 50
+    time_cap_sec: 1200
+    intensity: high
+    exercise_filter: {exercise_ids: [msfix_swing]}
+  - role: goblet_squat
+    slot_type: amrap_movement
+    parent_slot_role: chipper
+    reps_per_round: 40
+    exercise_filter: {exercise_ids: [msfix_goblet_squat]}
+  - role: push_up_finisher
+    slot_type: sets_reps
+    sets: 2
+    reps: 15
+    rest_sec: 60
+    intensity: bodyweight
+    exercise_filter: {exercise_ids: [msfix_push_up]}
+sources:
+  - Written for the repository's tests.

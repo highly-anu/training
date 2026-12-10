@@ -2440,7 +2440,8 @@ in the order they are worth doing:
 4. *The phone.* Nothing on iOS builds a session. The wire shape is the server's
    (`/api/manual`), so the phone needs screens only; a saved session already runs on the
    phone, the player and both watches once it is on a day. The web's edit dialog is the model: the
-   same routes, the save's `program` and `/apply` for the days ahead.
+   same routes, the save's `program` and `/apply` for the days ahead — and, for a method the
+   builder wrote, `/api/methods/<id>/sessions/<archetype id>` with its `losses`.
 5. *Creating an exercise.* Existing exercises only (the shipped catalog and the athlete's
    methods'). A small form — name, category, equipment, movement pattern — into the same
    package's `exercises.yaml`, which `compose` writes empty today.

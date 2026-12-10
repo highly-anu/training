@@ -1,0 +1,33 @@
+id: msfix_squat_carry
+name: Squat and carry
+modality: strength_endurance
+category: kettlebell
+duration_estimate_minutes: 25
+applicable_phases: [build]
+training_levels: [intermediate, advanced, elite]
+required_equipment: [kettlebell, open_space]
+pool_only: true
+slots:
+  - role: squat_and_carry
+    slot_type: rounds_for_time
+    rounds: 4
+    reps_per_round: 12
+    intensity: moderate
+    load: "Heavy bell"
+    notes: "Rest 90 s after each round."
+    exercise_filter: {exercise_ids: [msfix_front_squat]}
+  - role: farmer_walk
+    slot_type: amrap_movement
+    parent_slot_role: squat_and_carry
+    distance_m: 40
+    exercise_filter: {exercise_ids: [msfix_farmer_walk]}
+  - role: farmer_hold
+    slot_type: static_hold
+    stage: finisher
+    sets: 3
+    hold_seconds: 45
+    rest_sec: 30
+    intensity: heavy
+    exercise_filter: {exercise_ids: [msfix_farmer_hold]}
+sources:
+  - Written for the repository's tests.

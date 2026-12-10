@@ -34,7 +34,7 @@ import { lineageOf, progressionOf, type ExploreTopic, type LinkedTopic } from '@
 import { useBuilderStore } from '@/store/builderStore'
 import { Button } from '@/components/ui/button'
 import { SessionEditHost } from '@/components/sessions/SessionEditHost'
-import { useCanComposeSessions, useComposedPackageId, useSessionEditParam } from '@/components/sessions/sessionEdit'
+import { useCanComposeSessions, useSessionEditing, useSessionEditParam } from '@/components/sessions/sessionEdit'
 import { LevelScale, MixLegend } from '@/components/explore/philosophy/Glance'
 import { parseView, type PhilosophyView } from '@/components/explore/philosophy/views'
 import { ModalityMark } from '@/components/shared/ModalityMark'
@@ -1100,9 +1100,8 @@ function ArchetypeDetail({ archetype, allExercises, allArchetypes, onSelect, onB
   const catColor = ARCH_CAT_COLORS[archetype.category] ?? NEUTRAL_HEX
   const lineage = useLineage('archetypes', archetype.id)
   const edit = useSessionEditParam()
-  // One the athlete composed by hand is edited whole, in the session edit dialog.
-  const own = useComposedPackageId()
-  const editable = own !== null && archetype._package === own
+  // One of the athlete's own — composed by hand, or a method's — is edited whole, in the session edit dialog.
+  const editable = useSessionEditing(archetype._package)
   const { data: specs } = useAnalyticsSpecs()
   const trackedBy = useMemo(
     () => specEntriesWhere(specs, (e) => e.scope.archetypes.some((a) => a.id === archetype.id)),
@@ -1142,7 +1141,9 @@ function ArchetypeDetail({ archetype, allExercises, allArchetypes, onSelect, onB
             <span>{(archetype.slots ?? []).length} slots</span>
           </div>
           {editable && (
-            <Button size="sm" onClick={() => edit.open(archetype.id)}><Pencil className="size-3.5" /> Edit session</Button>
+            <Button size="sm" onClick={() => edit.open(archetype.id, editable === 'method' ? archetype._package : null)}>
+              <Pencil className="size-3.5" /> Edit session
+            </Button>
           )}
         </div>
 

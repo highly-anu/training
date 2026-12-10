@@ -129,6 +129,21 @@ describe('PhilosophyPage', () => {
     expect(await screen.findByText(/The Book/)).toBeTruthy()
   })
 
+  it("edits a session of a method of the athlete's whole too, but adds none", async () => {
+    RESPONSES['/philosophies/p/describe'] = { ...fixture, own: true }
+    RESPONSES['/methods'] = { available: false, reason: 'not_enabled', sessions: true, builds: [], limits: {},
+      methods: [{ id: 'p', name: 'Kettlebell library', status: 'installed' }] }
+    mount({ start: 'sessions', session: 'h2' })
+    const mine = within(await screen.findByRole('article'))
+    expect(await mine.findByRole('button', { name: 'Edit session' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'New session' })).toBeNull()
+    cleanup()
+    RESPONSES['/methods'] = { available: false, reason: 'not_enabled', sessions: true, builds: [], limits: {},
+      methods: [{ id: 'p', name: 'Kettlebell library', status: 'quarantined' }] }
+    mount({ start: 'sessions', session: 'h2' })
+    expect(within(await screen.findByRole('article')).queryByRole('button', { name: 'Edit session' })).toBeNull()
+  })
+
   it('edits a session composed by hand in the edit dialog, and only one of those', async () => {
     mount({ start: 'sessions', session: 'h2' })
     const shipped = within(await screen.findByRole('article'))

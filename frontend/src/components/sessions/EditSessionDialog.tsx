@@ -3,8 +3,8 @@ import type { Exercise } from '@/api/types'
 import { useExercises } from '@/api/exercises'
 import { format, parseISO } from 'date-fns'
 import {
-  applyRefusal, manualRefusal, useApplyManualSession, useManualSessions, useSaveManualSession,
-  type DescribedSession, type ProgramAhead,
+  applyRefusal, manualRefusal, useApplyManualSession, useApplyMethodSession, useManualSessions, useMethodSession,
+  useSaveManualSession, useSaveMethodSession, type DescribedSession, type ProgramAhead, type SavedSession,
 } from '@/api/manual'
 import { useDraftPreview } from '@/hooks/useDraftPreview'
 import { emptyDraft, fromWire, toWire, type BuilderProblem, type DraftSession } from '@/lib/sessionBuilder'
@@ -39,22 +39,32 @@ function keep(key: string, base: string, draft: DraftSession | null) {
 }
 
 /**
- * A hand-built session, edited where it is read (Explore): the session
- * builder's editor in a dialog of its own — a mode, with Save and Cancel —
- * the server's preview beside it. `sessionId` is one of the athlete's
- * sessions, or `new` for one composed from nothing. Closing a changed draft
- * asks first.
+ * A session of the athlete's own, edited where it is read (Explore): the
+ * session builder's editor in a dialog of its own — a mode, with Save and
+ * Cancel — the server's preview beside it. `sessionId` is one of their
+ * hand-built sessions, `new` for one composed from nothing, or, with
+ * `packageId`, a session of one of their methods: what saving it would change
+ * beyond the edit is said first (src/method_sessions.py), and the save is the
+ * method's next revision. Closing a changed draft asks first.
  */
-export function EditSessionDialog({ sessionId, onClose, onSaved }: {
+export function EditSessionDialog({ sessionId, packageId = null, onClose, onSaved }: {
   sessionId: string
+  /** The method the session is in, when it is not one of "My sessions". */
+  packageId?: string | null
   onClose: () => void
   /** After a save: the session as the server describes it, whether it is new, and the package it is in. */
   onSaved: (session: DescribedSession, created: boolean, packageId: string | null) => void
 }) {
   const exercisesQuery = useExercises()
-  const saved = useManualSessions()
-  const creating = sessionId === 'new'
-  const source = creating ? null : saved.data?.sessions.find((s) => s.id === sessionId) ?? null
+  const inMethod = packageId !== null
+  const saved = useManualSessions(!inMethod)
+  const method = useMethodSession(packageId, sessionId)
+  const creating = !inMethod && sessionId === 'new'
+  const source = inMethod ? method.data?.session ?? null
+    : creating ? null : saved.data?.sessions.find((s) => s.id === sessionId) ?? null
+  const read = inMethod ? method : saved
+  // A method's session whose save would change more than the edit: read and accepted first.
+  const [accepted, setAccepted] = useState(false)
   const [asking, setAsking] = useState(false)
   // The editor says whether it has unsaved work; the dialog asks before letting it go.
   const [dirty, setDirty] = useState(false)
@@ -66,24 +76,31 @@ export function EditSessionDialog({ sessionId, onClose, onSaved }: {
   let title = creating ? 'New session' : source ? `Editing ${source.name}` : 'Edit session'
   if (ahead) {
     title = `Saved ${ahead.session.name}`
-    body = <AheadStep session={ahead.session} program={ahead.program} onDone={() => finish(ahead.session, ahead.packageId)} />
-  } else if (exercisesQuery.isLoading || (!creating && saved.isLoading)) {
+    body = <AheadStep session={ahead.session} program={ahead.program} methodId={packageId}
+      onDone={() => finish(ahead.session, ahead.packageId)} />
+  } else if (exercisesQuery.isLoading || (!creating && read.isLoading)) {
     body = <LoadingState shape="list" label="Loading the session" className="p-6" />
-  } else if (exercisesQuery.isError || saved.isError) {
-    const failed = exercisesQuery.isError ? exercisesQuery : saved
+  } else if (exercisesQuery.isError || read.isError) {
+    const failed = exercisesQuery.isError ? exercisesQuery : read
     body = <div className="p-6"><FailedState title="Could not load the session" error={failed.error} onRetry={() => failed.refetch()} /></div>
   } else if (!creating && !source) {
     title = 'Edit session'
     body = (
-      <div className="flex flex-col items-start gap-3 p-6 text-sm">
-        <p>This is not one of the sessions you composed, so it cannot be edited here.</p>
-        <Button variant="outline" onClick={onClose}>Close</Button>
-      </div>
+      <Notice onClose={onClose}>
+        {inMethod ? 'This session is no longer in your method.' : 'This is not one of the sessions you composed, so it cannot be edited here.'}
+      </Notice>
     )
+  } else if (inMethod && method.data?.refusal) {
+    body = <Notice onClose={onClose}>{method.data.refusal}</Notice>
+  } else if (inMethod && method.data && method.data.losses.length > 0 && !accepted) {
+    title = `Before you edit ${source?.name ?? 'this session'}`
+    body = <LossesStep losses={method.data.losses} onCancel={onClose} onAccept={() => setAccepted(true)} />
   } else {
     body = (
       <DraftEditor key={sessionId} sessionId={sessionId} source={source} exercises={exercisesQuery.data ?? []}
-        packageId={saved.data?.packageId ?? null} onDirty={setDirty} onCancel={() => (dirty ? setAsking(true) : onClose())}
+        packageId={inMethod ? packageId : saved.data?.packageId ?? null}
+        method={inMethod && method.data ? { packageId: packageId!, revision: method.data.revision } : null}
+        onDirty={setDirty} onCancel={() => (dirty ? setAsking(true) : onClose())}
         onSaved={(session, packageId, program) => (program && program.uses > 0
           ? setAhead({ session, program, packageId }) : finish(session, packageId))} />
     )
@@ -130,6 +147,40 @@ export function EditSessionDialog({ sessionId, onClose, onSaved }: {
   )
 }
 
+function Notice({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-3 p-6 text-sm">
+      <p className="max-w-lg">{children}</p>
+      <Button variant="outline" onClick={onClose}>Close</Button>
+    </div>
+  )
+}
+
+/**
+ * A method's session the editor writes back with more than the edit changed
+ * (the server's words: an exercise choice it keeps one of, a movement picked
+ * by its pattern…): said before the editing starts, and the athlete decides.
+ */
+function LossesStep({ losses, onCancel, onAccept }: { losses: string[]; onCancel: () => void; onAccept: () => void }) {
+  return (
+    <>
+      <div className="min-h-0 flex-1 overflow-y-auto p-6">
+        <div className="max-w-lg space-y-3 text-sm">
+          <p className="text-base">Saving this session here also changes how your method writes it:</p>
+          <ul className="list-disc space-y-1 pl-5">
+            {losses.map((l) => <li key={l}>{l}</li>)}
+          </ul>
+          <p className="text-muted-foreground">Everything else your method wrote about it stays as it is. To keep these, change the session with Revise instead.</p>
+        </div>
+      </div>
+      <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-6 py-3">
+        <Button variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button onClick={onAccept}>Edit anyway</Button>
+      </footer>
+    </>
+  )
+}
+
 /**
  * Escape belongs to what the focus is in before it is the dialog's: a list of
  * suggestions to close, a search to empty, a Replace to give up, the library.
@@ -142,16 +193,21 @@ function ownsEscape(target: EventTarget | null): boolean {
     || target.closest('[data-movement]') !== null
 }
 
-function DraftEditor({ sessionId, source, exercises, packageId, onDirty, onCancel, onSaved }: {
+function DraftEditor({ sessionId, source, exercises, packageId, method, onDirty, onCancel, onSaved }: {
   sessionId: string
   source: DescribedSession | null
   exercises: Exercise[]
   packageId: string | null
+  /** A method's session: saved into the method, under the revision it was read at. */
+  method: { packageId: string; revision: number } | null
   onDirty: (dirty: boolean) => void
   onCancel: () => void
   onSaved: (session: DescribedSession, packageId: string | null, program?: ProgramAhead) => void
 }) {
-  const save = useSaveManualSession()
+  const saveManual = useSaveManualSession()
+  const saveMethod = useSaveMethodSession(method?.packageId ?? '', sessionId)
+  const [revision] = useState(method?.revision ?? 0)
+  const save = method ? saveMethod : saveManual
   const storageKey = `session-edit:${sessionId}`
   const [base] = useState(() => shape(source ? fromWire(source) : emptyDraft()))
   const [draft, setDraft] = useState<DraftSession>(() => kept(storageKey, base) ?? (source ? fromWire(source) : emptyDraft()))
@@ -168,15 +224,17 @@ function DraftEditor({ sessionId, source, exercises, packageId, onDirty, onCance
 
   function saveNow() {
     setRefused(null)
-    save.mutate(wire, {
-      onSuccess: ({ session, program }) => {
+    const handlers = {
+      onSuccess: ({ session, program }: SavedSession) => {
         keep(storageKey, base, null)
         onDirty(false)
         announce(`${session.name} saved.`)
         onSaved(session, packageId, program)
       },
-      onError: (e) => setRefused(manualRefusal(e)),
-    })
+      onError: (e: unknown) => setRefused(manualRefusal(e)),
+    }
+    if (method) saveMethod.mutate({ session: wire, revision }, handlers)
+    else saveManual.mutate(wire, handlers)
   }
   const canSave = !blank && !save.isPending && (dirty || !source)
 
@@ -199,6 +257,7 @@ function DraftEditor({ sessionId, source, exercises, packageId, onDirty, onCance
       </div>
       <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-6 py-3">
         {!source && <p className="mr-auto text-xs text-muted-foreground">Saved to My sessions, where you can put it on a day.</p>}
+        {method && <p className="mr-auto text-xs text-muted-foreground">Saved into your method, as its next version.</p>}
         <Button variant="outline" onClick={onCancel}>Cancel</Button>
         <Tip label={source ? 'Save changes' : 'Save session'} keys="⌘ ↵">
           <Button onClick={saveNow} loading={save.isPending} disabled={!canSave}>{source ? 'Save changes' : 'Save session'}</Button>
@@ -220,8 +279,12 @@ const SKIPPED: Record<keyof ProgramAhead['skipped'], (n: number) => string> = {
  * version there, or keep the program as planned. Days done, a temporary
  * change's and stand-ins are left alone, and the line says so.
  */
-function AheadStep({ session, program, onDone }: { session: DescribedSession; program: ProgramAhead; onDone: () => void }) {
-  const apply = useApplyManualSession()
+function AheadStep({ session, program, methodId, onDone }: {
+  session: DescribedSession; program: ProgramAhead; methodId: string | null; onDone: () => void
+}) {
+  const applyManual = useApplyManualSession()
+  const applyMethod = useApplyMethodSession(methodId ?? '')
+  const apply = methodId ? applyMethod : applyManual
   const days = `${program.uses} day${program.uses === 1 ? '' : 's'}`
   const from = program.firstDate ? ` from ${format(parseISO(program.firstDate), 'EEE d MMM')}` : ''
   const left = (Object.entries(program.skipped) as [keyof ProgramAhead['skipped'], number][])

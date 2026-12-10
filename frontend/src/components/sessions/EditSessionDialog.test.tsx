@@ -15,13 +15,16 @@ const EXERCISES = exercisesFixture as unknown as { id: string; name: string }[]
 const name = (id: string) => EXERCISES.find((e) => e.id === id)!.name
 const SESSION = recorded.list.sessions[0]
 
-function mount(sessionId = SESSION.id) {
+const METHOD = 'u1_kb'
+const methodAnswer = (more: Record<string, unknown> = {}) => ({ packageId: METHOD, revision: 4, session: SESSION, losses: [], refusal: null, ...more })
+
+function mount(sessionId = SESSION.id, packageId: string | null = null) {
   const onClose = vi.fn()
   const onSaved = vi.fn()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}><MemoryRouter><TipProvider>
-      <EditSessionDialog sessionId={sessionId} onClose={onClose} onSaved={onSaved} />
+      <EditSessionDialog sessionId={sessionId} packageId={packageId} onClose={onClose} onSaved={onSaved} />
     </TipProvider></MemoryRouter></QueryClientProvider>,
   )
   return { onClose, onSaved }
@@ -34,7 +37,8 @@ const squatBlock = () => screen.getAllByRole('article').find((a) => within(a).qu
 beforeEach(() => {
   sessionStorage.clear()
   api.get.mockImplementation((url: string) => Promise.resolve(
-    url === '/exercises' ? EXERCISES : url === '/manual/sessions' ? recorded.list : url === '/modalities' ? [] : {}))
+    url === '/exercises' ? EXERCISES : url === '/manual/sessions' ? recorded.list : url === '/modalities' ? []
+      : url.startsWith(`/methods/${METHOD}/sessions/`) ? methodAnswer() : {}))
   api.post.mockImplementation((url: string) => Promise.resolve(
     url === '/manual/preview' ? recorded.preview : { session: SESSION }))
   api.put.mockResolvedValue({ session: SESSION })
@@ -187,5 +191,57 @@ describe('the session edit dialog', () => {
     mount('cf_fran')
     expect(await screen.findByText(/not one of the sessions you composed/)).toBeTruthy()
     expect(screen.queryByRole('article')).toBeNull()
+  })
+
+  describe('a session of one of the athlete\'s methods', () => {
+    it('saves into the method under the revision it was read at', async () => {
+      const { onSaved } = mount(SESSION.id, METHOD)
+      expect(await screen.findByRole('heading', { name: `Editing ${SESSION.name}` })).toBeTruthy()
+      expect(screen.getByText('Saved into your method, as its next version.')).toBeTruthy()
+      expect(api.get.mock.calls.some(([url]) => url === '/manual/sessions')).toBe(false)
+      fireEvent.change(within(dialog()).getByPlaceholderText('Squat day'), { target: { value: 'Squat day, lighter' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith(SESSION, false, METHOD))
+      const [url, body] = api.put.mock.calls[0]
+      expect(url).toBe(`/methods/${METHOD}/sessions/${encodeURIComponent(SESSION.id)}`)
+      expect(body.revision).toBe(4)
+      expect(body.session.name).toBe('Squat day, lighter')
+    })
+
+    it('says first what a save would change beyond the edit, and edits only when asked', async () => {
+      api.get.mockImplementation((url: string) => Promise.resolve(
+        url === '/exercises' ? EXERCISES : url === '/modalities' ? []
+          : url.startsWith('/methods/') ? methodAnswer({ losses: ['Run offers Run or Jump rope; the editor keeps one.'] }) : {}))
+      const { onClose } = mount(SESSION.id, METHOD)
+      expect(await screen.findByRole('heading', { name: `Before you edit ${SESSION.name}` })).toBeTruthy()
+      expect(screen.getByText('Run offers Run or Jump rope; the editor keeps one.')).toBeTruthy()
+      expect(screen.queryByRole('article')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Edit anyway' }))
+      expect(await screen.findByRole('heading', { name: `Editing ${SESSION.name}` })).toBeTruthy()
+      expect(within(dialog()).getAllByRole('article').length).toBe(SESSION.blocks.length)
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('says why a session cannot be edited here', async () => {
+      api.get.mockImplementation((url: string) => Promise.resolve(
+        url === '/exercises' ? EXERCISES : url.startsWith('/methods/')
+          ? methodAnswer({ refusal: 'This method works its numbers out week by week, which the editor does not write. Change its sessions with Revise.' }) : []))
+      mount(SESSION.id, METHOD)
+      expect(await screen.findByText(/works its numbers out week by week/)).toBeTruthy()
+      expect(screen.queryByRole('article')).toBeNull()
+    })
+
+    it('uses the new version on the days ahead through the method', async () => {
+      api.put.mockResolvedValue({ session: SESSION, revision: 5, program: { uses: 3, firstDate: '2026-12-10', skipped: {} } })
+      const { onSaved } = mount(SESSION.id, METHOD)
+      await screen.findByRole('heading', { name: `Editing ${SESSION.name}` })
+      fireEvent.change(within(dialog()).getByPlaceholderText('Squat day'), { target: { value: 'Squat day, lighter' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      expect(await screen.findByText(/on 3 days from Thu 10 Dec/)).toBeTruthy()
+      api.post.mockResolvedValueOnce({ saved: true, applied: [{}, {}, {}] })
+      fireEvent.click(screen.getByRole('button', { name: 'Use it there' }))
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith(SESSION, false, METHOD))
+      expect(api.post.mock.calls.some(([url]) => url === `/methods/${METHOD}/sessions/${encodeURIComponent(SESSION.id)}/apply`)).toBe(true)
+    })
   })
 })

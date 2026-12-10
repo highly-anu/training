@@ -1,0 +1,36 @@
+id: msfix_snatch_minutes
+name: Snatch minutes
+modality: mixed_modal_conditioning
+category: kettlebell
+duration_estimate_minutes: 24
+applicable_phases: [build]
+training_levels: [intermediate, advanced, elite]
+required_equipment: [kettlebell]
+pool_only: true
+slots:
+  - role: intervals
+    slot_type: emom
+    rounds: 10
+    work_sec: 60
+    rest_sec: 0
+    reps_per_round: 8
+    intensity: high
+    exercise_filter: {exercise_ids: [msfix_snatch]}
+  - role: burpee
+    slot_type: amrap_movement
+    parent_slot_role: intervals
+    reps_per_round: 5
+    exercise_filter: {exercise_ids: [msfix_burpee]}
+  - role: flow
+    slot_type: amrap
+    duration_minutes: 8
+    reps_per_round: 5
+    intensity: moderate
+    exercise_filter: {exercise_ids: [msfix_swing]}
+  - role: walk
+    slot_type: time_domain
+    duration_sec: 60
+    intensity: low
+    exercise_filter: {exercise_ids: [msfix_run]}
+sources:
+  - Written for the repository's tests.
