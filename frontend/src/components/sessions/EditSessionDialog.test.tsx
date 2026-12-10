@@ -40,7 +40,7 @@ beforeEach(() => {
     url === '/exercises' ? EXERCISES : url === '/manual/sessions' ? recorded.list : url === '/modalities' ? []
       : url.startsWith(`/methods/${METHOD}/sessions/`) ? methodAnswer() : {}))
   api.post.mockImplementation((url: string) => Promise.resolve(
-    url === '/manual/preview' ? recorded.preview : { session: SESSION }))
+    url === '/manual/preview' || url.endsWith('/preview') ? recorded.preview : { session: SESSION }))
   api.put.mockResolvedValue({ session: SESSION })
 })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
@@ -199,6 +199,9 @@ describe('the session edit dialog', () => {
       expect(await screen.findByRole('heading', { name: `Editing ${SESSION.name}` })).toBeTruthy()
       expect(screen.getByText('Saved into your method, as its next version.')).toBeTruthy()
       expect(api.get.mock.calls.some(([url]) => url === '/manual/sessions')).toBe(false)
+      // Its preview is the method's: the draft as a save would write it into the method.
+      await waitFor(() => expect(api.post.mock.calls.some(([url]) =>
+        url === `/methods/${METHOD}/sessions/${encodeURIComponent(SESSION.id)}/preview`)).toBe(true))
       fireEvent.change(within(dialog()).getByPlaceholderText('Squat day'), { target: { value: 'Squat day, lighter' } })
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
       await waitFor(() => expect(onSaved).toHaveBeenCalledWith(SESSION, false, METHOD))

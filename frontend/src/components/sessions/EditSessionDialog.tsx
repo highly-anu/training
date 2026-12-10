@@ -3,7 +3,7 @@ import type { Exercise } from '@/api/types'
 import { useExercises } from '@/api/exercises'
 import { format, parseISO } from 'date-fns'
 import {
-  applyRefusal, manualRefusal, useApplyManualSession, useApplyMethodSession, useManualSessions, useMethodSession,
+  applyRefusal, manualRefusal, methodSessionPreviewPath, useApplyManualSession, useApplyMethodSession, useManualSessions, useMethodSession,
   useSaveManualSession, useSaveMethodSession, type DescribedSession, type ProgramAhead, type SavedSession,
 } from '@/api/manual'
 import { useDraftPreview } from '@/hooks/useDraftPreview'
@@ -78,7 +78,9 @@ export function EditSessionDialog({ sessionId, packageId = null, onClose, onSave
     title = `Saved ${ahead.session.name}`
     body = <AheadStep session={ahead.session} program={ahead.program} methodId={packageId}
       onDone={() => finish(ahead.session, ahead.packageId)} />
-  } else if (exercisesQuery.isLoading || (!creating && read.isLoading)) {
+  } else if (exercisesQuery.isLoading || (!creating && read.isLoading)
+    // A method's session is edited at the revision read now, never a cached one.
+    || (inMethod && !method.isError && !method.isFetchedAfterMount)) {
     body = <LoadingState shape="list" label="Loading the session" className="p-6" />
   } else if (exercisesQuery.isError || read.isError) {
     const failed = exercisesQuery.isError ? exercisesQuery : read
@@ -87,7 +89,7 @@ export function EditSessionDialog({ sessionId, packageId = null, onClose, onSave
     title = 'Edit session'
     body = (
       <Notice onClose={onClose}>
-        {inMethod ? 'This session is no longer in your method.' : 'This is not one of the sessions you composed, so it cannot be edited here.'}
+        {inMethod ? 'This session is not one of this method\'s own, so it cannot be edited here.' : 'This is not one of the sessions you composed, so it cannot be edited here.'}
       </Notice>
     )
   } else if (inMethod && method.data?.refusal) {
@@ -213,7 +215,8 @@ function DraftEditor({ sessionId, source, exercises, packageId, method, onDirty,
   const [draft, setDraft] = useState<DraftSession>(() => kept(storageKey, base) ?? (source ? fromWire(source) : emptyDraft()))
   const [refused, setRefused] = useState<{ problems: BuilderProblem[]; message: string } | null>(null)
   const catalog = useMemo(() => Object.fromEntries(exercises.map((e) => [e.id, e])) as Record<string, Exercise>, [exercises])
-  const reading = useDraftPreview(draft, catalog, refused?.problems)
+  const reading = useDraftPreview(draft, catalog, refused?.problems,
+    method ? methodSessionPreviewPath(method.packageId, sessionId) : undefined)
   const { wire, blank, problems } = reading
   const dirty = shape(draft) !== base
 

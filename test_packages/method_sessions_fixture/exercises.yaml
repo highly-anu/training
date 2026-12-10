@@ -1,6 +1,6 @@
 exercises:
   - {id: msfix_halo, name: Kettlebell halo, category: kettlebell, modality: [strength_endurance], equipment: [kettlebell], effort: low, movement_patterns: [isometric]}
-  - {id: msfix_jump_rope, name: Jump rope, category: aerobic, modality: [mixed_modal_conditioning], equipment: [], effort: medium, movement_patterns: [locomotion]}
+  - {id: msfix_jump_rope, name: Jump rope, category: aerobic, modality: [mixed_modal_conditioning], equipment: [jump_rope], effort: medium, movement_patterns: [locomotion]}
   - {id: msfix_run, name: Run, category: aerobic, modality: [mixed_modal_conditioning], equipment: [], effort: medium, movement_patterns: [locomotion]}
   - {id: msfix_press, name: Kettlebell press, category: kettlebell, modality: [strength_endurance], equipment: [kettlebell], effort: high, bilateral: false, movement_patterns: [vertical_push]}
   - {id: msfix_front_squat, name: Kettlebell front squat, category: kettlebell, modality: [strength_endurance], equipment: [kettlebell], effort: high, movement_patterns: [squat]}

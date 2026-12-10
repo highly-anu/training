@@ -33,7 +33,9 @@ from src.program_keys import DAY_NAMES
 from src.workout_matcher import session_calendar_date
 
 # What a stored session keeps of its own when it is filled again: where it sits and what it is part of.
-KEPT_KEYS = ('added', 'phase', 'phase_id', 'framework', 'lane_key', 'provenance', 'light')
+# A test (`test`, its `instead_of`) and the day's complementary work are the day's, not the session's.
+KEPT_KEYS = ('added', 'phase', 'phase_id', 'framework', 'lane_key', 'provenance', 'light', 'test',
+             'complementary_work')
 
 
 def _archetype_id(session: dict) -> str | None:
@@ -134,7 +136,7 @@ def replace_sessions(weeks: list, apply: list[dict], refill: Callable[[dict, dic
             failed.append(row)
             continue
         # The answer of an added session's generate: what the old one was is what it keeps.
-        new = {k: v for k, v in new.items() if k not in ('added', 'provenance')}
+        new = {k: v for k, v in new.items() if k not in ('added', 'provenance', 'duration_min')}
         for key in KEPT_KEYS:
             if key in old:
                 new[key] = old[key]

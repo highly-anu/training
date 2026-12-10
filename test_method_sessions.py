@@ -155,6 +155,36 @@ def test_edit_keeps_the_method():
         check('the file is the one it was read from',
               yaml.safe_load(files[ms.archetype_path(FILES, ladders['id'])])['slots'][0]['sets'] == 5)
 
+        light = ms.read(ladders, cat)[0]
+        light['blocks'][1]['intensity'] = 'light'
+        slots = {x['role']: x for x in ms.written(FILES, ladders['id'], light, cat)[1]['slots']}
+        check("a group's intensity is its first movement's, the others keep their own",
+              slots['front_squat']['intensity'] == 'light' and slots['row']['intensity'] == 'moderate', slots)
+        split = ms.read(ladders, cat)[0]
+        pair = split['blocks'][1]
+        split['blocks'][1:2] = [{**pair, 'kind': 'superset', 'movements': [pair['movements'][0], {**pair['movements'][0]}]},
+                                {**pair, 'kind': 'superset', 'movements': [pair['movements'][1], {**pair['movements'][1]}]}]
+        groups = [x.get('group', {}).get('id') for x in ms.written(FILES, ladders['id'], split, cat)[1]['slots']]
+        check('a group split in two is two groups', len(set(g for g in groups if g)) == 2, groups)
+
+        rounds = archetypes(FILES)[ID('msfix_swing_rounds')]
+        moved = ms.read(rounds, cat)[0]
+        moved['blocks'][1]['stage'] = 'main'                    # push_up_finisher, a finisher by its role
+        finisher = next(x for x in ms.written(FILES, rounds['id'], moved, cat)[1]['slots'] if x['role'] == 'push_up_finisher')
+        check('a block moved back to main work is main work, whatever its role says', finisher.get('stage') == 'main', finisher)
+        explicit = copy.deepcopy(rounds)
+        explicit['slots'][2]['role'], explicit['slots'][2]['stage'] = 'activation', 'main'
+        check('and a stage the method wrote over its role reads back as written', ms.read(explicit, cat)[1] == [],
+              ms.read(explicit, cat)[1])
+
+        own_kit = {**cat, 'exercises': {**cat['exercises'], ID('msfix_press'): {
+            **cat['exercises'][ID('msfix_press')], 'equipment': ['kettlebell', ID('msfix_bell_rack')]}}}
+        kit = {**ladders, 'required_equipment': ['kettlebell', ID('msfix_bell_rack')]}
+        written = ms.written({**FILES, ms.archetype_path(FILES, ladders['id']): yaml.safe_dump(kit)}, ladders['id'],
+                             ms.read(kit, own_kit)[0], own_kit)[1]
+        check("an implement of the method's own the exercises still need stays asked for",
+              ID('msfix_bell_rack') in written['required_equipment'], written['required_equipment'])
+
         carry = archetypes(FILES)[ID('msfix_squat_carry')]
         session = ms.read(carry, cat)[0]
         session['blocks'] = [b for b in session['blocks'] if b['stage'] != 'finisher']
@@ -204,6 +234,10 @@ def test_routes():
     check('saves it as the method\'s next revision', saved.status_code == 200
           and saved.get_json()['revision'] == body['revision'] + 1
           and saved.get_json()['session']['blocks'][0]['movements'][0]['sets'] == 6, saved.get_json())
+    shown = client.post(f'/api/methods/{PKG}/sessions/{sid}/preview', json={'session': session}).get_json()
+    check('its preview is the draft as a save would write it into the method', shown['ok']
+          and shown['session']['blocks'][0]['movements'][0]['sets'] == 6
+          and shown['session']['minutes'] >= body['session']['minutes'], shown)
     again = client.get(f'/api/methods/{PKG}/sessions/{sid}').get_json()
     check('and reads back as saved', again['session']['blocks'][0]['movements'][0]['sets'] == 6
           and again['losses'] == [], again['losses'])
@@ -250,9 +284,10 @@ def test_days_ahead():
     try:
         same = client.post(f'/api/methods/{PKG}/sessions/{ladders}/apply', json={'baseRevision': '3'})
         refilled = saved[-1]['currentProgram']['weeks'] if same.status_code == 200 else []
-        check('filled again unchanged, a composed day is exactly the day generated', same.status_code == 200
-              and flat({'weeks': refilled}) == flat({'weeks': weeks}),
-              next(((x, y) for x, y in zip(flat({'weeks': weeks}), flat({'weeks': refilled})) if x != y), same.get_json()))
+        whole = lambda ws: [json.dumps(x, sort_keys=True) for w in ws for ss in w['schedule'].values() for x in ss]  # noqa: E731
+        check('filled again unchanged, a composed day is exactly the day generated, deload weeks included',
+              same.status_code == 200 and whole(refilled) == whole(weeks),
+              next(((x[:700], y[:700]) for x, y in zip(whole(weeks), whole(refilled)) if x != y), same.get_json()))
 
         session = client.get(f'/api/methods/{PKG}/sessions/{ladders}').get_json()['session']
         session['blocks'][0]['movements'][0]['sets'] = 6

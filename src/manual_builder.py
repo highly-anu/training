@@ -359,9 +359,8 @@ def _block_slots(block: dict, i: int, problems: list, cat: dict) -> list[dict]:
                         slot['rounds'] = rounds
                     if cap:
                         slot['time_cap_sec'] = cap * 60
-                    if kind == 'rounds' and rest is not None:
-                        # No rest written is rounds for time (progression's as_written reading).
-                        slot['rest_sec'] = rest
+                    if kind == 'rounds':
+                        slot['rest_sec'] = rest or 0
                 if intensity:
                     slot['intensity'] = intensity
                 note = _text(block.get('note'))
@@ -532,8 +531,8 @@ def from_archetype(arch: dict) -> dict:
             block['rounds'] = slot.get('rounds') or (1 if kind == 'for_time' else None)
             if slot.get('time_cap_sec'):
                 block['cap_min'] = round(slot['time_cap_sec'] / 60)
-            if kind == 'rounds' and slot.get('rest_sec') is not None:
-                block['rest_sec'] = slot['rest_sec']
+            if kind == 'rounds':
+                block['rest_sec'] = slot.get('rest_sec') or 0
         elif kind in ('hold', 'distance') and slot.get('rest_sec') is not None:
             block['rest_sec'] = slot['rest_sec']
         if slot.get('intensity'):

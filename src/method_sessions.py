@@ -198,6 +198,11 @@ def losses(original: dict, rewritten: dict, cat: dict) -> list[str]:
         out += _slot_losses(slot, after[match] if match is not None else None, cat)
     for i in unused:
         out.append(f'{_exercise_name(cat, (after[i]["exercises"] or [None])[0])} would be added.')
+    had, has = set(original.get('required_equipment') or []), set(rewritten.get('required_equipment') or [])
+    for e in sorted(had - has):
+        out.append(f'It would no longer ask for {e.replace("_", " ")}.')
+    for e in sorted(has - had):
+        out.append(f'It would also ask for {e.replace("_", " ")}.')
     return list(dict.fromkeys(out))
 
 
@@ -208,15 +213,27 @@ def _lead_id(slot: dict):
 def _kept_of_slots(original: list[dict], rewritten: list[dict]) -> list[dict]:
     """The dialog's slots, each that is still a slot of the method's — the same
     exercise in the same kind of slot, taken in order — keeping what the
-    dialog does not show of it: the method's own keys, its choice of
-    exercises, and a movement's own intensity where the dialog has one a
-    block. A piece for time the method wrote with no rest stays one."""
+    dialog does not show of it: its role, the method's own keys, its choice of
+    exercises, a movement's own intensity where the dialog has one a block
+    (a piece's later movements, a group's after its first, a hold's), and a
+    rest the method wrote on each movement of a group. The stage is the
+    dialog's, written only where the role does not already say it, so a
+    warm-up's slots still open the day it is composed into."""
+    from src import session_blocks
     unused = list(range(len(original)))
     out = []
+    firsts, seen = set(), set()      # the dialog's roles that lead their group
+    for slot in rewritten:
+        gid = (slot.get('group') or {}).get('id')
+        if gid and gid not in seen:
+            seen.add(gid)
+            firsts.add(slot['role'])
     had_rest: set = set()   # the dialog's roles of group members the method gave a rest of their own
     renamed: dict = {}      # the dialog's role → the method's, for a slot still the method's
+    method_groups: set = set()
     for slot in rewritten:
-        slot = {k: v for k, v in slot.items() if not (k == 'stage' and v == 'main')}
+        slot = dict(slot)
+        slot['_stage'] = slot.pop('stage', None) or 'main'
         match = next((i for i in unused if _lead_id(original[i]) == _lead_id(slot)
                       and original[i].get('slot_type') == slot.get('slot_type')), None)
         if match is not None:
@@ -226,9 +243,7 @@ def _kept_of_slots(original: list[dict], rewritten: list[dict]) -> list[dict]:
                 if key not in EDITOR_KEYS:
                     slot[key] = value
             slot['exercise_filter'] = was['exercise_filter']
-            # Intensity the dialog gives no field for: a piece's later movements, a
-            # group's, and a hold or practice block's.
-            follows = slot.get('parent_slot_role') or (slot.get('group') and slot['role'] != slot['group']['id']) \
+            follows = slot.get('parent_slot_role') or (slot.get('group') and slot['role'] not in firsts) \
                 or slot.get('slot_type') in ('static_hold', 'skill_practice')
             if follows:
                 if was.get('intensity'):
@@ -236,13 +251,18 @@ def _kept_of_slots(original: list[dict], rewritten: list[dict]) -> list[dict]:
                 else:
                     slot.pop('intensity', None)
             if slot.get('slot_type') == 'rounds_for_time' and 'rest_sec' not in was and not slot.get('rest_sec'):
+                # The method wrote no rest: rounds for time (progression's as_written reading).
                 slot.pop('rest_sec', None)
             if slot.get('group') and was.get('rest_sec') is not None:
                 had_rest.add(slot['role'])
             # Its role too: a block's title is its role in words ("Easy skipping").
             renamed[slot['role']] = was.get('role') or slot['role']
-            if (was.get('group') or {}).get('id') and slot.get('group'):
-                renamed[f"group:{slot['group']['id']}"] = was['group']['id']
+            key = f"group:{(slot.get('group') or {}).get('id')}"
+            was_gid = (was.get('group') or {}).get('id')
+            # A group keeps the method's id; a group the dialog split off gets its own.
+            if was_gid and slot.get('group') and key not in renamed and was_gid not in method_groups:
+                renamed[key] = was_gid
+                method_groups.add(was_gid)
         out.append(slot)
     # The dialog says a group's rest once, on its last movement; a method that
     # wrote it on each movement keeps it there, at the group's rest.
@@ -258,7 +278,7 @@ def _kept_of_slots(original: list[dict], rewritten: list[dict]) -> list[dict]:
         if role is None:
             # A slot the dialog added: its own role, unless the method's has it.
             role, n = slot['role'], 2
-            while role in kept:
+            while role in kept or role in method_groups:
                 role, n = f"{slot['role']}_{n}", n + 1
             renamed[slot['role']] = role
             kept.add(role)
@@ -269,25 +289,38 @@ def _kept_of_slots(original: list[dict], rewritten: list[dict]) -> list[dict]:
         if slot.get('group'):
             gid = slot['group']['id']
             slot['group'] = {**slot['group'], 'id': renamed.get(f'group:{gid}') or renamed.get(gid, gid)}
+        stage = slot.pop('_stage')
+        if session_blocks.stage_of(slot['role'], None) != stage:
+            slot['stage'] = stage
     return out
 
 
 def merged(original: dict, rewritten: dict, cat: dict) -> dict:
     """The archetype as stored with the dialog's version written over it: its
     slots, name, notes, modality and minutes; every other key the method's.
-    Equipment is what the exercises need and what the method named that no
-    exercise of it implied. A slot's stage is written only off main work, so a
-    warm-up's slots still open the day it is composed into."""
+    Equipment is what the exercises need, what the method named that no
+    exercise of it implied, and what it named that they still need."""
     out = {k: v for k, v in original.items() if k not in WRITTEN_TOP and not k.startswith('_')}
     for key in WRITTEN_TOP:
         if rewritten.get(key) is not None:
             out[key] = rewritten[key]
     out['slots'] = _kept_of_slots(original.get('slots') or [], rewritten['slots'])
-    implied = {e for s in original.get('slots') or []
-               for x in (s.get('exercise_filter') or {}).get('exercise_ids') or []
-               for e in (cat['exercises'].get(x) or {}).get('equipment') or []}
-    own = [e for e in original.get('required_equipment') or [] if e not in implied]
-    equipment = sorted(set(rewritten.get('required_equipment') or []) | set(own))
+    def needs(slots, union=False):
+        # A slot that offers several exercises needs what every one of them needs.
+        out = set()
+        for slot in slots:
+            kits = [set((cat['exercises'].get(x) or {}).get('equipment') or [])
+                    for x in (slot.get('exercise_filter') or {}).get('exercise_ids') or []]
+            if kits:
+                out |= set.union(*kits) if union else set.intersection(*kits)
+        return out
+    written = original.get('required_equipment') or []
+    # What the exercises need — an id the schema knows, or one the method named
+    # (an implement of its own vocabulary) — and what the method named that no
+    # exercise of it implied (open space).
+    own = [e for e in written if e not in needs(original.get('slots') or [], union=True)]
+    wanted = needs(out['slots'])
+    equipment = sorted({e for e in wanted if e in cat['equipment'] or e in written} | set(own))
     if equipment:
         out['required_equipment'] = equipment
     else:

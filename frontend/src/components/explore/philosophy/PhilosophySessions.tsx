@@ -25,6 +25,10 @@ export function PhilosophySessions({ doc, sessionId, onSession }: {
   // The athlete's own sessions are edited whole: their blocks, exercises and numbers.
   // "My sessions" also takes new ones; a method's sessions are its own to add.
   const editable = useSessionEditing(doc.id)
+  // A method's own sessions carry its owner's id prefix (src/package_store.owner_prefix);
+  // one it borrows from another package is that package's to change.
+  const owner = /^u[0-9a-f]{8}_/.exec(doc.id)?.[0]
+  const editableSession = (id: string) => editable === 'composed' || (editable === 'method' && !!owner && id.startsWith(owner))
   return (
     <SessionBrowser
       groups={doc.groups}
@@ -38,7 +42,7 @@ export function PhilosophySessions({ doc, sessionId, onSession }: {
       ) : undefined}
       detailFooter={(s) => (
         <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          {editable && (
+          {editableSession(s.id) && (
             <Button size="sm" onClick={() => edit.open(s.id, editable === 'method' ? doc.id : null)}>
               <Pencil className="size-3.5" /> Edit session
             </Button>

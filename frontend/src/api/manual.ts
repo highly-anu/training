@@ -34,7 +34,7 @@ export interface PreviewAnswer { ok: boolean; problems: BuilderProblem[]; sessio
 export const manualKeys = {
   all: ['manual'] as const,
   sessions: ['manual', 'sessions'] as const,
-  preview: (body: string) => ['manual', 'preview', body] as const,
+  preview: (body: string, path = '/manual/preview') => ['manual', 'preview', path, body] as const,
   tracks: ['manual', 'tracks'] as const,
   trackPreview: (body: string) => ['manual', 'tracks', 'preview', body] as const,
 }
@@ -47,12 +47,16 @@ export function useManualSessions(enabled = true) {
   })
 }
 
-/** The draft as the server reads it; asked again as the draft changes. */
-export function useManualPreview(session: ManualSession, enabled: boolean) {
+/**
+ * The draft as the server reads it; asked again as the draft changes. `path`
+ * is a method's session's own preview (as a save would write it into the
+ * method), else a hand-built one's.
+ */
+export function useManualPreview(session: ManualSession, enabled: boolean, path = '/manual/preview') {
   const body = JSON.stringify(session)
   return useQuery({
-    queryKey: manualKeys.preview(body),
-    queryFn: () => apiClient.post('/manual/preview', { session }) as unknown as Promise<PreviewAnswer>,
+    queryKey: manualKeys.preview(body, path),
+    queryFn: () => apiClient.post(path, { session }) as unknown as Promise<PreviewAnswer>,
     enabled,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
@@ -229,6 +233,9 @@ export interface MethodSessionAnswer {
   losses: string[]
   refusal: string | null
 }
+
+export const methodSessionPreviewPath = (packageId: string, id: string) =>
+  `/methods/${encodeURIComponent(packageId)}/sessions/${encodeURIComponent(id)}/preview`
 
 export const methodSessionKey = (packageId: string, id: string) => ['manual', 'method', packageId, id] as const
 

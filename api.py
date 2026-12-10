@@ -3024,6 +3024,30 @@ def get_method_session(package_id, archetype_id):
                     'session': _method_session_answer(arch, cat), 'losses': losses, 'refusal': refusal})
 
 
+@app.post('/api/methods/<package_id>/sessions/<archetype_id>/preview')
+@require_auth
+@require_methods
+def preview_method_session(package_id, archetype_id):
+    """The dialog's draft as a save would write it into the method — merged
+    with what the method wrote, its minutes moved by the edit — described:
+    `{session}` → `{ok, problems, session}`, as `/manual/preview`. Stores
+    nothing, runs no gate. 404 no such method or session."""
+    from src import manual_builder, method_sessions, package_store
+    try:
+        pkg = _own_method(g.user_id, package_id)
+    except package_store.StoreError as e:
+        return _package_store_error(e)
+    if pkg is None or method_sessions.archetype_path(pkg['files'], archetype_id) is None:
+        return jsonify({'error': 'not_found'}), 404
+    body = request.get_json(silent=True) or {}
+    cat = manual_builder.catalog()
+    draft = body.get('session') if isinstance(body.get('session'), dict) else {}
+    files, arch, problems = method_sessions.written(pkg['files'], archetype_id, draft, cat)
+    if files is None:
+        return jsonify({'ok': False, 'problems': problems, 'session': None})
+    return jsonify({'ok': True, 'problems': [], 'session': _method_session_answer(arch, cat)})
+
+
 @app.put('/api/methods/<package_id>/sessions/<archetype_id>')
 @require_auth
 @require_methods
@@ -3757,6 +3781,9 @@ def _generate_session_inner(body):
             float((framework.get('progression_defaults') or {}).get('light_share', 0.8)), cool=part['cool_down'])
         first = pieces[0][0]
         modality = categories[first]['modality']
+        # Generation fills a day before it marks the week's deload (generator.py), so
+        # a composed day keeps its minutes in a deload week; the answer still says it.
+        session_stub['is_deload'] = False
         session_stub.update({
             'modality': modality, 'category': first,
             'category_name': ' + '.join(categories[c]['name'] for c, _ in pieces),
