@@ -12,8 +12,9 @@ import { MODALITY_IDS } from '@/lib/gen/clientVocab'
 import { modalityLabel } from '@/lib/modalityColors'
 import { ModalityMark } from '@/components/shared/ModalityMark'
 import {
-  addExercise, blockFor, emptyBlock, insertBlock, isBlank, moveBlock, nudgeBlock, nudgeMovement,
-  removeBlock, removeMovement, searchExercises, sessionProblems, setKind, suggestModality, updateBlock, updateMovement,
+  addExercise, allBlocks, blockFor, emptyBlock, insertBlock, insertChild, isBlank, locate, moveBlock, moveIntoRepeat,
+  moveOutOfRepeat, nudgeBlock, nudgeMovement, removeBlock, removeMovement, searchExercises, sessionProblems, setKind,
+  suggestModality, unwrapRepeat, updateBlock, updateMovement, wrapInRepeat,
   STAGES, type BlockStage, type BuilderProblem, type DraftBlock, type DraftSession,
 } from '@/lib/sessionBuilder'
 import { Button } from '@/components/ui/button'
@@ -31,7 +32,7 @@ const field = 'h-9 rounded-md border border-input bg-background px-2 text-sm pla
 /** Where the focus goes after an edit, so the keyboard never loses its place. */
 type Focus =
   | { movement: string }
-  | { block: string; at: 'add' | 'part' | 'menu' }
+  | { block: string; at: 'add' | 'part' | 'menu' | 'after' | 'rounds' }
   | { at: 'first' }
 
 function focusTarget(root: HTMLElement, want: Focus): HTMLElement | null {
@@ -48,6 +49,8 @@ function focusTarget(root: HTMLElement, want: Focus): HTMLElement | null {
     if (!block) return first()
     const menu = block.querySelector<HTMLElement>('[data-focus="menu"]')
     if (want.at === 'add') return block.querySelector<HTMLElement>('input[role="combobox"]') ?? menu
+    if (want.at === 'after') return block.querySelector<HTMLElement>('[data-focus="after"] input') ?? menu
+    if (want.at === 'rounds') return block.querySelector<HTMLElement>('[data-focus="rounds"] input') ?? menu
     return block.querySelector<HTMLElement>(`[data-focus="${want.at}"]`) ?? menu
   }
   return first()
@@ -165,11 +168,16 @@ export function SessionEditor({
       update: (patch) => change((d) => updateBlock(d, id, patch)),
       setKind: (kind) => change((d) => setKind(d, id, kind, catalog)),
       remove: () => {
-        const at = now().blocks.findIndex((b) => b.uid === id)
+        const found = locate(now(), id)
         change((d) => removeBlock(d, id))
-        const left = now().blocks
-        const near = left[Math.max(0, at - 1)]
         announce('Block deleted.')
+        if (found?.parent) {
+          // Inside rounds of blocks: the block before it there, else the rounds themselves.
+          const near = locate(now(), found.parent.uid)?.block.blocks?.[Math.max(0, found.at - 1)]
+          focusOn(near ? { block: near.uid, at: 'add' } : { block: found.parent.uid, at: 'menu' })
+          return
+        }
+        const near = now().blocks[Math.max(0, (found?.at ?? 0) - 1)]
         focusOn(near ? { block: near.uid, at: 'add' } : { at: 'first' })
       },
       nudge: (by) => {
@@ -183,14 +191,14 @@ export function SessionEditor({
         focusOn({ block: id, at: 'part' })
       },
       addExercise: (exercise) => {
-        const before = new Set(now().blocks.flatMap((b) => b.movements.map((m) => m.uid)))
+        const before = new Set(allBlocks(now()).flatMap((b) => b.movements.map((m) => m.uid)))
         change((d) => addExercise(d, id, exercise))
-        const added = now().blocks.flatMap((b) => b.movements).find((m) => !before.has(m.uid))
+        const added = allBlocks(now()).flatMap((b) => b.movements).find((m) => !before.has(m.uid))
         if (added) focusOn({ movement: added.uid })
       },
       updateMovement: (uid, patch) => change((d) => updateMovement(d, id, uid, patch)),
       replaceMovement: (uid, movement) => change((d) => updateBlock(d, id, {
-        movements: (d.blocks.find((b) => b.uid === id)?.movements ?? []).map((m) => (m.uid === uid ? movement : m)),
+        movements: (locate(d, id)?.block.movements ?? []).map((m) => (m.uid === uid ? movement : m)),
       })),
       replaceExercise: (uid, exercise) => {
         change((d) => updateMovement(d, id, uid, { exercise_id: exercise.id }))
@@ -202,14 +210,57 @@ export function SessionEditor({
         focusOn({ block: id, at: 'add' })
       },
       nudgeMovement: (uid, by) => change((d) => nudgeMovement(d, id, uid, by)),
+      restAfter: () => {
+        change((d) => updateBlock(d, id, { rest_after_sec: 60 }))
+        focusOn({ block: id, at: 'after' })
+      },
+      wrap: () => {
+        change((d) => wrapInRepeat(d, id))
+        const rounds = locate(now(), id)?.parent
+        announce('Now inside rounds of blocks. Say how many rounds.')
+        if (rounds) focusOn({ block: rounds.uid, at: 'rounds' })
+      },
+      moveOut: () => {
+        change((d) => moveOutOfRepeat(d, id))
+        announce('Moved out of the rounds.')
+        focusOn({ block: id, at: 'menu' })
+      },
+      unwrap: () => {
+        const first = locate(now(), id)?.block.blocks?.[0]
+        change((d) => unwrapRepeat(d, id))
+        announce('The blocks are out of the rounds.')
+        focusOn(first ? { block: first.uid, at: 'menu' } : { at: 'first' })
+      },
+      addInside: (kind) => {
+        const parent = locate(now(), id)?.block
+        const child = emptyBlock(kind, parent?.stage ?? 'main')
+        change((d) => insertChild(d, id, child))
+        announce('Block added inside the rounds. Type its exercise.')
+        focusOn({ block: child.uid, at: 'add' })
+      },
     }
   }
 
   function onDragEnd(e: DragEndEvent) {
     setDragging(null)
     const from = e.active.data.current as { type: 'exercise'; exercise: Exercise } | { type: 'block'; uid: string } | undefined
-    const to = e.over?.data.current as { type: 'gap'; stage: BlockStage; at: number } | { type: 'block'; uid: string } | undefined
+    const to = e.over?.data.current as { type: 'gap'; stage: BlockStage; at: number } | { type: 'block'; uid: string }
+      | { type: 'repeat-gap'; repeat: string; at: number } | undefined
     if (!from || !to) return
+    if (to.type === 'repeat-gap') {
+      if (from.type === 'exercise') {
+        change((d) => insertChild(d, to.repeat, blockFor(from.exercise, locate(d, to.repeat)?.block.stage ?? 'main'), to.at))
+      } else {
+        // Rounds of blocks never go inside rounds; the gap counts the blocks there as drawn, the dragged one included.
+        change((d) => {
+          const found = locate(d, from.uid)
+          if (!found || found.block.blocks) return d
+          const own = found.parent?.uid === to.repeat ? found.at : -1
+          return moveIntoRepeat(d, from.uid, to.repeat, own >= 0 && own < to.at ? to.at - 1 : to.at)
+        })
+      }
+      return
+    }
     if (from.type === 'exercise' && to.type === 'gap') change((d) => insertBlock(d, blockFor(from.exercise, to.stage), to.stage, to.at))
     else if (from.type === 'exercise' && to.type === 'block') change((d) => addExercise(d, to.uid, from.exercise))
     else if (from.type === 'block' && to.type === 'gap') {

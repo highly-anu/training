@@ -11,42 +11,72 @@
 // a completed set, keyed by exercise id.
 module Wire {
 
+    // The controller keeps rounds of blocks a round apart ("Wall ball#2",
+    // WorkoutController.logKey); here they are merged into their exercise:
+    // its sets one after another round by round (setIndex counted through
+    // them), its rounds, seconds and km summed.
     function exercises(setLogs, outcomes, list) {
         var out = {};
-        var keys = setLogs.keys();
+        var keys = byRound(setLogs.keys());
         for (var i = 0; i < keys.size(); i += 1) {
-            var name = keys[i];
+            var name = WorkoutController.keyName(keys[i]);
             var ex = named(list, name);
-            var arr = setLogs[name];
-            var entry = {};
+            var arr = setLogs[keys[i]];
+            var k = key(name, ex);
+            var entry = out.hasKey(k) ? out[k] : { "sets" => [] };
             if (ex != null && countsRounds(ex)) {
                 // logRound keeps one entry whose reps are the rounds so far.
-                entry["rounds"] = (arr.size() > 0) ? arr[0]["reps"] : 0;
-                entry["sets"] = [];
+                var r = (arr.size() > 0) ? arr[0]["reps"] : 0;
+                entry["rounds"] = (entry.hasKey("rounds") ? entry["rounds"] : 0) + ((r != null) ? r : 0);
             } else {
                 var hold = ex != null && ex.isTemplate("hold");
-                var sets = [];
+                var sets = entry["sets"];
                 for (var j = 0; j < arr.size(); j += 1) {
                     var s = arr[j];
-                    var w = { "setIndex" => j, "weightKg" => s["weightKg"], "rpe" => s["rpe"], "completed" => true };
+                    var w = { "setIndex" => sets.size(), "weightKg" => s["weightKg"], "rpe" => s["rpe"], "completed" => true };
                     if (hold) { w["durationSeconds"] = s["reps"]; } else { w["repsActual"] = s["reps"]; }
                     sets.add(w);
                 }
                 entry["sets"] = sets;
             }
-            out[key(name, ex)] = entry;
+            out[k] = entry;
         }
         var oks = outcomes.keys();
         for (var i = 0; i < oks.size(); i += 1) {
-            var name = oks[i];
+            var name = WorkoutController.keyName(oks[i]);
             var k = key(name, named(list, name));
             var entry = out.hasKey(k) ? out[k] : { "sets" => [] };
-            var o = outcomes[name];
+            var o = outcomes[oks[i]];
             var fields = o.keys();
-            for (var j = 0; j < fields.size(); j += 1) { entry[fields[j]] = o[fields[j]]; }
+            for (var j = 0; j < fields.size(); j += 1) {
+                var f = fields[j];
+                var v = o[f];
+                entry[f] = (entry.hasKey(f) && entry[f] != null && v != null) ? entry[f] + v : v;
+            }
             out[k] = entry;
         }
         return out;
+    }
+
+    // Log keys with a round in round order ("x#1" before "x#2"; a key with
+    // none first), so a merged exercise's sets run round by round.
+    function byRound(keys) {
+        var out = [];
+        for (var i = 0; i < keys.size(); i += 1) {
+            var at = out.size();
+            for (var j = 0; j < out.size(); j += 1) {
+                if (roundOf(keys[i]) < roundOf(out[j])) { at = j; break; }
+            }
+            out = out.slice(0, at).addAll([keys[i]]).addAll(out.slice(at, null));
+        }
+        return out;
+    }
+
+    function roundOf(key) {
+        var at = key.find("#");
+        if (at == null) { return 0; }
+        var n = key.substring(at + 1, key.length()).toNumber();
+        return (n != null) ? n : 0;
     }
 
     // Each step's window on the session clock (seconds from the start, as the

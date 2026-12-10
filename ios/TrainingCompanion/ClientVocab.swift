@@ -108,6 +108,7 @@ enum ClientVocab {
     struct OutcomeRule {
         let exerciseCategory: String?
         let movementPattern: String?
+        let loadFlag: String?
         let fields: [String]
     }
 
@@ -119,11 +120,11 @@ enum ClientVocab {
 
     /// What a slot logs, by slot type (outcome_fields.yaml; SessionLogging reads it).
     static let outcomeSlotTypes: [String: OutcomeSlot] = [
-        "time_domain": OutcomeSlot(fields: ["minutes", "km"], clock: false, when: [OutcomeRule(exerciseCategory: "kettlebell", movementPattern: nil, fields: ["minutes", "reps"])]),
-        "skill_practice": OutcomeSlot(fields: ["minutes"], clock: false, when: [OutcomeRule(exerciseCategory: nil, movementPattern: "isometric", fields: ["minutes", "seconds"])]),
+        "time_domain": OutcomeSlot(fields: ["minutes", "km"], clock: false, when: [OutcomeRule(exerciseCategory: "kettlebell", movementPattern: nil, loadFlag: nil, fields: ["minutes", "reps"])]),
+        "skill_practice": OutcomeSlot(fields: ["minutes"], clock: false, when: [OutcomeRule(exerciseCategory: nil, movementPattern: "isometric", loadFlag: nil, fields: ["minutes", "seconds"])]),
         "for_time": OutcomeSlot(fields: ["minutes"], clock: true, when: []),
         "distance": OutcomeSlot(fields: ["km", "minutes"], clock: false, when: []),
-        "amrap": OutcomeSlot(fields: ["rounds", "reps"], clock: false, when: []),
+        "amrap": OutcomeSlot(fields: ["rounds", "reps"], clock: false, when: [OutcomeRule(exerciseCategory: nil, movementPattern: nil, loadFlag: "max_reps", fields: ["reps"])]),
         "emom": OutcomeSlot(fields: ["rounds"], clock: false, when: []),
         "rounds_for_time": OutcomeSlot(fields: ["minutes", "rounds"], clock: true, when: []),
         "amrap_movement": OutcomeSlot(fields: ["reps"], clock: false, when: []),

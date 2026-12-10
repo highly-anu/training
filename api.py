@@ -32,6 +32,7 @@ from src import fit_import as _fit_import
 from src import workout_ids as _workout_ids
 from src import watch_spec as _watch_spec
 from src import outcome_fields as _outcome_fields
+from src import repeats as _repeats
 from src import package_fidelity as _package_fidelity
 from src import equipment as _equipment
 from src import implements as _implements
@@ -630,8 +631,9 @@ def _week_volume(week_data: dict) -> dict:
 
             # Prefer computed duration from exercise loads (reflects week-by-week progression);
             # fall back to the static YAML estimate only when no loads are present.
+            # Once for each of the rounds of blocks a slot is in (src/repeats.py).
             computed_dur = sum(
-                ea.get('load', {}).get('duration_minutes', 0)
+                ea.get('load', {}).get('duration_minutes', 0) * _repeats.rounds_of(ea.get('load'))
                 for ea in session.get('exercises', [])
                 if not ea.get('meta') and ea.get('load')
             )
@@ -640,7 +642,7 @@ def _week_volume(week_data: dict) -> dict:
 
             if modality in strength_mods:
                 sets_counted = sum(
-                    ea['load']['sets']
+                    ea['load']['sets'] * _repeats.rounds_of(ea['load'])
                     for ea in session.get('exercises', [])
                     if not ea.get('meta') and ea.get('load') and 'sets' in ea['load']
                 )
@@ -6626,8 +6628,19 @@ def _encode_watch_exercise(ea: dict, modality: str, max_hr: int | None = None) -
         '_standard': ea.get('standard'),
         # What the slot logs (src/outcome_fields.py); encode_watch_session
         # turns it into the step's `logs` with `?spec=1`.
-        '_fields': [] if is_meta else _outcome_fields.fields_for(slot_type, ex),
+        '_fields': [] if is_meta else _outcome_fields.fields_for(slot_type, ex, load),
+        # The slot type whose screen the step takes (src/watch_spec.step_type):
+        # an AMRAP scored in reps runs as a timed step.
+        '_screenType': _watch_spec.step_type(slot_type, load),
+        # The rounds of blocks it is in (src/repeats.py): encode_watch_session
+        # writes them out as steps.
+        '_repeat': load.get('repeat'),
     }
+    # A rest after the block, before the next step (the watches run it).
+    if load.get('rest_after_sec'):
+        out['restAfterSec'] = load['rest_after_sec']
+    if load.get('max_reps'):
+        out['maxReps'] = True
     # Bells held at once (2 for a double; the weight is one bell's), a hand
     # switch so many seconds into the work, and an interval rest that ends
     # once heart rate is under this bpm (rest_sec is then its cap).
@@ -6745,8 +6758,12 @@ def encode_watch_session(s: dict, session_key: str, *, completed: bool = False,
                              for ea in (s.get('exercises') or [])) if e is not None]
     if spec_level >= 1:
         exercises = _fold_interval_movements(exercises)
+    # Rounds of blocks, written out a step a round, at every spec level: an
+    # older build still runs the clock (src/repeats.py).
+    exercises = _repeats.unroll(exercises)
     refs = [e.pop('_standard', None) for e in exercises]
     fields = [e.pop('_fields', None) or [] for e in exercises]
+    screen_types = [e.pop('_screenType', None) or e['slotType'] for e in exercises]
     out = {
         'sessionId': session_key,
         'completed': completed,
@@ -6780,7 +6797,7 @@ def encode_watch_session(s: dict, session_key: str, *, completed: bool = False,
         package_id = _watch_spec.session_package(s)
         table, keys = _watch_spec.session_screens(
             package_id, archetype.get('id'),
-            [(e['slotRole'] or None, e['slotType']) for e in exercises],
+            [(e['slotRole'] or None, t) for e, t in zip(exercises, screen_types)],
         )
         by_id = _bd.by_id() if any(refs) else {}
         vocab = _watch_spec.vocabulary()

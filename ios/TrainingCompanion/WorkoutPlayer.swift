@@ -393,7 +393,7 @@ extension ActiveWorkoutStore.Record {
 /// program's own fields, and each step drawn with its slot type's screen.
 enum PlayerFallback {
     static func session(_ s: ProgramSession, key: String) -> WatchSession? {
-        let exercises: [WatchExercise] = s.exercises.compactMap { ea in
+        let rows: [[String: Any]] = s.exercises.compactMap { ea in
             guard let ex = ea.exercise else { return nil }
             var e: [String: Any] = [
                 "exerciseId": ex.id, "name": ex.name,
@@ -422,6 +422,18 @@ enum PlayerFallback {
             if case .array(let items)? = l.extra["rep_scheme"] {
                 e["repScheme"] = items.compactMap { item -> Int? in if case .int(let n) = item { return n }; return nil }
             }
+            if case .string(let v)? = ea.extra["parent_slot_role"] { e["parentSlotRole"] = v }
+            if case .int(let n)? = l.extra["rest_after_sec"] { e["restAfterSec"] = n }
+            // An AMRAP of one movement scored in reps counts down as a timed
+            // step and asks for its reps at the end (watch_spec.step_type).
+            if case .bool(true)? = l.extra["max_reps"] {
+                e["slotType"] = "time_domain"
+                e["logs"] = ["reps"]
+            }
+            if case .object(let rep)? = l.extra["repeat"] { e[WatchRepeats.key] = rep }
+            return e
+        }
+        let exercises: [WatchExercise] = WatchRepeats.unroll(rows).compactMap { e in
             guard let data = try? JSONSerialization.data(withJSONObject: e) else { return nil }
             return try? JSONDecoder().decode(WatchExercise.self, from: data)
         }
@@ -429,5 +441,53 @@ enum PlayerFallback {
         return WatchSession(sessionId: key, modalityId: s.modality, archetypeName: s.archetype?.name ?? s.modality,
                             estimatedMinutes: s.archetype?.durationEstimateMinutes ?? 45, isDeload: s.isDeload,
                             exercises: exercises, standInFor: s.standsInFor)
+    }
+}
+
+/// Rounds of blocks written out as steps: the server's `src/repeats.unroll`,
+/// for a session the player builds from the stored program (each step's load
+/// carries its `repeat`). Change both; RepeatUnrollTests holds them to
+/// `data/repeat_unroll_fixture.json`.
+enum WatchRepeats {
+    static let key = "_repeat"
+
+    static func unroll(_ steps: [[String: Any]]) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        var i = 0
+        func repeatOf(_ step: [String: Any]) -> [String: JSONValue]? {
+            guard let rep = step[key] as? [String: JSONValue], case .string? = rep["id"] else { return nil }
+            return rep
+        }
+        func int(_ v: JSONValue?) -> Int? { if case .int(let n)? = v { return n }; return nil }
+        func id(_ rep: [String: JSONValue]) -> String { if case .string(let s)? = rep["id"] { return s }; return "" }
+        while i < steps.count {
+            guard let rep = repeatOf(steps[i]) else {
+                var s = steps[i]; s.removeValue(forKey: key); out.append(s); i += 1; continue
+            }
+            var run: [[String: Any]] = []
+            while i < steps.count, let r = repeatOf(steps[i]), id(r) == id(rep) { run.append(steps[i]); i += 1 }
+            let rounds = max(1, int(rep["rounds"]) ?? 1)
+            let forTime: Bool = { if case .bool(true)? = rep["for_time"] { return true }; return false }()
+            // The rests on the round's last step that is not a piece's movement.
+            let last = run.indices.last { ((run[$0]["parentSlotRole"] as? String) ?? "").isEmpty } ?? run.count - 1
+            for r in 1...rounds {
+                for (k, step) in run.enumerated() {
+                    var s = step
+                    s.removeValue(forKey: key)
+                    if rounds > 1 || forTime {
+                        let label = rounds <= 1 ? "For time" : "Round \(r) of \(rounds)"
+                        s["focus"] = (s["focus"] as? String).map { "\(label) · \($0)" } ?? label
+                    }
+                    s["round"] = r
+                    s["rounds"] = rounds
+                    s["repeatId"] = id(rep)
+                    if k == last, let rest = r < rounds ? int(rep["rest_sec"]) : int(rep["rest_after_sec"]), rest > 0 {
+                        s["restAfterSec"] = rest
+                    }
+                    out.append(s)
+                }
+            }
+        }
+        return out
     }
 }

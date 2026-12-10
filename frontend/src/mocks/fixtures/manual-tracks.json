@@ -110,13 +110,13 @@
         {
          "day": "Wednesday",
          "light": false,
-         "minutes": 85,
+         "minutes": 100,
          "sessions": [
           {
            "id": "ub544b040_ms_everything",
            "name": "Everything",
            "modality": "mixed_modal_conditioning",
-           "minutes": 85
+           "minutes": 100
           }
          ]
         },
@@ -129,7 +129,7 @@
         {
          "day": "Friday",
          "light": false,
-         "minutes": 100,
+         "minutes": 115,
          "sessions": [
           {
            "id": "ub544b040_ms_squat_day",
@@ -141,7 +141,7 @@
            "id": "ub544b040_ms_everything",
            "name": "Everything",
            "modality": "mixed_modal_conditioning",
-           "minutes": 85
+           "minutes": 100
           }
          ]
         },
@@ -187,13 +187,13 @@
         {
          "day": "Thursday",
          "light": true,
-         "minutes": 85,
+         "minutes": 100,
          "sessions": [
           {
            "id": "ub544b040_ms_everything",
            "name": "Everything",
            "modality": "mixed_modal_conditioning",
-           "minutes": 85
+           "minutes": 100
           }
          ]
         },
@@ -221,7 +221,7 @@
       "lastWeek": 4,
       "lighterWeeks": [],
       "sessionsPerWeek": 2.5,
-      "minutesPerWeek": 150
+      "minutesPerWeek": 172
      },
      {
       "id": "peak",
@@ -306,13 +306,13 @@
         {
          "day": "Saturday",
          "light": false,
-         "minutes": 85,
+         "minutes": 100,
          "sessions": [
           {
            "id": "ub544b040_ms_everything",
            "name": "Everything",
            "modality": "mixed_modal_conditioning",
-           "minutes": 85
+           "minutes": 100
           }
          ]
         },
@@ -328,7 +328,7 @@
       "lastWeek": 6,
       "lighterWeeks": [],
       "sessionsPerWeek": 2.0,
-      "minutesPerWeek": 100
+      "minutesPerWeek": 115
      }
     ],
     "totalWeeks": 6,
@@ -525,7 +525,7 @@
     ],
     "startWith": {
      "days_per_week": 2,
-     "session_time_minutes": 100
+     "session_time_minutes": 115
     }
    }
   ],
@@ -710,13 +710,13 @@
        {
         "day": "Wednesday",
         "light": false,
-        "minutes": 85,
+        "minutes": 100,
         "sessions": [
          {
           "id": "ub544b040_ms_everything",
           "name": "Everything",
           "modality": "mixed_modal_conditioning",
-          "minutes": 85
+          "minutes": 100
          }
         ]
        },
@@ -729,7 +729,7 @@
        {
         "day": "Friday",
         "light": false,
-        "minutes": 100,
+        "minutes": 115,
         "sessions": [
          {
           "id": "ub544b040_ms_squat_day",
@@ -741,7 +741,7 @@
           "id": "ub544b040_ms_everything",
           "name": "Everything",
           "modality": "mixed_modal_conditioning",
-          "minutes": 85
+          "minutes": 100
          }
         ]
        },
@@ -787,13 +787,13 @@
        {
         "day": "Thursday",
         "light": true,
-        "minutes": 85,
+        "minutes": 100,
         "sessions": [
          {
           "id": "ub544b040_ms_everything",
           "name": "Everything",
           "modality": "mixed_modal_conditioning",
-          "minutes": 85
+          "minutes": 100
          }
         ]
        },
@@ -823,7 +823,7 @@
       4
      ],
      "sessionsPerWeek": 2.5,
-     "minutesPerWeek": 150
+     "minutesPerWeek": 172
     },
     {
      "id": "peak",
@@ -908,13 +908,13 @@
        {
         "day": "Saturday",
         "light": false,
-        "minutes": 85,
+        "minutes": 100,
         "sessions": [
          {
           "id": "ub544b040_ms_everything",
           "name": "Everything",
           "modality": "mixed_modal_conditioning",
-          "minutes": 85
+          "minutes": 100
          }
         ]
        },
@@ -930,7 +930,7 @@
      "lastWeek": 6,
      "lighterWeeks": [],
      "sessionsPerWeek": 2.0,
-     "minutesPerWeek": 100
+     "minutesPerWeek": 115
     }
    ],
    "totalWeeks": 6,
@@ -1127,7 +1127,7 @@
    ],
    "startWith": {
     "days_per_week": 2,
-    "session_time_minutes": 100
+    "session_time_minutes": 115
    }
   }
  }

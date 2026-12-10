@@ -121,6 +121,8 @@ export type OutcomeField = (typeof OUTCOME_FIELDS)[number]
 export interface OutcomeRule {
   exerciseCategory?: string
   movementPattern?: string
+  /** A flag the slot's load must carry (max_reps). */
+  loadFlag?: string
   fields: OutcomeField[]
 }
 
@@ -129,7 +131,7 @@ export const OUTCOME_SLOT_TYPES: Record<string, { fields: OutcomeField[]; clock:
   skill_practice: { fields: ['minutes'], clock: false, when: [{ movementPattern: 'isometric', fields: ['minutes', 'seconds'] }] },
   for_time: { fields: ['minutes'], clock: true, when: [] },
   distance: { fields: ['km', 'minutes'], clock: false, when: [] },
-  amrap: { fields: ['rounds', 'reps'], clock: false, when: [] },
+  amrap: { fields: ['rounds', 'reps'], clock: false, when: [{ loadFlag: 'max_reps', fields: ['reps'] }] },
   emom: { fields: ['rounds'], clock: false, when: [] },
   rounds_for_time: { fields: ['minutes', 'rounds'], clock: true, when: [] },
   amrap_movement: { fields: ['reps'], clock: false, when: [] },

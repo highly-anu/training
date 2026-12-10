@@ -2173,6 +2173,11 @@ reads the steps on the phone: no heart rate is shown or kept.
   say. As the next round begins a band in the modality colour crosses the step with
   "ROUND n" (and the round's movement when it alternates) for about a second; under
   Reduce Motion it fades. Past thirty rounds the pips are one bar.
+- **Rounds of blocks** come as steps a round (the server's, "Round 2 of 3" in a timed
+  step's line); a step's rest after it (`restAfterSec` — the rest between rounds, a block's
+  rest after it) is the rest page leading on to the next step, and a timed station after it
+  starts by itself. Each round keeps its own result (`WatchExercise.logKey`); the step list
+  and the end screen list a round's step as its own row ("Wall ball · round 2").
 - **The lines:** the two lines (`.title3`, then
   `.title3` secondary), **Notes** as a disclosure (load note, coach cue, focus). A round
   of movements (the `components` line: an AMRAP, a for-time ladder) is one row a movement

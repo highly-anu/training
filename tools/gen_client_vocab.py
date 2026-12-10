@@ -165,6 +165,7 @@ def render_ts(modalities, phases, equipment, outcomes) -> str:
               'export const OUTCOME_FIELDS = ' + ids(outcomes['fields']) + ' as const',
               'export type OutcomeField = (typeof OUTCOME_FIELDS)[number]', '',
               'export interface OutcomeRule {', '  exerciseCategory?: string', '  movementPattern?: string',
+              '  /** A flag the slot\'s load must carry (max_reps). */', '  loadFlag?: string',
               '  fields: OutcomeField[]', '}', '',
               'export const OUTCOME_SLOT_TYPES: Record<string, { fields: OutcomeField[]; clock: boolean; when: OutcomeRule[] }> = {']
     for st, b in outcomes['slot_types'].items():
@@ -175,6 +176,8 @@ def render_ts(modalities, phases, equipment, outcomes) -> str:
                 parts.append(f"exerciseCategory: {q(r['exercise_category'])}")
             if r.get('movement_pattern'):
                 parts.append(f"movementPattern: {q(r['movement_pattern'])}")
+            if r.get('load'):
+                parts.append(f"loadFlag: {q(r['load'])}")
             parts.append(f"fields: {ids(r['fields'])}")
             rules.append('{ ' + ', '.join(parts) + ' }')
         lines.append(f"  {st}: {{ fields: {ids(b['fields'])}, clock: {'true' if b.get('clock') else 'false'}, "
@@ -292,7 +295,7 @@ def render_swift(modalities, phases, equipment, outcomes) -> str:
               for g in equipment['sections']]
     lines += ['    ]', '',
               '    struct OutcomeRule {', '        let exerciseCategory: String?', '        let movementPattern: String?',
-              '        let fields: [String]', '    }', '',
+              '        let loadFlag: String?', '        let fields: [String]', '    }', '',
               '    struct OutcomeSlot {', '        let fields: [String]', '        let clock: Bool',
               '        let when: [OutcomeRule]', '    }', '',
               '    /// What a slot logs, by slot type (outcome_fields.yaml; SessionLogging reads it).',
@@ -301,6 +304,7 @@ def render_swift(modalities, phases, equipment, outcomes) -> str:
         rules = ', '.join(
             f"OutcomeRule(exerciseCategory: {q(r['exercise_category']) if r.get('exercise_category') else 'nil'}, "
             f"movementPattern: {q(r['movement_pattern']) if r.get('movement_pattern') else 'nil'}, "
+            f"loadFlag: {q(r['load']) if r.get('load') else 'nil'}, "
             f"fields: [{', '.join(q(f) for f in r['fields'])}])" for r in b.get('when') or [])
         lines.append(f"        {q(st)}: OutcomeSlot(fields: [{', '.join(q(f) for f in b['fields'])}], "
                      f"clock: {'true' if b.get('clock') else 'false'}, when: [{rules}]),")

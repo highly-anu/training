@@ -99,7 +99,7 @@ struct ActiveWorkoutView: View {
                         sessionState.showOvertimePrompt = false
                         sessionState.completeTimedWork(
                             exerciseIndex: info.index,
-                            exerciseId: session.exercises[info.index].exerciseId
+                            exerciseId: session.exercises[info.index].logKey
                         )
                         sessionState.completeSession()
                         Task { await workoutManager.endWorkout() }
@@ -124,7 +124,7 @@ struct ActiveWorkoutView: View {
                         .font(.caption2)
                         .foregroundStyle(.orange)
                 }
-                ForEach(session.exercises, id: \.exerciseId) { ex in
+                ForEach(session.exercises, id: \.logKey) { ex in
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 4) {
                             Image(systemName: ModalityStyle.slotTypeIcon(for: ex.slotType))
@@ -211,15 +211,15 @@ struct ActiveWorkoutView: View {
                 Button(isLast ? "Done" : "Next") {
                     if isLast {
                         sessionState.completeTimedWork(exerciseIndex: ei,
-                                                       exerciseId: exercise.exerciseId)
+                                                       exerciseId: exercise.logKey)
                     } else if session.exercises[nextIndex].durationMinutes != nil {
                         sessionState.autoAdvanceToNextTimedWork(
-                            currentExerciseId: exercise.exerciseId,
+                            currentExerciseId: exercise.logKey,
                             nextIndex: nextIndex
                         )
                     } else {
                         sessionState.completeTimedWork(exerciseIndex: ei,
-                                                       exerciseId: exercise.exerciseId)
+                                                       exerciseId: exercise.logKey)
                     }
                 }
                 .buttonStyle(.plain)
@@ -272,7 +272,7 @@ struct ActiveWorkoutView: View {
                 Button { setEditor = .next } label: {
                     Label("Set Next", systemImage: "slider.horizontal.3").frame(maxWidth: .infinity)
                 }
-                if sessionState.setLogs[step.exercise.exerciseId]?.isEmpty == false {
+                if sessionState.setLogs[step.exercise.logKey]?.isEmpty == false {
                     Button { setEditor = .last } label: {
                         Label("Edit Set", systemImage: "pencil").frame(maxWidth: .infinity)
                     }
@@ -308,7 +308,7 @@ struct ActiveWorkoutView: View {
         .navigationTitle("Commands")
         .sheet(item: $setEditor) { editor in
             if let step = currentStep {
-                let logs = sessionState.setLogs[step.exercise.exerciseId] ?? []
+                let logs = sessionState.setLogs[step.exercise.logKey] ?? []
                 let start: WorkoutSessionState.WorkingSet? = editor == .last
                     ? logs.last.map { .init(reps: $0.repsActual ?? 0, weightKg: $0.weightKg, rpe: $0.rpe) }
                     : sessionState.workingSet(step.exercise)
@@ -342,11 +342,11 @@ struct ActiveWorkoutView: View {
                 let outcome = WatchSpecText.lap(ex, screen, sessionState.stepState(ex, index: i, screen: screen))
                 if outcome == .completeSet {
                     let reps = Int(ex.reps?.prefix { $0.isNumber } ?? "") ?? 5
-                    sessionState.completeSet(WatchSetLog(setIndex: sessionState.setLogs[ex.exerciseId]?.count ?? 0,
+                    sessionState.completeSet(WatchSetLog(setIndex: sessionState.setLogs[ex.logKey]?.count ?? 0,
                                                          repsActual: reps, weightKg: ex.weightKg, rpe: 7,
                                                          completed: true, durationSeconds: 40,
                                                          startOffset: nil, endOffset: nil),
-                                             for: ex.exerciseId)
+                                             for: ex.logKey)
                     sessionState.finishSet(i, ex, screen)
                     if sessionState.isResting, case let .resting(ei, cs, _) = sessionState.phase {
                         sessionState.skipRest(exerciseIndex: ei, completedSet: cs)

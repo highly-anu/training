@@ -147,3 +147,27 @@ function theLiveStateSaysWhereTheWorkoutStands(logger as Test.Logger) as Lang.Bo
     Test.assertMessage(!ended.hasKey("setsDone"), "past the last step: only where it stands");
     return true;
 }
+
+// Rounds of blocks: the controller keeps each round apart ("Wall ball#2",
+// WorkoutController.logKey) and the upload merges them into the exercise — a
+// set a round, in round order, the seconds summed.
+(:test)
+function roundsGoUpAsOneExercise(logger as Test.Logger) as Lang.Boolean {
+    var ball = new WorkoutExercise({ "exerciseId" => "wall_ball", "name" => "Wall ball", "slotType" => "time_domain", "round" => 1 }, {}, null);
+    var list = [ball];
+    var logs = {
+        "Wall ball#2" => [ { "reps" => 17, "weightKg" => 9, "rpe" => null } ],
+        "Wall ball#1" => [ { "reps" => 20, "weightKg" => 9, "rpe" => null } ]
+    };
+    var outcomes = { "Wall ball#1" => { "durationSec" => 60 }, "Wall ball#2" => { "durationSec" => 58 } };
+    var out = Wire.exercises(logs, outcomes, list);
+    var sets = out["wall_ball"]["sets"];
+    Test.assertEqualMessage(sets.size(), 2, "a set a round, under the exercise");
+    Test.assertEqualMessage(sets[0]["repsActual"], 20, "round 1 first");
+    Test.assertEqual(sets[1]["repsActual"], 17);
+    Test.assertEqual(sets[1]["setIndex"], 1);
+    Test.assertEqualMessage(out["wall_ball"]["durationSec"], 118, "the seconds summed");
+    Test.assertEqual(WorkoutController.keyName("Wall ball#2"), "Wall ball");
+    Test.assertEqual(WorkoutController.logKey(ball), "Wall ball#1");
+    return true;
+}

@@ -28,15 +28,18 @@ enum SessionLogging {
     /// ClientVocab.swift), read alike by the web's `lib/outcomeFields.ts`: a
     /// kettlebell in a timed slot logs reps beside minutes (Wildman's cadence is
     /// reps per minute), an isometric in a skill-practice slot logs the hold in
-    /// seconds (Ido's handstand and L-sit holds), a for-time slot logs a clock,
+    /// seconds (Ido's handstand and L-sit holds), an AMRAP of one movement
+    /// scored in reps (`loadFlags` holds `max_reps`) only its reps, a for-time slot logs a clock,
     /// and a test's scored slot asks first for the number its standard needs
     /// (`standardResult`): reps for push-ups in three minutes.
     static func outcomeFields(for slotType: String?, category: String? = nil,
-                              patterns: [String] = [], standardResult: String? = nil) -> [OutcomeField] {
+                              patterns: [String] = [], standardResult: String? = nil,
+                              loadFlags: Set<String> = []) -> [OutcomeField] {
         let slot = ClientVocab.outcomeSlotTypes[slotType ?? ""]
         var names = slot?.fields ?? []
         if let rule = slot?.when.first(where: { rule in
-            (rule.exerciseCategory.map { $0 == category } ?? true)
+            (rule.loadFlag.map { loadFlags.contains($0) } ?? true)
+                && (rule.exerciseCategory.map { $0 == category } ?? true)
                 && (rule.movementPattern.map { patterns.contains($0) } ?? true)
         }) { names = rule.fields }
         var base = names.compactMap(OutcomeField.init(rawValue:))

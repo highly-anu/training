@@ -60,7 +60,7 @@ deferred is under *Later*.
 | 21 | LLM package builder: an athlete describes a method and gets one to build a program from, on the web and the phone — dev role first. The gate (21.1), the durable job (21.2), the model loop (21.3), the web's screens (21.4), the phone's vocabulary (21.5) and its screens (21.6) are in; and the Dev Lab's builds view (21.7) are in; the eval against the real model and the production steps are open | P1 | L | API, web, iOS, watch |
 | 22 | Pre-workout briefing: before a session, today's numbers beside the earlier times the same session was done, its place in the cycle and one suggestion — declared by the package (`briefing.yaml`), built on the server. The server and Wildman's file (22.1) the phone's screen (22.2), the web's block (22.3) and the reading of every package's default (22.4) are in | P2 | M | engine, API, iOS, web, content |
 | 23 | Levels: every package from novice to elite — all eleven done 2026-11-08; what is left is listed under Open | P2 | S | engine, content |
-| 24 | Manual builder: an athlete composes sessions, then a track, from existing exercises — in the Dev Lab first. A slot's own weight and steps (24.1), the server's session library (24.2) and the web's session builder (24.3), the program builder (24.4) and earned progression (24.5) are in; what is left is listed under Still to do | P1 | L | engine, API, web |
+| 24 | Manual builder: an athlete composes sessions, then a track, from existing exercises — in the Dev Lab first. A slot's own weight and steps (24.1), the server's session library (24.2) and the web's session builder (24.3), the program builder (24.4), earned progression (24.5) and workout forms with rounds of blocks (24.6, the clients' half to come) are in; what is left is listed under Still to do | P1 | L | engine, API, web |
 | 25 | Sharing: a method, a program or a session as a link that opens on the web and in the app — all five steps are in (2026-11-25); what is left is listed under Open | P1 | L | API, web, iOS |
 | 26 | Session screens: every warm-up, cool-down and clock a step on the phone and both watches — the server and the packages are in (2026-11-30); one iOS and one Connect IQ release are left | P1 | M | API, content, iOS, watch |
 | 29 | Temporary changes: equipment, injuries, days or session length for a period, the program staying the same program — server and phone are in (2026-12-02); server, phone and web are in (2026-12-02); what is left is listed under Open | P1 | M | API, iOS, web, watch |
@@ -2415,6 +2415,24 @@ with the program builder; per-set weights are later; existing exercises only.
   same log twice changes nothing; the briefing says the true numbers.
   `test_earned_progress.py`. Also fixed here: a lone session under twenty minutes could
   not be saved (the validator wants twenty minutes of room; on master since 24.2).
+
+- **24.6 Workout forms — on the server and the web, the clients' half to come.** Each block
+  kind asks only what it needs (2026-12-10): a count is optional in an EMOM, an interval and
+  an AMRAP of one movement, which is max reps (`max_reps`: a timed step on the watches,
+  scored in reps); EMOM and intervals are one kind in the editor; alternating sets rest
+  between sets; Distance and Hold take a weight; any block may rest after it
+  (`rest_after_sec`). *Rounds of blocks* (`repeat`): blocks done for their rounds, one level
+  deep — Fight Gone Bad, Murph — written as a `repeat` on each slot inside, carried in the
+  load, drawn as a bracket (`container` on the blocks), counted once a round in the volume
+  (`src/repeats.rounds_of`) and unrolled into the watches' steps a round at a time
+  (`repeats.unroll`, "Round 2 of 3" in the step's line, `restAfterSec`). `test_repeats.py`.
+  The clients (same day): both watches and the phone's player run `restAfterSec` and keep a
+  result a round (a log key a round, merged into the exercise at upload: a set a round),
+  the phone's offline player unrolls the stored program as the server does
+  (`data/repeat_unroll_fixture.json`), and both log forms ask a station's reps a round —
+  live once iOS and Connect IQ ship. Still to do: a score for a for-time Repeat as a whole;
+  reps per set (below), an RPE target, each side, a distance's target time; the round on a
+  sets step's screen (only a timed step's line says it).
 
 **Still to do** — left open on purpose when the session builder was planned (2026-11-24),
 in the order they are worth doing:

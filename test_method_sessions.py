@@ -326,8 +326,26 @@ def test_days_ahead():
         install(FILES)
 
 
+def test_rounds_of_blocks():
+    print('rounds of blocks in a method: read, kept by an edit, said when an edit drops them')
+    import test_repeats
+    cat = mb.catalog()
+    arch, problems = mb.to_archetype(test_repeats.FGB, ID('msfix_fgb'), cat)
+    check('the session is written', arch is not None, problems)
+    check('it reads into the editor and back with nothing lost', ms.losses(arch, ms.merged(
+        arch, mb.to_archetype(mb.from_archetype(arch), arch['id'], cat)[0], cat), cat) == [])
+    flat_ = copy.deepcopy(arch)
+    for slot in flat_['slots']:
+        slot.pop('repeat', None)
+    said = ms.losses(arch, flat_, cat)
+    check('an edit that takes the blocks out of their rounds says so', any('other rounds' in w for w in said), said)
+    check('…and one that puts them in rounds', any('in rounds with other blocks' in w
+                                                   for w in ms.losses(flat_, arch, cat)))
+
+
 def main() -> int:
     test_round_trip()
+    test_rounds_of_blocks()
     test_edit_keeps_the_method()
     test_routes()
     test_days_ahead()

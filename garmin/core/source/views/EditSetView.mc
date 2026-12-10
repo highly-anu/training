@@ -118,13 +118,13 @@ function editLastSet(ctl) {
     var set = ctl.lastSet();
     if (set == null) { return; }
     var ex = ctl.currentExercise();
-    var hold = ex != null && ex.name().equals(ctl.lastSetName()) && ex.isTemplate("hold");
+    var hold = ex != null && WorkoutController.logKey(ex).equals(ctl.lastSetKey()) && ex.isTemplate("hold");
     var fs = [];
     if (set["reps"] != null) { fs.add(hold ? $.holdField(set["reps"]) : $.repsField(set["reps"])); }
-    var same = ex != null && ex.name().equals(ctl.lastSetName());
+    var same = ex != null && WorkoutController.logKey(ex).equals(ctl.lastSetKey());
     if (set["weightKg"] != null) { fs.add($.weightField(set["weightKg"], same ? ex : null)); }
     var rpe = set["rpe"];
-    if (rpe == null && ex != null && ex.name().equals(ctl.lastSetName())) { rpe = ex.targetRpe(); }
+    if (rpe == null && ex != null && WorkoutController.logKey(ex).equals(ctl.lastSetKey())) { rpe = ex.targetRpe(); }
     if (rpe != null) { fs.add($.rpeField(rpe)); }
     var v = new EditSetView("Set " + ctl.lastSetNumber().toString(), ctl.lastSetName(), fs,
                             new LastSetTarget(ctl), "Set updated");

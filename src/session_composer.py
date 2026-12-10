@@ -179,16 +179,25 @@ movement has `reps`; `rest_sec` on the block is the rest after a round.
 `seconds`; optional `rest_sec` between rounds.
 - `for_time`: as `rounds`, done against the clock; optional `cap_min`.
 - `amrap`: as many rounds as possible in the block's `minutes`; each movement says its `reps`, \
-`distance_m` or `seconds`.
-- `emom`: every minute for the block's `minutes`; each movement says its `reps`.
-- `interval`: the block's `rounds` of `work_sec` with `rest_sec` between; one movement, more only if they \
-share the work.
+`distance_m` or `seconds`. An AMRAP of one movement with no count is as many reps as possible in the \
+time (a 1-minute station of wall balls), scored in reps.
+- `emom`: every minute for the block's `minutes`; each movement says its `reps`, or none for as many \
+as the minute allows.
+- `interval`: the block's `rounds` of `work_sec` with `rest_sec` between (a `rest_sec` of 0 starts the \
+next round straight away: every 2 minutes is `work_sec` 120); a movement may say its `reps`, or none \
+for as many as the work allows.
 - `timed`: one movement for the block's `minutes` (easy running, rowing, a ruck, a flow).
 - `distance`: one movement with `distance_m`, optional `sets` and `rest_sec`.
 - `hold`: one movement with `hold_sec` and optional `sets`; `rest_sec` on the block.
 - `practice`: one movement practised for the block's `minutes` (a skill, a mobility drill).
 `reps` is a number, or a few words where the source of a movement is not a number ("max", "8-12", \
 "5 each side").
+- `rest_after_sec` on any block is a rest after it, before the next block starts.
+- `repeat`: rounds of several blocks, its `blocks` inside done in order for the block's `rounds`, with \
+`rest_sec` between rounds; `for_time` and `cap_min` when the whole is raced. Fight Gone Bad is a \
+`repeat` of 3 rounds, `rest_sec` 60, holding five one-minute `amrap` blocks of one movement each with no \
+count. Murph is a `repeat` of 1 round `for_time` holding a `distance`, a `rounds` and a `distance`. A \
+block inside has no `stage` of its own and is never a `repeat`; a `repeat` has no `movements`.
 
 Loads
 - Give `start_kg` only when the athlete's words or the exercise make a weight plain; otherwise leave the \
@@ -235,17 +244,31 @@ def tool_schema(cat: dict) -> dict:
             'start_kg': {'type': 'number'}, 'load_text': {'type': 'string'},
             'note': {'type': 'string'},
         }}
+    inner = {
+        'type': 'object', 'additionalProperties': False, 'required': ['kind', 'movements'],
+        'properties': {
+            'kind': {'type': 'string', 'enum': list(manual_builder.KINDS)},
+            'intensity': {'type': 'string', 'enum': sorted(cat['intensities'])},
+            'rounds': {'type': 'integer'}, 'minutes': {'type': 'integer'},
+            'cap_min': {'type': 'integer'}, 'work_sec': {'type': 'integer'},
+            'rest_sec': {'type': 'integer'}, 'rest_after_sec': {'type': 'integer'},
+            'note': {'type': 'string'},
+            'movements': {'type': 'array', 'minItems': 1, 'maxItems': manual_builder.MAX_MOVEMENTS,
+                          'items': movement},
+        }}
     block = {
         'type': 'object', 'additionalProperties': False, 'required': ['kind', 'stage', 'movements'],
         'properties': {
-            'kind': {'type': 'string', 'enum': list(manual_builder.KINDS)},
+            'kind': {'type': 'string', 'enum': [*manual_builder.KINDS, manual_builder.REPEAT]},
+            'for_time': {'type': 'boolean'},
+            'blocks': {'type': 'array', 'maxItems': manual_builder.REPEAT_MAX_BLOCKS, 'items': inner},
             'stage': {'type': 'string', 'enum': list(manual_builder.STAGES)},
             'intensity': {'type': 'string', 'enum': sorted(cat['intensities'])},
             'rounds': {'type': 'integer'}, 'minutes': {'type': 'integer'},
             'cap_min': {'type': 'integer'}, 'work_sec': {'type': 'integer'},
-            'rest_sec': {'type': 'integer'}, 'note': {'type': 'string'},
-            'movements': {'type': 'array', 'minItems': 1, 'maxItems': manual_builder.MAX_MOVEMENTS,
-                          'items': movement},
+            'rest_sec': {'type': 'integer'}, 'rest_after_sec': {'type': 'integer'},
+            'note': {'type': 'string'},
+            'movements': {'type': 'array', 'maxItems': manual_builder.MAX_MOVEMENTS, 'items': movement},
         }}
     return {
         'type': 'object', 'additionalProperties': False,
@@ -355,15 +378,21 @@ def build_session(draft: dict, data: dict, constraints: dict, injury_flags: dict
     cat = cat or manual_builder.catalog()
     problems: list[str] = []
     for i, block in enumerate(draft.get('blocks') or []):
-        for m in (block.get('movements') or []) if isinstance(block, dict) else []:
-            ex_id = m.get('exercise_id') if isinstance(m, dict) else None
-            if ex_id not in allowed:
-                problems.append(f'Block {i + 1}: "{ex_id}" is not one of the listed exercises.')
+        if not isinstance(block, dict):
+            continue
+        # A repeat's movements are its blocks'.
+        inside = [b for b in block.get('blocks') or [] if isinstance(b, dict)] or [block]
+        for b in inside:
+            for m in b.get('movements') or []:
+                ex_id = m.get('exercise_id') if isinstance(m, dict) else None
+                if ex_id not in allowed:
+                    problems.append(f'Block {i + 1}: "{ex_id}" is not one of the listed exercises.')
     if problems:
         return None, problems
     arch, found = manual_builder.to_archetype(draft, session_id(draft), cat)
     if arch is None:
-        return None, [(f"Block {p['block'] + 1}: " if p.get('block') is not None else '') + p['message']
+        return None, [(f"Block {p['block'] + 1}" + (f", block {p['inner'] + 1} inside" if p.get('inner') is not None
+                                                     else '') + ': ' if p.get('block') is not None else '') + p['message']
                       for p in found]
     arch['sources'] = ['Written for the athlete from their own words.']
     goal = {'primary_sources': []}

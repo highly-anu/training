@@ -127,6 +127,34 @@ describe('ExerciseRow logger dispatch', () => {
     expect(set0?.repsActual).toBeUndefined()
   })
 
+  it('logs a station of max reps a round in rounds of blocks, each round its own set', () => {
+    useBioStore.setState({ sessionPerformanceLogs: {} })
+    renderRow({
+      exercise: { id: 'wall_ball', name: 'Wall ball', category: 'conditioning' },
+      load: { time_minutes: 1, duration_minutes: 1, max_reps: true, repeat: { id: 'b2', rounds: 3, rest_sec: 60 } },
+      slot_type: 'amrap',
+    })
+    expect(screen.queryByLabelText('Rounds for wall_ball')).toBeNull()
+    for (const k of [1, 2, 3]) expect(screen.getByLabelText(`Reps, round ${k}, for wall_ball`)).toBeInTheDocument()
+    const second = screen.getByLabelText('Reps, round 2, for wall_ball')
+    fireEvent.change(second, { target: { value: '17' } })
+    fireEvent.blur(second)
+    const first = screen.getByLabelText('Reps, round 1, for wall_ball')
+    fireEvent.change(first, { target: { value: '20' } })
+    fireEvent.blur(first)
+    const sets = useBioStore.getState().sessionPerformanceLogs['1-Monday-0'].exercises.wall_ball.sets
+    expect(sets.map((x) => [x.setIndex, x.repsActual])).toEqual([[0, 20], [1, 17]])
+  })
+
+  it('gives sets in rounds of blocks a set a round', () => {
+    renderRow({
+      exercise: { id: 'push_press', name: 'Push press', category: 'barbell' },
+      load: { sets: 1, reps: 10, repeat: { id: 'b2', rounds: 3 } },
+      slot_type: 'sets_reps',
+    })
+    expect(screen.getAllByRole('button', { name: /^Set \d+ pending$/ })).toHaveLength(3)
+  })
+
   it('logs nothing for a slot with no currency', () => {
     renderRow({
       exercise: { id: 'cat_cow', name: 'Cat Cow', category: 'mobility' },

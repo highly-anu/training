@@ -26,6 +26,9 @@ interface OutcomeLoggerProps {
   standard?: { result?: string | null } | null
 }
 
+/** Fields counted a round when the slot is in rounds of blocks: each round is its own set. */
+const PER_ROUND: Field[] = ['reps', 'seconds']
+
 type Field = OutcomeField
 
 const LABEL: Record<Field, string> = { rounds: 'Rounds', minutes: 'Min', time: 'Time', km: 'km', reps: 'Reps', seconds: 'Hold s' }
@@ -45,9 +48,10 @@ function prescribed(load: ExerciseLoad, field: Field): string | undefined {
 }
 
 export function OutcomeLogger({ slotType, exercise, exerciseId, sessionKey, load, standard }: OutcomeLoggerProps) {
-  const fields = outcomeFieldsFor(slotType, exercise, standard)
+  const fields = outcomeFieldsFor(slotType, exercise, standard, load as Record<string, unknown>)
   const stored = useBioStore((s) => s.sessionPerformanceLogs[sessionKey]?.exercises[exerciseId])
   const setExerciseOutcome = useBioStore((s) => s.setExerciseOutcome)
+  const rounds = Math.max(1, load.repeat?.rounds ?? 1)
 
   const [draft, setDraft] = useState<Record<Field, string>>({
     rounds:  stored?.rounds != null ? String(stored.rounds) : '',
@@ -83,6 +87,9 @@ export function OutcomeLogger({ slotType, exercise, exerciseId, sessionKey, load
   }
 
   const logged = fields.some((f) => draft[f] !== '')
+  // In rounds of blocks a count is a round's: one field a round, each its own set.
+  const perRound = rounds > 1 ? fields.filter((f) => PER_ROUND.includes(f)) : []
+  const whole = fields.filter((f) => !perRound.includes(f))
 
   return (
     <div className="flex flex-wrap items-center gap-2" aria-label="Log outcome">
@@ -112,7 +119,13 @@ export function OutcomeLogger({ slotType, exercise, exerciseId, sessionKey, load
             }} />
         </label>
       )}
-      {fields.map((f) => (
+      {perRound.map((f) => (
+        <RoundFields key={f} field={f} rounds={rounds} label={LABEL[f]} exerciseId={exerciseId}
+          placeholder={prescribed(load, f)} stored={stored?.sets ?? []}
+          onCommit={(k, value) => setExerciseOutcome(sessionKey, exerciseId, f === 'reps'
+            ? { reps: value, setIndex: k } : { holdSec: value, setIndex: k })} />
+      ))}
+      {whole.map((f) => (
         <label key={f} className="flex items-center gap-1 text-[10px] text-muted-foreground">
           <span className="w-9 text-right">{LABEL[f]}</span>
           <input
@@ -138,5 +151,42 @@ export function OutcomeLogger({ slotType, exercise, exerciseId, sessionKey, load
       ))}
       {logged && <span className="text-[10px] text-done">logged</span>}
     </div>
+  )
+}
+
+/** A count a round — "R1 20 · R2 17 · R3 —" — each saved as that round's set. */
+function RoundFields({ field, rounds, label, exerciseId, placeholder, stored, onCommit }: {
+  field: Field; rounds: number; label: string; exerciseId: string; placeholder?: string
+  stored: { repsActual?: number; durationSeconds?: number }[]
+  onCommit: (round: number, value: number | undefined) => void
+}) {
+  const read = (k: number) => {
+    const v = field === 'reps' ? stored[k]?.repsActual : stored[k]?.durationSeconds
+    return v != null ? String(v) : ''
+  }
+  const [draft, setDraft] = useState(() => Array.from({ length: rounds }, (_, k) => read(k)))
+  const saved = useRef(draft)
+  return (
+    <span className="flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground" role="group"
+      aria-label={`${label} a round for ${exerciseId}`}>
+      <span className="w-9 text-right">{label}</span>
+      {draft.map((value, k) => (
+        <label key={k} className="flex items-center gap-0.5">
+          <span>R{k + 1}</span>
+          <input type="number" min={0} step={1} inputMode="decimal" placeholder={placeholder ?? '—'} value={value}
+            aria-label={`${label}, round ${k + 1}, for ${exerciseId}`}
+            onChange={(e) => setDraft((d) => d.map((x, i) => (i === k ? e.target.value : x)))}
+            onBlur={(e) => {
+              if (e.target.value.trim() === saved.current[k].trim()) return
+              const n = e.target.value.trim() === '' ? undefined : parseFloat(e.target.value)
+              saved.current = saved.current.map((x, i) => (i === k ? e.target.value : x))
+              onCommit(k, n != null && !isNaN(n) ? n : undefined)
+            }}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+            className={cn('h-6 w-12 rounded border border-border bg-background px-1 text-center text-[11px]',
+              'focus:outline-none focus:ring-1 focus:ring-primary', value !== '' && 'border-primary/50')} />
+        </label>
+      ))}
+    </span>
   )
 }

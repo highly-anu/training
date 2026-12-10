@@ -164,6 +164,9 @@ def _prefixed(arch: dict, prefix: str, note: str = '', light: bool = False, bare
             slot['role'] = prefix + slot['role']
             if slot.get('parent_slot_role'):
                 slot['parent_slot_role'] = prefix + slot['parent_slot_role']
+            # Rounds of blocks are named by the piece's own id: two pieces' b1 are two.
+            if isinstance(slot.get('repeat'), dict) and slot['repeat'].get('id'):
+                slot['repeat']['id'] = prefix + slot['repeat']['id']
         if note and (bare or slot.get('notes')):
             slot['notes'] = f"{note}{slot.get('notes') or ''}".strip()
         if advice and k == 0:

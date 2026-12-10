@@ -16,7 +16,7 @@ struct SessionCompleteView: View {
 
     private struct EntryTarget: Identifiable {
         let exercise: WatchExercise
-        var id: String { exercise.exerciseId }
+        var id: String { exercise.logKey }
     }
 
     /// The session's scored test steps; empty on any other day.
@@ -27,12 +27,12 @@ struct SessionCompleteView: View {
     private var countSteps: [WatchExercise] { session.exercises.filter(\.asksReps) }
 
     private func count(_ ex: WatchExercise) -> Int? {
-        counted.contains(ex.exerciseId) ? sessionState.setLogs[ex.exerciseId]?.first?.repsActual : nil
+        counted.contains(ex.logKey) ? sessionState.setLogs[ex.logKey]?.first?.repsActual : nil
     }
 
     private func value(_ ex: WatchExercise) -> Double? {
-        WatchResults.value(ex, sets: sessionState.setLogs[ex.exerciseId] ?? [],
-                           outcome: sessionState.outcomes[ex.exerciseId])
+        WatchResults.value(ex, sets: sessionState.setLogs[ex.logKey] ?? [],
+                           outcome: sessionState.outcomes[ex.logKey])
     }
 
     var body: some View {
@@ -88,7 +88,7 @@ struct SessionCompleteView: View {
         .sheet(item: $counting) { target in
             ResultEntryView(exercise: target.exercise, initial: Double(count(target.exercise) ?? 0)) { v in
                 sessionState.setCount(target.exercise, reps: Int(v.rounded()))
-                counted.insert(target.exercise.exerciseId)
+                counted.insert(target.exercise.logKey)
             }
         }
     }
@@ -104,7 +104,7 @@ struct SessionCompleteView: View {
     private var resultsSection: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Results").font(.caption2).foregroundStyle(.secondary)
-            ForEach(testSteps, id: \.exerciseId) { ex in
+            ForEach(testSteps, id: \.logKey) { ex in
                 Button { entering = EntryTarget(exercise: ex) } label: {
                     HStack {
                         Text(ex.standard?.name ?? ex.name).font(.caption).lineLimit(1)
@@ -123,7 +123,7 @@ struct SessionCompleteView: View {
     private var countsSection: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Reps").font(.caption2).foregroundStyle(.secondary)
-            ForEach(countSteps, id: \.exerciseId) { ex in
+            ForEach(countSteps, id: \.logKey) { ex in
                 Button { counting = EntryTarget(exercise: ex) } label: {
                     HStack {
                         Text(ex.name).font(.caption).lineLimit(1)

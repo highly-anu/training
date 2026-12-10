@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 
-from src import loader, prose_structure, session_blocks, watch_spec
+from src import loader, prose_structure, repeats, session_blocks, watch_spec
 
 PROFILES = ('ideal', 'level-')
 
@@ -26,7 +26,8 @@ def sketch(session: dict) -> dict:
     from a session as generated or as stored, without the route's encoder (the
     package gate and the builder read programs where no route runs). The steps
     it keeps and folds are the encoder's: no step for an empty or injury-skipped
-    slot, one step for an interval and its movements."""
+    slot, one step for an interval and its movements, rounds of blocks written
+    out a step a round (src/repeats.py)."""
     arch_id = (session.get('archetype') or {}).get('id')
     package = watch_spec.session_package(session)
     stages = session_blocks.step_stages(session)
@@ -42,15 +43,18 @@ def sketch(session: dict) -> dict:
         role = ea.get('slot_role') or ''
         slot_type = ea.get('slot_type') or slot.get('slot_type') or 'sets_reps'
         load = ea.get('load') if isinstance(ea.get('load'), dict) else {}
-        template = watch_spec.resolve(package, arch_id, role or None, slot_type)['template']
+        template = watch_spec.resolve(package, arch_id, role or None,
+                                      watch_spec.step_type(slot_type, load))['template']
         stage = stages.get(role) or 'main'
         steps.append({'exerciseId': ex.get('id'), 'name': ex.get('name') or session_blocks.step_name(role),
                       'slotRole': role, 'slotType': slot_type, 'isMeta': meta,
                       'parentSlotRole': ea.get('parent_slot_role') or slot.get('parent_slot_role'),
                       'repsPerRound': load.get('reps_per_round'), 'repScheme': load.get('rep_scheme'),
-                      'screen': template, **({'stage': stage} if stage != 'main' else {})})
+                      'screen': template, **({'stage': stage} if stage != 'main' else {}),
+                      repeats.KEY: load.get('repeat')})
     intervals = {e['slotRole'] for e in steps if e['screen'] == 'interval'}
     steps = [e for e in steps if not (e['slotType'] == 'amrap_movement' and e['parentSlotRole'] in intervals)]
+    steps = repeats.unroll(steps)
     return {'archetypeId': arch_id, 'packageId': package, 'exercises': steps,
             'screens': {e['screen']: {'template': e['screen']} for e in steps}}
 

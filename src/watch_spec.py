@@ -85,6 +85,15 @@ def template_for_slot_type(slot_type: str | None) -> str:
     return d['slot_types'].get(slot_type or '', d['fallback_template'])
 
 
+def step_type(slot_type: str | None, load: dict | None = None) -> str | None:
+    """The slot type whose screen a step takes: its own, except an AMRAP of
+    one movement scored in reps (its load's `max_reps`), which counts down
+    as a timed step and asks for the reps at the end (outcome_fields.logs)."""
+    if slot_type == 'amrap' and (load or {}).get('max_reps'):
+        return 'time_domain'
+    return slot_type
+
+
 def template_defaults(template: str) -> dict:
     t = vocabulary()['templates'].get(template) or {}
     return dict(t.get('defaults') or {}, template=template)

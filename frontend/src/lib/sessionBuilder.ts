@@ -14,6 +14,8 @@ import { DAY_NAMES } from '@/lib/workoutMatcher'
 export type BlockKind =
   | 'sets' | 'superset' | 'alternate' | 'rounds' | 'amrap' | 'emom'
   | 'for_time' | 'interval' | 'timed' | 'distance' | 'hold' | 'practice'
+  /** Rounds of other blocks, one level deep (Fight Gone Bad's three rounds of five stations). */
+  | 'repeat'
 
 export type BlockStage = 'prep' | 'main' | 'finisher' | 'cooldown'
 
@@ -53,6 +55,12 @@ export interface ManualBlock {
   work_sec?: number
   rest_sec?: number
   rest_until_hr_pct?: number
+  /** A rest after the block, before the next one starts. */
+  rest_after_sec?: number
+  /** Rounds of blocks raced: done as fast as possible (with `cap_min`). */
+  for_time?: boolean
+  /** The blocks inside rounds of blocks; never a repeat themselves. */
+  blocks?: ManualBlock[]
   intensity?: string
   note?: string
   progress?: ProgressRule
@@ -69,10 +77,10 @@ export interface ManualSession {
 }
 
 export interface DraftMovement extends ManualMovement { uid: string }
-export interface DraftBlock extends Omit<ManualBlock, 'movements'> { uid: string; movements: DraftMovement[] }
+export interface DraftBlock extends Omit<ManualBlock, 'movements' | 'blocks'> { uid: string; movements: DraftMovement[]; blocks?: DraftBlock[] }
 export interface DraftSession extends Omit<ManualSession, 'blocks'> { blocks: DraftBlock[] }
 
-export type BlockField = 'rounds' | 'minutes' | 'cap_min' | 'work_sec' | 'rest_sec' | 'rest_until_hr_pct'
+export type BlockField = 'rounds' | 'minutes' | 'cap_min' | 'work_sec' | 'rest_sec' | 'rest_until_hr_pct' | 'rest_after_sec'
 export type MovementField = 'sets' | 'reps' | 'count' | 'distance_m' | 'hold_sec' | 'start_kg' | 'load_text' | 'rest_sec'
 export type ProgressField = Exclude<keyof ProgressRule, 'earned'>
 
@@ -91,36 +99,55 @@ interface KindSpec {
   /** The steps a movement (or, for a piece, the block) may take each week. */
   progress: ProgressField[]
   blockProgress?: ProgressField[]
+  /** Its own words for a field, where the general label would mislead. */
+  labels?: Partial<Record<BlockField, string>>
+  /** One line under its fields: how they work together. */
+  fieldHint?: string
+  /** It holds other blocks, not exercises. */
+  container?: boolean
 }
 
 export const BLOCK_KINDS: Record<BlockKind, KindSpec> = {
   sets: { label: 'Sets × reps', hint: 'One exercise, straight sets', piece: false, max: 1, block: [],
     movement: ['sets', 'reps', 'start_kg', 'load_text', 'rest_sec'], intensity: 'load', progress: ['add_kg', 'add_reps', 'top_reps'] },
   superset: { label: 'Superset', hint: 'Two or more exercises back to back', piece: false, block: ['rounds', 'rest_sec'],
-    movement: ['reps', 'start_kg', 'load_text'], intensity: 'load', progress: ['add_kg', 'add_reps', 'top_reps'] },
+    movement: ['reps', 'start_kg', 'load_text'], intensity: 'load', progress: ['add_kg', 'add_reps', 'top_reps'],
+    labels: { rest_sec: 'Rest after each round (s)' } },
   alternate: { label: 'Alternating sets', hint: 'A set of one, rest, a set of the other', piece: false, block: ['rounds', 'rest_sec'],
-    movement: ['reps', 'start_kg', 'load_text'], intensity: 'load', progress: ['add_kg', 'add_reps', 'top_reps'] },
+    movement: ['reps', 'start_kg', 'load_text'], intensity: 'load', progress: ['add_kg', 'add_reps', 'top_reps'],
+    labels: { rest_sec: 'Rest between sets (s)' } },
   rounds: { label: 'Rounds', hint: 'A circuit, with a rest between rounds', piece: true, block: ['rounds', 'rest_sec'],
     movement: ['count', 'start_kg', 'load_text'], intensity: 'both', progress: [], blockProgress: ['add_rounds'] },
   amrap: { label: 'AMRAP', hint: 'As many rounds as possible in a time', piece: true, block: ['minutes'],
     movement: ['count', 'start_kg', 'load_text'], intensity: 'both', progress: [] },
+  // Read from the server and written to it (a work of 60 s with no rest), never
+  // offered: the editor shows it as EMOM / intervals (`fromWire`, `toWire`).
   emom: { label: 'EMOM', hint: 'Every minute on the minute', piece: true, block: ['minutes'],
     movement: ['count', 'start_kg', 'load_text'], intensity: 'both', progress: [] },
   for_time: { label: 'For time', hint: 'Rounds against the clock', piece: true, block: ['rounds', 'cap_min'],
     movement: ['count', 'start_kg', 'load_text'], intensity: 'both', progress: [], blockProgress: ['add_rounds'] },
-  interval: { label: 'Intervals', hint: 'Work and rest, repeated', piece: true, block: ['rounds', 'work_sec', 'rest_sec', 'rest_until_hr_pct'],
-    movement: ['start_kg', 'load_text'], intensity: 'zone', progress: [], blockProgress: ['add_rounds', 'add_sec'] },
+  interval: { label: 'EMOM / intervals', hint: 'Every minute on the minute, or work and rest, repeated', piece: true,
+    block: ['rounds', 'work_sec', 'rest_sec', 'rest_until_hr_pct'],
+    movement: ['count', 'start_kg', 'load_text'], intensity: 'both', progress: [], blockProgress: ['add_rounds', 'add_sec'],
+    labels: { work_sec: 'Work (s)', rest_sec: 'Rest (s)' },
+    fieldHint: 'With no rest the next round starts at once: work 60 is every minute on the minute. A count left out is as many as the work allows.' },
   timed: { label: 'Timed / zone', hint: 'Minutes at a heart-rate zone', piece: false, max: 1, block: ['minutes'],
     movement: [], intensity: 'zone', progress: ['add_sec'] },
-  distance: { label: 'Distance', hint: 'Metres, once or in repeats', piece: false, max: 1, block: ['rest_sec'],
-    movement: ['distance_m', 'sets'], intensity: 'zone', progress: ['add_m'] },
-  hold: { label: 'Hold', hint: 'Seconds held, in sets', piece: false, max: 1, block: ['rest_sec'],
-    movement: ['sets', 'hold_sec'], intensity: null, progress: ['add_sec'] },
+  distance: { label: 'Distance', hint: 'Metres, once or in repeats; a carry with its weight', piece: false, max: 1, block: ['rest_sec'],
+    movement: ['distance_m', 'sets', 'start_kg', 'load_text'], intensity: 'zone', progress: ['add_m', 'add_kg'] },
+  hold: { label: 'Hold', hint: 'Seconds held, in sets, with a weight or without', piece: false, max: 1, block: ['rest_sec'],
+    movement: ['sets', 'hold_sec', 'start_kg', 'load_text'], intensity: null, progress: ['add_sec', 'add_kg'] },
   practice: { label: 'Practice', hint: 'Minutes of a skill or mobility work', piece: false, max: 1, block: ['minutes'],
     movement: [], intensity: null, progress: [] },
+  repeat: { label: 'Rounds of blocks', hint: 'Several blocks, repeated: five 1-minute stations, three times', piece: false,
+    block: ['rounds', 'rest_sec'], movement: [], intensity: null, progress: [], container: true,
+    labels: { rest_sec: 'Rest between rounds (s)' } },
 }
 
-export const KIND_ORDER = Object.keys(BLOCK_KINDS) as BlockKind[]
+/** The kinds offered: an EMOM is offered as EMOM / intervals. */
+export const KIND_ORDER = (Object.keys(BLOCK_KINDS) as BlockKind[]).filter((k) => k !== 'emom')
+/** What a block inside rounds of blocks may be: anything but more rounds of blocks. */
+export const INNER_KIND_ORDER = KIND_ORDER.filter((k) => !BLOCK_KINDS[k].container)
 
 export const STAGES: { id: BlockStage; label: string }[] = [
   { id: 'prep', label: 'Start' },
@@ -139,7 +166,7 @@ export const INTENSITY_LABELS: Record<string, string> = {
 
 export const FIELD_LABELS: Record<BlockField | MovementField | ProgressField, string> = {
   rounds: 'Rounds', minutes: 'Minutes', cap_min: 'Time cap (min)', work_sec: 'Work (s)', rest_sec: 'Rest (s)',
-  rest_until_hr_pct: 'Rest until HR under (% of max)', sets: 'Sets', reps: 'Reps', count: 'Each round',
+  rest_until_hr_pct: 'Rest until HR under (% of max)', rest_after_sec: 'Rest after (s)', sets: 'Sets', reps: 'Reps', count: 'Each round',
   distance_m: 'Metres', hold_sec: 'Hold (s)', start_kg: 'Start (kg)', load_text: 'Load, in words',
   add_kg: '+ kg', add_reps: '+ reps', top_reps: 'up to reps', add_sec: '+ seconds', add_m: '+ metres',
   add_rounds: '+ rounds', every_weeks: 'every weeks',
@@ -197,6 +224,7 @@ function blockOf(kind: BlockKind, stage: BlockStage, movements: DraftMovement[],
     case 'timed': return { ...base, minutes: minutes && minutes >= 5 ? minutes : 30, intensity: 'zone2' }
     case 'practice': return { ...base, minutes: 5 }
     case 'hold': return { ...base, rest_sec: 30 }
+    case 'repeat': return { ...base, rounds: 3, rest_sec: 60, blocks: [] }
     default: return base
   }
 }
@@ -210,6 +238,10 @@ export function blockFor(exercise: Exercise, stage: BlockStage, kind: BlockKind 
 export const emptyBlock = (kind: BlockKind, stage: BlockStage): DraftBlock => blockOf(kind, stage, [])
 
 // ─── Edits ───────────────────────────────────────────────────────────────────
+//
+// A draft is a list of blocks, and rounds of blocks (`repeat`) hold blocks of
+// their own, one level deep. Every edit finds its block wherever it is
+// (`locate`) and replaces it with what the edit makes of it (`editBlock`).
 
 /** Blocks in stage order, each stage's in the order they were. */
 function staged(blocks: DraftBlock[]): DraftBlock[] {
@@ -218,58 +250,140 @@ function staged(blocks: DraftBlock[]): DraftBlock[] {
 
 const withBlocks = (draft: DraftSession, blocks: DraftBlock[]): DraftSession => ({ ...draft, blocks: staged(blocks) })
 
+/** A block in a part, the blocks inside it in the same part. */
+const inStage = (block: DraftBlock, stage: BlockStage): DraftBlock =>
+  block.blocks ? { ...block, stage, blocks: block.blocks.map((b) => ({ ...b, stage })) } : { ...block, stage }
+
 export const blocksOfStage = (draft: DraftSession, stage: BlockStage): DraftBlock[] => draft.blocks.filter((b) => b.stage === stage)
+
+/** Every block, those inside rounds of blocks after their rounds. */
+export const allBlocks = (draft: DraftSession): DraftBlock[] => draft.blocks.flatMap((b) => [b, ...(b.blocks ?? [])])
+
+/** Where a block is: the rounds of blocks it is inside (null at the top), and its place there. */
+export function locate(draft: DraftSession, blockUid: string): { block: DraftBlock; parent: DraftBlock | null; at: number } | null {
+  const top = draft.blocks.findIndex((b) => b.uid === blockUid)
+  if (top >= 0) return { block: draft.blocks[top], parent: null, at: top }
+  for (const parent of draft.blocks) {
+    const at = (parent.blocks ?? []).findIndex((b) => b.uid === blockUid)
+    if (at >= 0) return { block: parent.blocks![at], parent, at }
+  }
+  return null
+}
+
+/** A block replaced by what `fn` makes of it (nothing removes it), wherever it is. */
+function editBlock(draft: DraftSession, blockUid: string, fn: (block: DraftBlock, parent: DraftBlock | null) => DraftBlock[]): DraftSession {
+  const found = locate(draft, blockUid)
+  if (!found) return draft
+  if (!found.parent) return withBlocks(draft, draft.blocks.flatMap((b) => (b.uid === blockUid ? fn(b, null) : [b])))
+  const parent = found.parent
+  // Inside rounds of blocks every block is in the rounds' part, and none is rounds of blocks itself.
+  const inner = (parent.blocks ?? []).flatMap((b) => (b.uid === blockUid ? fn(b, parent) : [b]))
+    .flatMap((b) => (b.blocks ? b.blocks : [b])).map((b) => ({ ...b, stage: parent.stage }))
+  return withBlocks(draft, draft.blocks.map((b) => (b.uid === parent.uid ? { ...b, blocks: inner } : b)))
+}
+
+/** A block taken out of where it is, with the draft it leaves. */
+function detach(draft: DraftSession, blockUid: string): [DraftSession, DraftBlock | null] {
+  const found = locate(draft, blockUid)
+  return found ? [editBlock(draft, blockUid, () => []), found.block] : [draft, null]
+}
 
 /** Put a block at position `at` of a stage (its end by default). */
 export function insertBlock(draft: DraftSession, block: DraftBlock, stage: BlockStage, at?: number): DraftSession {
   const others = draft.blocks.filter((b) => b.uid !== block.uid)
-  const inStage = others.filter((b) => b.stage === stage)
-  const k = Math.max(0, Math.min(at ?? inStage.length, inStage.length))
-  const placed = [...inStage.slice(0, k), { ...block, stage }, ...inStage.slice(k)]
+  const here = others.filter((b) => b.stage === stage)
+  const k = Math.max(0, Math.min(at ?? here.length, here.length))
+  const placed = [...here.slice(0, k), inStage(block, stage), ...here.slice(k)]
   return withBlocks(draft, [...others.filter((b) => b.stage !== stage), ...placed])
 }
 
-/** Move a block to position `at` of a stage; `at` counts the stage without it. */
+/** Move a block to position `at` of a stage; `at` counts the stage without it. A block inside rounds comes out of them. */
 export function moveBlock(draft: DraftSession, blockUid: string, stage: BlockStage, at?: number): DraftSession {
-  const block = draft.blocks.find((b) => b.uid === blockUid)
-  return block ? insertBlock(draft, block, stage, at) : draft
+  const [rest, block] = detach(draft, blockUid)
+  return block ? insertBlock(rest, block, stage, at) : draft
 }
 
-/** One place earlier or later, crossing into the neighbouring stage at an edge. */
+/** A block put inside rounds of blocks, at `at` (the end by default). Rounds of blocks never go inside. */
+export function insertChild(draft: DraftSession, repeatUid: string, block: DraftBlock, at?: number): DraftSession {
+  const parent = draft.blocks.find((b) => b.uid === repeatUid)
+  if (!parent?.blocks || block.blocks) return draft
+  const others = parent.blocks.filter((b) => b.uid !== block.uid)
+  const k = Math.max(0, Math.min(at ?? others.length, others.length))
+  const blocks = [...others.slice(0, k), { ...block, stage: parent.stage }, ...others.slice(k)]
+  return withBlocks(draft, draft.blocks.map((b) => (b.uid === repeatUid ? { ...b, blocks } : b)))
+}
+
+/** A block moved inside rounds of blocks, at `at`, which counts them without it. */
+export function moveIntoRepeat(draft: DraftSession, blockUid: string, repeatUid: string, at?: number): DraftSession {
+  if (blockUid === repeatUid) return draft
+  const found = locate(draft, blockUid)
+  if (!found || found.block.blocks) return draft
+  const [rest, block] = detach(draft, blockUid)
+  return block ? insertChild(rest, repeatUid, block, at) : draft
+}
+
+/** A block inside rounds of blocks moved out, just after them. */
+export function moveOutOfRepeat(draft: DraftSession, blockUid: string): DraftSession {
+  const found = locate(draft, blockUid)
+  if (!found?.parent) return draft
+  const parent = found.parent
+  const [rest, block] = detach(draft, blockUid)
+  const at = blocksOfStage(rest, parent.stage).findIndex((b) => b.uid === parent.uid) + 1
+  return block ? insertBlock(rest, block, parent.stage, at) : draft
+}
+
+/** A block made the first of new rounds of blocks, in its place. */
+export function wrapInRepeat(draft: DraftSession, blockUid: string): DraftSession {
+  const found = locate(draft, blockUid)
+  if (!found || found.parent || found.block.blocks) return draft
+  return editBlock(draft, blockUid, (b) => [{ ...blockOf('repeat', b.stage, []), blocks: [b] }])
+}
+
+/** Rounds of blocks undone: the blocks inside take their place. */
+export function unwrapRepeat(draft: DraftSession, blockUid: string): DraftSession {
+  return editBlock(draft, blockUid, (b) => (b.blocks ? b.blocks.map((c) => ({ ...c, stage: b.stage })) : [b]))
+}
+
+/** One place earlier or later: inside rounds of blocks among them, else crossing into the neighbouring stage at an edge. */
 export function nudgeBlock(draft: DraftSession, blockUid: string, by: -1 | 1): DraftSession {
-  const block = draft.blocks.find((b) => b.uid === blockUid)
-  if (!block) return draft
-  const inStage = blocksOfStage(draft, block.stage)
-  const at = inStage.findIndex((b) => b.uid === blockUid)
+  const found = locate(draft, blockUid)
+  if (!found) return draft
+  if (found.parent) {
+    const to = found.at + by
+    return to >= 0 && to < (found.parent.blocks ?? []).length ? moveIntoRepeat(draft, blockUid, found.parent.uid, to) : draft
+  }
+  const block = found.block
+  const here = blocksOfStage(draft, block.stage)
+  const at = here.findIndex((b) => b.uid === blockUid)
   const to = at + by
-  if (to >= 0 && to < inStage.length) return moveBlock(draft, blockUid, block.stage, to)
+  if (to >= 0 && to < here.length) return moveBlock(draft, blockUid, block.stage, to)
   const next = STAGES[STAGE_RANK[block.stage] + by]
   if (!next) return draft
   return moveBlock(draft, blockUid, next.id, by === 1 ? 0 : undefined)
 }
 
-/** Whether Earlier (−1) or Later (+1) has somewhere to go inside the block's own part. */
+/** Whether Earlier (−1) or Later (+1) has somewhere to go inside the block's own part (or rounds). */
 export function canNudge(draft: DraftSession, blockUid: string, by: -1 | 1): boolean {
-  const block = draft.blocks.find((b) => b.uid === blockUid)
-  if (!block) return false
-  const inStage = blocksOfStage(draft, block.stage)
-  const to = inStage.findIndex((b) => b.uid === blockUid) + by
-  return to >= 0 && to < inStage.length
+  const found = locate(draft, blockUid)
+  if (!found) return false
+  const list = found.parent ? found.parent.blocks ?? [] : blocksOfStage(draft, found.block.stage)
+  const to = list.findIndex((b) => b.uid === blockUid) + by
+  return to >= 0 && to < list.length
 }
 
-/** A block has its exercises (a superset its two): the next block may be asked for. */
-export const blockReady = (block: DraftBlock): boolean => block.movements.length >= (block.kind === 'superset' ? 2 : 1)
+/** A block has its exercises (a superset its two; rounds of blocks a block, each ready): the next block may be asked for. */
+export const blockReady = (block: DraftBlock): boolean => (block.blocks
+  ? block.blocks.length > 0 && block.blocks.every(blockReady)
+  : block.movements.length >= (block.kind === 'superset' ? 2 : 1))
 
-export const removeBlock = (draft: DraftSession, blockUid: string): DraftSession =>
-  withBlocks(draft, draft.blocks.filter((b) => b.uid !== blockUid))
+export const removeBlock = (draft: DraftSession, blockUid: string): DraftSession => editBlock(draft, blockUid, () => [])
 
 export function updateBlock(draft: DraftSession, blockUid: string, patch: Partial<DraftBlock>): DraftSession {
-  return withBlocks(draft, draft.blocks.map((b) => (b.uid === blockUid ? clean({ ...b, ...patch }) : b)))
+  return editBlock(draft, blockUid, (b) => [clean({ ...b, ...patch })])
 }
 
 export function updateMovement(draft: DraftSession, blockUid: string, movementUid: string, patch: Partial<DraftMovement>): DraftSession {
-  return withBlocks(draft, draft.blocks.map((b) => b.uid !== blockUid ? b
-    : { ...b, movements: b.movements.map((m) => (m.uid === movementUid ? clean({ ...m, ...patch }) : m)) }))
+  return editBlock(draft, blockUid, (b) => [{ ...b, movements: b.movements.map((m) => (m.uid === movementUid ? clean({ ...m, ...patch }) : m)) }])
 }
 
 /** Undefined, empty and NaN values are not part of a draft. */
@@ -290,12 +404,13 @@ function clean<T extends object>(value: T): T {
 /**
  * An exercise dropped on a block. A piece, a superset and an empty block take
  * it; straight sets become a superset with it; a block that takes one exercise
- * gets a new block after it.
+ * gets a new block after it; rounds of blocks a new block inside, at their end.
  */
 export function addExercise(draft: DraftSession, blockUid: string, exercise: Exercise): DraftSession {
-  const block = draft.blocks.find((b) => b.uid === blockUid)
+  const block = locate(draft, blockUid)?.block
   if (!block) return draft
   const spec = BLOCK_KINDS[block.kind]
+  if (block.blocks) return insertChild(draft, blockUid, blockFor(exercise, block.stage))
   if (block.movements.length === 0) {
     return updateBlock(draft, blockUid, { movements: [movementFor(exercise, block.kind)] })
   }
@@ -307,21 +422,18 @@ export function addExercise(draft: DraftSession, blockUid: string, exercise: Exe
       movements: [kept as DraftMovement, movementFor(exercise, 'superset')],
     })
   }
-  if (spec.max === 1) {
-    const inStage = blocksOfStage(draft, block.stage)
-    return insertBlock(draft, blockFor(exercise, block.stage), block.stage, inStage.findIndex((b) => b.uid === blockUid) + 1)
-  }
+  if (spec.max === 1) return editBlock(draft, blockUid, (b) => [b, blockFor(exercise, b.stage)])
   return updateBlock(draft, blockUid, { movements: [...block.movements, movementFor(exercise, block.kind)] })
 }
 
 export function removeMovement(draft: DraftSession, blockUid: string, movementUid: string): DraftSession {
-  const block = draft.blocks.find((b) => b.uid === blockUid)
+  const block = locate(draft, blockUid)?.block
   if (!block) return draft
   return updateBlock(draft, blockUid, { movements: block.movements.filter((m) => m.uid !== movementUid) })
 }
 
 export function nudgeMovement(draft: DraftSession, blockUid: string, movementUid: string, by: -1 | 1): DraftSession {
-  const block = draft.blocks.find((b) => b.uid === blockUid)
+  const block = locate(draft, blockUid)?.block
   if (!block) return draft
   const at = block.movements.findIndex((m) => m.uid === movementUid)
   const to = at + by
@@ -334,11 +446,14 @@ export function nudgeMovement(draft: DraftSession, blockUid: string, movementUid
 /**
  * Another kind for a block, its exercises kept: each movement is read again
  * for the new kind, and where the new kind takes one exercise the others
- * become blocks of their own after it.
+ * become blocks of their own after it. Rounds of blocks as the kind wrap the
+ * block in them; a block inside rounds never becomes rounds itself.
  */
 export function setKind(draft: DraftSession, blockUid: string, kind: BlockKind, exercises: Record<string, Exercise>): DraftSession {
-  const block = draft.blocks.find((b) => b.uid === blockUid)
-  if (!block || block.kind === kind) return draft
+  const found = locate(draft, blockUid)
+  const block = found?.block
+  if (!block || block.kind === kind || block.blocks) return draft
+  if (BLOCK_KINDS[kind].container) return wrapInRepeat(draft, blockUid)
   const rebuilt = block.movements.map((m) => {
     const ex = exercises[m.exercise_id]
     const fresh = ex ? movementFor(ex, kind) : ({ uid: uid(), exercise_id: m.exercise_id } as DraftMovement)
@@ -354,9 +469,9 @@ export function setKind(draft: DraftSession, blockUid: string, kind: BlockKind, 
   const first: DraftBlock = { ...shell, uid: block.uid, note: block.note, movements: spec.max === 1 ? rebuilt.slice(0, 1) : rebuilt }
   if (block.rounds && spec.block.includes('rounds')) first.rounds = block.rounds
   if (block.minutes && spec.block.includes('minutes')) first.minutes = block.minutes
+  if (block.rest_after_sec !== undefined) first.rest_after_sec = block.rest_after_sec
   const rest = spec.max === 1 ? rebuilt.slice(1).map((m) => ({ ...blockOf(kind, block.stage, [m]) })) : []
-  const blocks = draft.blocks.flatMap((b) => (b.uid === blockUid ? [clean(first), ...rest] : [b]))
-  return withBlocks(draft, blocks)
+  return editBlock(draft, blockUid, () => [clean(first), ...rest])
 }
 
 // ─── A count as the athlete types it ─────────────────────────────────────────
@@ -390,23 +505,53 @@ export function withCount<T extends ManualMovement>(m: T, text: string): T {
 
 // ─── To and from the server ──────────────────────────────────────────────────
 
+/** An interval of a minute's work and no rest is an EMOM, as the server writes
+ *  one: its minutes, no rounds of work and rest. Anything else stays an interval. */
+export function wireKindOf<B extends ManualBlock>(block: B): B {
+  if (block.kind !== 'interval' || block.work_sec !== 60 || (block.rest_sec ?? 0) !== 0
+    || block.rest_until_hr_pct !== undefined || block.progress) return block
+  const { rounds, work_sec: _w, rest_sec: _r, ...rest } = block
+  return { ...rest, kind: 'emom', ...(rounds !== undefined ? { minutes: rounds } : {}) } as B
+}
+
+/** An EMOM as the editor shows it: every 60 s of work, no rest, its minutes the rounds. */
+export function editorKindOf<B extends ManualBlock>(block: B): B {
+  if (block.kind !== 'emom') return block
+  const { minutes, ...rest } = block
+  return { ...rest, kind: 'interval', work_sec: 60, rest_sec: 0, ...(minutes !== undefined ? { rounds: minutes } : {}) } as B
+}
+
+/** A block as the server reads it; a block inside rounds has no part of its own. */
+function blockToWire({ uid: _b, movements, blocks, ...block }: DraftBlock, inside = false): ManualBlock {
+  const { stage, ...rest } = block
+  return wireKindOf({
+    ...(inside ? rest : { ...rest, stage }),
+    movements: movements.map(({ uid: _m, ...movement }) => movement),
+    ...(blocks ? { blocks: blocks.map((b) => blockToWire(b, true)) } : {}),
+  } as ManualBlock)
+}
+
+function blockFromWire(b: ManualBlock, stage: BlockStage): DraftBlock {
+  const { blocks, ...rest } = b
+  return editorKindOf({
+    ...rest, stage, uid: uid(), movements: (b.movements ?? []).map((m) => ({ ...m, uid: uid() })),
+    ...(b.kind === 'repeat' ? { blocks: (blocks ?? []).map((c) => blockFromWire(c, stage)) } : {}),
+  })
+}
+
 export function toWire(draft: DraftSession): ManualSession {
   return {
     ...(draft.id ? { id: draft.id } : {}),
     name: draft.name.trim(), modality: draft.modality,
     ...(draft.notes?.trim() ? { notes: draft.notes.trim() } : {}),
-    blocks: draft.blocks.map(({ uid: _b, movements, ...block }) => ({
-      ...block, movements: movements.map(({ uid: _m, ...movement }) => movement),
-    })),
+    blocks: draft.blocks.map((b) => blockToWire(b)),
   }
 }
 
 export function fromWire(session: ManualSession): DraftSession {
   return {
     id: session.id, name: session.name ?? '', modality: session.modality ?? '', notes: session.notes,
-    blocks: staged((session.blocks ?? []).map((b) => ({
-      ...b, stage: b.stage ?? 'main', uid: uid(), movements: (b.movements ?? []).map((m) => ({ ...m, uid: uid() })),
-    }))),
+    blocks: staged((session.blocks ?? []).map((b) => blockFromWire(b, b.stage ?? 'main'))),
   }
 }
 
@@ -416,15 +561,24 @@ export const duplicateOf = (session: ManualSession): DraftSession => {
   return { ...copy, id: undefined, name: `${session.name} copy` }
 }
 
-export interface BuilderProblem { block: number | null; movement: number | null; field: string | null; message: string }
+export interface BuilderProblem {
+  block: number | null
+  /** A block inside rounds of blocks: its place there (`block` is the rounds'). */
+  inner?: number | null
+  movement: number | null
+  field: string | null
+  message: string
+}
 
-/** The problems of the block at `index` of the wire order (the draft's). */
-export const problemsAt = (problems: BuilderProblem[], index: number): BuilderProblem[] => problems.filter((p) => p.block === index)
+/** The problems of the block at `index` of the wire order (the draft's), or of
+ *  the block at `inner` inside it; the rounds' own when `inner` is null. */
+export const problemsAt = (problems: BuilderProblem[], index: number, inner: number | null = null): BuilderProblem[] =>
+  problems.filter((p) => p.block === index && (p.inner ?? null) === inner)
 export const sessionProblems = (problems: BuilderProblem[]): BuilderProblem[] => problems.filter((p) => p.block === null)
 
 /** What the athlete has still to do before the server is asked at all. */
 export function isBlank(draft: DraftSession): boolean {
-  return draft.blocks.every((b) => b.movements.length === 0)
+  return allBlocks(draft).every((b) => b.movements.length === 0)
 }
 
 // ─── Search ──────────────────────────────────────────────────────────────────
@@ -496,7 +650,7 @@ export function similarExercises(to: Exercise, exercises: Exercise[], owned: str
 /** The modality a session of these exercises most likely is: the one most of them list first. */
 export function suggestModality(draft: DraftSession, exercises: Record<string, Exercise>): string | null {
   const votes = new Map<string, number>()
-  for (const b of draft.blocks.filter((x) => x.stage === 'main' || draft.blocks.every((y) => y.stage !== 'main'))) {
+  for (const b of allBlocks(draft).filter((x) => x.stage === 'main' || draft.blocks.every((y) => y.stage !== 'main'))) {
     for (const m of b.movements) {
       const first = exercises[m.exercise_id]?.modality?.[0]
       if (first) votes.set(first, (votes.get(first) ?? 0) + 1)

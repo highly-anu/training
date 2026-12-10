@@ -9,9 +9,12 @@ role says whether a slot warms up or cools down. This module reads that once,
 for an archetype as its package writes it (Explore) and for a session of a
 stored program (Today), so both draw the same blocks:
 
-    {id, stage, stageLabel, shape, title, headline, repeat, rest, again, cap, load, intensity,
+    {id, stage, stageLabel, shape, title, headline, repeat, rest, again, restAfter, container, cap, load, intensity,
      rpe, note, standard, group, roles, movements: [{role, name, count,
      perRound, eachSide, note, exercises, more}]}
+
+A block inside rounds of blocks carries `container`, the same on each of
+them, as `group` ties a superset (src/repeats.py).
 
 Every word a block shows is written here. Nothing is stored: a program's
 sessions take `blocks` on read and lose them on save, as they do `icon`.
@@ -153,6 +156,8 @@ def _from_slot(slot: dict) -> dict:
         'note': (slot.get('notes') or '').strip() or None,
         'stage': slot.get('stage'), 'group': slot.get('group'),
         'standard': _standard_id(slot.get('standard')),
+        'max_reps': bool(slot.get('max_reps')), 'rest_after': slot.get('rest_after_sec'),
+        'container': slot.get('repeat') if isinstance(slot.get('repeat'), dict) else None,
     }
 
 
@@ -209,6 +214,9 @@ def _from_assignment(ea: dict, written: dict | None) -> dict:
         'note': (ea.get('notes') or '').strip() or None,
         'stage': written.get('stage'), 'group': written.get('group'),
         'standard': _standard_id(ea.get('standard')),
+        'max_reps': bool(load.get('max_reps') or written.get('max_reps')),
+        'rest_after': load.get('rest_after_sec') or written.get('rest_after_sec'),
+        'container': next((r for r in (load.get('repeat'), written.get('repeat')) if isinstance(r, dict)), None),
     }
 
 
@@ -242,6 +250,9 @@ def _shape(lead: dict, has_children: bool) -> str:
     if kind in ('for_time', 'rounds_for_time'):
         # Rounds with a written rest between them — even none — are not raced.
         return 'rounds' if kind == 'rounds_for_time' and lead['rest_sec'] is not None else 'for_time'
+    if kind == 'amrap' and lead.get('max_reps'):
+        # One movement as many times as the minutes allow: done once, not in rounds.
+        return 'timed'
     if kind == 'amrap':
         return 'interval' if lead['work_sec'] else 'amrap'
     if kind == 'emom':
@@ -265,6 +276,9 @@ def _shape(lead: dict, has_children: bool) -> str:
 def _headline(shape: str, lead: dict, repeat: dict, alone: str | None = None) -> str:
     rounds, scheme = repeat.get('rounds'), repeat.get('scheme')
     minutes = repeat.get('minutes')
+    if lead.get('max_reps'):
+        seconds = lead['seconds'] or (minutes * 60 if minutes else None)
+        return f'Max reps in {_span(seconds)}' if seconds else 'Max reps'
     if shape == 'for_time':
         if scheme:
             return f'{_scheme_text(scheme)} for time'
@@ -367,14 +381,42 @@ def _rest(shape: str, lead: dict, repeat: dict) -> dict | None:
     return {'seconds': seconds, 'between': between, 'text': text}
 
 
-def _again(shape: str, repeat: dict, movements: int) -> str | None:
+def _container(rep: dict | None) -> dict | None:
+    """The rounds of blocks a block is in, as the clients draw them around
+    it: "3 rounds · 1 min rest between", "For time · 40 min cap"."""
+    if not rep or not rep.get('id'):
+        return None
+    rounds = rep.get('rounds') or 1
+    for_time, rest, cap = bool(rep.get('for_time')), rep.get('rest_sec'), rep.get('time_cap_sec')
+    if for_time:
+        parts = [f'{_num(rounds)} rounds for time' if rounds != 1 else 'For time']
+    else:
+        parts = [f'{_num(rounds)} rounds' if rounds != 1 else 'One round']
+    if rest:
+        parts.append(f'{_span(rest)} rest between')
+    if cap:
+        parts.append(f'{_span(cap)} cap')
+    after = rep.get('rest_after_sec')
+    return {'id': rep['id'], 'rounds': rounds, 'restSec': rest or None, 'forTime': for_time,
+            'capMin': round(cap / 60) if cap else None, 'headline': ' · '.join(parts),
+            'note': (rep.get('notes') or '').strip() or None,
+            'restAfter': {'seconds': after, 'text': f'Then {_span(after)} rest'} if after else None}
+
+
+def _rest_after(items: list[dict]) -> dict | None:
+    """The rest after the block, before the next one starts."""
+    seconds = next((i['rest_after'] for i in reversed(items) if i.get('rest_after')), None)
+    return {'seconds': seconds, 'text': f'Then {_span(seconds)} rest'} if seconds else None
+
+
+def _again(shape: str, repeat: dict, movements: int, max_reps: bool = False) -> str | None:
     """What happens at the foot of a round, in words: the loop a reader
     follows back to the top."""
     rounds = repeat.get('rounds')
     if shape in ('for_time', 'rounds') and rounds and rounds != 1 and not repeat.get('scheme'):
         return f'{_num(rounds)} rounds in all'
     if shape == 'amrap':
-        return 'Again, until the time is up'
+        return None if max_reps else 'Again, until the time is up'
     if shape == 'emom' and (movements > 1 or rounds):
         every = repeat.get('everySec')
         return 'Start again every minute' if every in (None, 60) else f'Start again every {_span(every)}'
@@ -418,7 +460,9 @@ def _block(items: list[dict], names: dict, pools: dict) -> dict:
                               movements[0]['count'] if len(items) == 1 and not movements[0]['perRound'] else None),
         'repeat': repeat or None,
         'rest': _rest(shape, lead, repeat),
-        'again': _again(shape, repeat, len(items)),
+        'again': _again(shape, repeat, len(items), lead.get('max_reps', False)),
+        'restAfter': _rest_after(items),
+        'container': _container(lead.get('container')),
         'cap': f'{cap} min cap' if cap else None,
         'load': lead['load'] or None,
         'intensity': _words(lead['intensity']).lower() if lead['intensity'] else None,
@@ -431,7 +475,7 @@ def _block(items: list[dict], names: dict, pools: dict) -> dict:
     }
 
 
-_POSITIONAL = re.compile(r'b\d+(_\d+)?')
+_POSITIONAL = re.compile(r'b\d+(x\d+)?(_\d+)?')
 
 
 def _title(role) -> str:

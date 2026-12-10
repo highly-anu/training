@@ -626,6 +626,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 min",
         "id": "movement_prep",
@@ -652,6 +653,7 @@
         "note": "5-min targeted prep: thoracic rotation, ankle dorsiflexion, and hip hinge with dowel. Power clean requires full thoracic extension and rack position (front squat depth). Check wrist mobility for rack position.",
         "repeat": null,
         "rest": null,
+        "restAfter": null,
         "roles": [
          "movement_prep"
         ],
@@ -665,6 +667,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 × 3",
         "id": "primary_power_pull",
@@ -717,6 +720,7 @@
          "seconds": 180,
          "text": "3 min rest between sets"
         },
+        "restAfter": null,
         "roles": [
          "primary_power_pull"
         ],
@@ -730,6 +734,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "4 × 5",
         "id": "overhead_press_power",
@@ -782,6 +787,7 @@
          "seconds": 150,
          "text": "2 min 30 s rest between sets"
         },
+        "restAfter": null,
         "roles": [
          "overhead_press_power"
         ],
@@ -795,6 +801,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 8",
         "id": "posterior_chain_accessory",
@@ -847,6 +854,7 @@
          "seconds": 90,
          "text": "1 min 30 s rest between sets"
         },
+        "restAfter": null,
         "roles": [
          "posterior_chain_accessory"
         ],
@@ -1038,6 +1046,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 3",
         "id": "barbell_warm_up",
@@ -1090,6 +1099,7 @@
          "seconds": 90,
          "text": "1 min 30 s rest between sets"
         },
+        "restAfter": null,
         "roles": [
          "barbell_warm_up"
         ],
@@ -1103,6 +1113,7 @@
        {
         "again": "Start again every minute",
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "Every minute × 10",
         "id": "primary_emom_lift",
@@ -1154,6 +1165,7 @@
          "workSec": 60
         },
         "rest": null,
+        "restAfter": null,
         "roles": [
          "primary_emom_lift"
         ],
@@ -1167,6 +1179,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 5",
         "id": "accessory_pull",
@@ -1219,6 +1232,7 @@
          "seconds": 120,
          "text": "2 min rest between sets"
         },
+        "restAfter": null,
         "roles": [
          "accessory_pull"
         ],
@@ -1426,6 +1440,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "8 min",
         "id": "warm_up",
@@ -1472,6 +1487,7 @@
         "note": "8-min easy movement prep. Light jogging or dynamic mobility.",
         "repeat": null,
         "rest": null,
+        "restAfter": null,
         "roles": [
          "warm_up"
         ],
@@ -1485,6 +1501,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 20",
         "id": "squat_volume",
@@ -1517,6 +1534,7 @@
          "sets": 3
         },
         "rest": null,
+        "restAfter": null,
         "roles": [
          "squat_volume"
         ],
@@ -1530,6 +1548,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 20 m",
         "id": "locomotion_block",
@@ -1574,6 +1593,7 @@
          "sets": 3
         },
         "rest": null,
+        "restAfter": null,
         "roles": [
          "locomotion_block"
         ],
@@ -1587,6 +1607,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 40 m",
         "id": "carry_finisher",
@@ -1619,6 +1640,7 @@
          "sets": 3
         },
         "rest": null,
+        "restAfter": null,
         "roles": [
          "carry_finisher"
         ],
@@ -1777,6 +1799,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "1 h",
         "id": "aerobic_main",
@@ -1823,6 +1846,7 @@
         "note": "60 min continuous, Zone 1-2. Conversational throughout: if you cannot hold a sentence, you are working too hard and this has stopped being a recovery session. Duration scales to the athlete's budget; intensity never does.",
         "repeat": null,
         "rest": null,
+        "restAfter": null,
         "roles": [
          "aerobic_main"
         ],
@@ -1836,6 +1860,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "10 min",
         "id": "mobility_finisher",
@@ -1862,6 +1887,7 @@
         "note": "10 min of unloaded hip, thoracic and shoulder work while warm.",
         "repeat": null,
         "rest": null,
+        "restAfter": null,
         "roles": [
          "mobility_finisher"
         ],
@@ -1961,6 +1987,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 10",
         "id": "warm_up_swing",
@@ -2009,6 +2036,7 @@
          "sets": 3
         },
         "rest": null,
+        "restAfter": null,
         "roles": [
          "warm_up_swing"
         ],
@@ -2022,6 +2050,7 @@
        {
         "again": "Again, until the time is up",
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "40 min AMRAP",
         "id": "breathing_ladder",
@@ -2070,6 +2099,7 @@
          "minutes": 40
         },
         "rest": null,
+        "restAfter": null,
         "roles": [
          "breathing_ladder"
         ],
@@ -2083,6 +2113,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "10 min",
         "id": "cool_down",
@@ -2129,6 +2160,7 @@
         "note": "10 min easy walking or light movement. Let heart rate return to baseline.",
         "repeat": null,
         "rest": null,
+        "restAfter": null,
         "roles": [
          "cool_down"
         ],
@@ -2302,6 +2334,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "4 × 6",
         "id": "barbell_complex_warm_up",
@@ -2354,6 +2387,7 @@
          "seconds": 90,
          "text": "1 min 30 s rest between sets"
         },
+        "restAfter": null,
         "roles": [
          "barbell_complex_warm_up"
         ],
@@ -2367,6 +2401,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 × 3",
         "id": "primary_strength",
@@ -2419,6 +2454,7 @@
          "seconds": 240,
          "text": "4 min rest between sets"
         },
+        "restAfter": null,
         "roles": [
          "primary_strength"
         ],
@@ -2432,6 +2468,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 × 6",
         "id": "core_skill_block",
@@ -2484,6 +2521,7 @@
          "seconds": 60,
          "text": "1 min rest between sets"
         },
+        "restAfter": null,
         "roles": [
          "core_skill_block"
         ],
@@ -2497,6 +2535,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 × 60 s hold",
         "id": "static_hold",
@@ -2545,6 +2584,7 @@
          "sets": 5
         },
         "rest": null,
+        "restAfter": null,
         "roles": [
          "static_hold"
         ],
@@ -2558,6 +2598,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "2 km for time",
         "id": "conditioning_finisher",
@@ -2596,6 +2637,7 @@
         "note": "1000–2000m row for time as the conditioning finisher. Athlete pushes hard; this is not a recovery row. Target ~85–90% max effort. If no rower is available, substitute a 1600m run for time or a 10-min AMRAP of burpees + box jumps.",
         "repeat": null,
         "rest": null,
+        "restAfter": null,
         "roles": [
          "conditioning_finisher"
         ],
@@ -3110,6 +3152,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "3 × 5",
         "id": "warm_up_mobility",
@@ -3138,6 +3181,7 @@
          "sets": 3
         },
         "rest": null,
+        "restAfter": null,
         "roles": [
          "warm_up_mobility"
         ],
@@ -3151,6 +3195,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 × 5",
         "id": "primary_strength",
@@ -3199,6 +3244,7 @@
          "sets": 5
         },
         "rest": null,
+        "restAfter": null,
         "roles": [
          "primary_strength"
         ],
@@ -3212,6 +3258,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 × 2",
         "id": "loaded_step",
@@ -3244,6 +3291,7 @@
          "sets": 5
         },
         "rest": null,
+        "restAfter": null,
         "roles": [
          "loaded_step"
         ],
@@ -3257,6 +3305,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "5 × 60 s hold",
         "id": "shoulder_core_endurance",
@@ -3293,6 +3342,7 @@
          "sets": 5
         },
         "rest": null,
+        "restAfter": null,
         "roles": [
          "shoulder_core_endurance"
         ],
@@ -3437,6 +3487,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "10 min",
         "id": "warm_up",
@@ -3467,6 +3518,7 @@
         "note": "10 min easy rowing with three 20-stroke pieces at test pace in the last four minutes.",
         "repeat": null,
         "rest": null,
+        "restAfter": null,
         "roles": [
          "warm_up"
         ],
@@ -3480,6 +3532,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "2 km for time",
         "id": "row_2k",
@@ -3506,6 +3559,7 @@
         "note": "2000 m for time. Hold your target split for 1500 m, then empty the tank. Log the time.",
         "repeat": null,
         "rest": null,
+        "restAfter": null,
         "roles": [
          "row_2k"
         ],
@@ -3519,6 +3573,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "10 min",
         "id": "cool_down",
@@ -3545,6 +3600,7 @@
         "note": "Easy rowing or walking until breathing settles, then hips and thoracic spine.",
         "repeat": null,
         "rest": null,
+        "restAfter": null,
         "roles": [
          "cool_down"
         ],
@@ -3634,6 +3690,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "10 min",
         "id": "warm_up_row",
@@ -3680,6 +3737,7 @@
         "note": "10-min progressive warm-up on the rower. Start Z1, build to Z2. Include 2×15-sec picks at target pace in final 3 min.",
         "repeat": null,
         "rest": null,
+        "restAfter": null,
         "roles": [
          "warm_up_row"
         ],
@@ -3693,6 +3751,7 @@
        {
         "again": "Start again every 4 min 50 s",
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "Every 4 min 50 s × 6",
         "id": "row_interval",
@@ -3744,6 +3803,7 @@
          "workSec": 110
         },
         "rest": null,
+        "restAfter": null,
         "roles": [
          "row_interval"
         ],
@@ -3757,6 +3817,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "10 min",
         "id": "cool_down",
@@ -3803,6 +3864,7 @@
         "note": "10-min easy row. Flush lactate. Note all 6 splits.",
         "repeat": null,
         "rest": null,
+        "restAfter": null,
         "roles": [
          "cool_down"
         ],
@@ -3984,6 +4046,7 @@
        {
         "again": null,
         "cap": null,
+        "container": null,
         "group": null,
         "headline": "10 × 5",
         "id": "tgu_volume",
@@ -4020,6 +4083,7 @@
          "sets": 10
         },
         "rest": null,
+        "restAfter": null,
         "roles": [
          "tgu_volume"
         ],
@@ -4701,6 +4765,7 @@
      {
       "again": null,
       "cap": null,
+      "container": null,
       "group": null,
       "headline": "3 × 5",
       "id": "warm_up_mobility",
@@ -4724,6 +4789,7 @@
        "sets": 3
       },
       "rest": null,
+      "restAfter": null,
       "roles": [
        "warm_up_mobility"
       ],
@@ -4737,6 +4803,7 @@
      {
       "again": null,
       "cap": null,
+      "container": null,
       "group": null,
       "headline": "5 × 5",
       "id": "primary_strength",
@@ -4760,6 +4827,7 @@
        "sets": 5
       },
       "rest": null,
+      "restAfter": null,
       "roles": [
        "primary_strength"
       ],
@@ -4773,6 +4841,7 @@
      {
       "again": null,
       "cap": null,
+      "container": null,
       "group": null,
       "headline": "5 × 2",
       "id": "loaded_step",
@@ -4796,6 +4865,7 @@
        "sets": 5
       },
       "rest": null,
+      "restAfter": null,
       "roles": [
        "loaded_step"
       ],
@@ -4809,6 +4879,7 @@
      {
       "again": null,
       "cap": null,
+      "container": null,
       "group": null,
       "headline": "5 × 60 s hold",
       "id": "shoulder_core_endurance",
@@ -4832,6 +4903,7 @@
        "sets": 5
       },
       "rest": null,
+      "restAfter": null,
       "roles": [
        "shoulder_core_endurance"
       ],

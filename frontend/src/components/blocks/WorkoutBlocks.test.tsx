@@ -70,6 +70,27 @@ describe('WorkoutBlocks', () => {
     expect(screen.getByText('3-4-5-4-3').style.width).toBe(long.style.width)
   })
 
+  it('says a station of max reps and the rest after it, between it and the next', () => {
+    const { container } = render(<WorkoutBlocks blocks={blocks.stations} />)
+    expect(screen.getAllByText('Max reps in 1 min')).toHaveLength(2)
+    const rest = container.querySelector('[data-rest-after="wall_ball"]')
+    expect(rest?.textContent).toBe('Then 1 min rest')
+    // Between the two stations, not inside the first.
+    expect(block(container, 'wall_ball').contains(rest)).toBe(false)
+    expect(container.querySelectorAll('[data-rest-after]')).toHaveLength(1)
+  })
+
+  it('draws rounds of blocks around their blocks, a superset bracketed inside, the rest after outside', () => {
+    const { container } = render(<WorkoutBlocks blocks={blocks.rounds} />)
+    const rounds = container.querySelector('[data-container="fgb"]') as HTMLElement
+    expect(within(rounds).getByText('3 rounds · 1 min rest between')).toBeTruthy()
+    for (const id of ['wall_ball', 'box_jump', 'front_squat', 'row']) expect(rounds.contains(block(container, id))).toBe(true)
+    expect(rounds.contains(block(container, 'walk'))).toBe(false)
+    expect(within(rounds).getByText('Superset')).toBeTruthy()
+    const after = screen.getByText('Then 2 min rest')
+    expect(rounds.contains(after)).toBe(false)
+  })
+
   it('brackets alternating sets', () => {
     render(<WorkoutBlocks blocks={blocks.ladders} />)
     expect(screen.getByText('Alternate sets')).toBeTruthy()

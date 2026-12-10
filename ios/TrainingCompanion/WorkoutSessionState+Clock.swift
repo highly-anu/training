@@ -36,11 +36,11 @@ extension WorkoutSessionState {
             let ex = session.exercises[ei]
             let plan = ex.emomPlan
             tickEMOM(workSec: plan.workSec, restSec: plan.restSec, totalRounds: plan.rounds,
-                     exerciseIndex: ei, exerciseId: ex.exerciseId, exercise: ex)
+                     exerciseIndex: ei, exerciseId: ex.logKey, exercise: ex)
 
         case let .amrapRunning(ei, _):
             guard ei < session.exercises.count else { return }
-            tickAMRAP(exerciseIndex: ei, exerciseId: session.exercises[ei].exerciseId)
+            tickAMRAP(exerciseIndex: ei, exerciseId: session.exercises[ei].logKey)
 
         case let .active(ei, _):
             // A hold ends itself at its seconds (it used to run on at 0).
@@ -65,9 +65,9 @@ extension WorkoutSessionState {
             let next = self.indexAfter(ei)
             if next < session.exercises.count {
                 if session.exercises[next].durationMinutes != nil {
-                    self.autoAdvanceToNextTimedWork(currentExerciseId: session.exercises[ei].exerciseId, nextIndex: next)
+                    self.autoAdvanceToNextTimedWork(currentExerciseId: session.exercises[ei].logKey, nextIndex: next)
                 } else {
-                    self.completeTimedWork(exerciseIndex: ei, exerciseId: session.exercises[ei].exerciseId)
+                    self.completeTimedWork(exerciseIndex: ei, exerciseId: session.exercises[ei].logKey)
                 }
             } else {
                 self.showOvertimePrompt = true
@@ -229,6 +229,7 @@ extension WorkoutSessionState {
         var holdStartedAt: Date?
         var clockStarts: [Int: Date]
         var restAdvances: Bool
+        var restedAfter: Int? = nil
         var restTotalSec: Int = 0
         var workingSets: [String: WorkingSet]
         var metronomeOn: Bool
@@ -246,7 +247,7 @@ extension WorkoutSessionState {
                  stepWindows: stepWindows.mapValues { Snapshot.Window(start: $0.start, end: $0.end) },
                  currentStep: currentStep, currentSetStartOffset: currentSetStartOffset,
                  sideIsLeft: sideIsLeft, holdStartedAt: holdStartedAt, clockStarts: clockStarts,
-                 restAdvances: restAdvances, restTotalSec: restTotalSec, workingSets: workingSets, metronomeOn: metronomeOn,
+                 restAdvances: restAdvances, restedAfter: restedAfter, restTotalSec: restTotalSec, workingSets: workingSets, metronomeOn: metronomeOn,
                  restGateBelow: restGate.below, isTimerPaused: isTimerPaused,
                  showOvertimePrompt: showOvertimePrompt, lastAutoAdvancedIndex: lastAutoAdvancedIndex,
                  lastTickAt: lastTickAt, pausedAt: pausedAt)
@@ -270,6 +271,7 @@ extension WorkoutSessionState {
         holdStartedAt = s.holdStartedAt
         clockStarts = s.clockStarts
         restAdvances = s.restAdvances
+        restedAfter = s.restedAfter
         restTotalSec = s.restTotalSec
         workingSets = s.workingSets
         metronomeOn = s.metronomeOn
@@ -303,17 +305,20 @@ extension WorkoutSessionState {
         var entries: [ExerciseTimelineEntry] = []
         var timed = Set<String>()
         if let session {
+            // A step a window: an exercise in rounds of blocks has one a round
+            // (the server takes every window an exercise has).
             for (index, window) in stepWindows.sorted(by: { $0.key < $1.key }) where index < session.exercises.count {
                 let id = session.exercises[index].exerciseId
                 let start = max(0, Int(window.start.timeIntervalSince(startedAt)))
                 let end = Int((window.end ?? now).timeIntervalSince(startedAt))
-                guard end > start, !timed.contains(id) else { continue }
+                guard end > start else { continue }
                 timed.insert(id)
                 entries.append(entry(id, start, end))
             }
         }
-        for (exerciseId, sets) in setLogs.sorted(by: { $0.key < $1.key }) where !timed.contains(exerciseId) {
-            guard let start = sets.compactMap(\.startOffset).min(),
+        for (key, sets) in setLogs.sorted(by: { $0.key < $1.key }) {
+            let exerciseId = WatchLogKey.parse(key).exerciseId
+            guard !timed.contains(exerciseId), let start = sets.compactMap(\.startOffset).min(),
                   let end = sets.compactMap(\.endOffset).max() else { continue }
             entries.append(entry(exerciseId, start, end))
         }
@@ -326,7 +331,7 @@ extension WorkoutSessionState {
         var out: [String: String] = [:]
         for ex in session.exercises {
             guard let st = ex.standard,
-                  WatchResults.value(ex, sets: setLogs[ex.exerciseId] ?? [], outcome: outcomes[ex.exerciseId]) != nil
+                  WatchResults.value(ex, sets: setLogs[ex.logKey] ?? [], outcome: outcomes[ex.logKey]) != nil
             else { continue }
             out[st.id] = decision
         }

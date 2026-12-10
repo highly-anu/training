@@ -1,6 +1,8 @@
 """Per-week and per-phase volume summary computation and formatting."""
 from __future__ import annotations
 
+from src import repeats
+
 _STRENGTH_MODS   = {'max_strength', 'power', 'relative_strength', 'strength_endurance'}
 _CARDIO_MODS     = {'aerobic_base', 'anaerobic_intervals', 'mixed_modal_conditioning'}
 _DURABILITY_MODS = {'durability'}
@@ -23,7 +25,7 @@ def _week_metrics(week_data: dict) -> dict:
 
             if modality in _STRENGTH_MODS:
                 strength_sets += sum(
-                    ea['load']['sets']
+                    ea['load']['sets'] * repeats.rounds_of(ea['load'])
                     for ea in exercises
                     if not ea.get('meta')
                     and ea.get('load')
