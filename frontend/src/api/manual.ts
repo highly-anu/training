@@ -34,24 +34,29 @@ export interface PreviewAnswer { ok: boolean; problems: BuilderProblem[]; sessio
 export const manualKeys = {
   all: ['manual'] as const,
   sessions: ['manual', 'sessions'] as const,
-  preview: (body: string) => ['manual', 'preview', body] as const,
+  preview: (body: string, path = '/manual/preview') => ['manual', 'preview', path, body] as const,
   tracks: ['manual', 'tracks'] as const,
   trackPreview: (body: string) => ['manual', 'tracks', 'preview', body] as const,
 }
 
-export function useManualSessions() {
+export function useManualSessions(enabled = true) {
   return useQuery({
     queryKey: manualKeys.sessions,
     queryFn: () => apiClient.get('/manual/sessions') as unknown as Promise<ManualSessionsAnswer>,
+    enabled,
   })
 }
 
-/** The draft as the server reads it; asked again as the draft changes. */
-export function useManualPreview(session: ManualSession, enabled: boolean) {
+/**
+ * The draft as the server reads it; asked again as the draft changes. `path`
+ * is a method's session's own preview (as a save would write it into the
+ * method), else a hand-built one's.
+ */
+export function useManualPreview(session: ManualSession, enabled: boolean, path = '/manual/preview') {
   const body = JSON.stringify(session)
   return useQuery({
-    queryKey: manualKeys.preview(body),
-    queryFn: () => apiClient.post('/manual/preview', { session }) as unknown as Promise<PreviewAnswer>,
+    queryKey: manualKeys.preview(body, path),
+    queryFn: () => apiClient.post(path, { session }) as unknown as Promise<PreviewAnswer>,
     enabled,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
@@ -66,6 +71,7 @@ export function manualRefusal(error: unknown): { problems: BuilderProblem[]; mes
   if (e.body?.error === 'in_use') return { problems: [], message: 'Your program has this session on a day. Remove it there first.' }
   if (e.body?.busy) return { problems: [], message: 'The server is busy with another save. Try again in a moment.' }
   if (e.body?.error === 'not_enabled') return { problems: [], message: 'Your own sessions are not available here.' }
+  if (e.body?.error === 'stale') return { problems: [], message: 'This method changed since you opened the session. Close it and open it again.' }
   return { problems: [], message: e.body?.detail ?? 'The session could not be saved. Try again.' }
 }
 
@@ -211,4 +217,57 @@ export function applyRefusal(error: unknown): string {
   if (e.body?.detail === 'stale_revision') return 'Your program changed since it was loaded. It has been read again: try once more.'
   if (e.body?.busy) return 'The server is busy with another request. Try again in a moment.'
   return e.body?.detail ?? 'The program could not be changed. Try again.'
+}
+
+// ─── A session of one of the athlete's methods (src/method_sessions.py) ──────
+
+/**
+ * One session of a method of the athlete's, as the edit dialog reads it.
+ * `losses`: what saving it unchanged would change for the program, in the
+ * server's words (empty: nothing); `refusal`: why it is not edited here.
+ */
+export interface MethodSessionAnswer {
+  packageId: string
+  revision: number
+  session: DescribedSession
+  losses: string[]
+  refusal: string | null
+}
+
+export const methodSessionPreviewPath = (packageId: string, id: string) =>
+  `/methods/${encodeURIComponent(packageId)}/sessions/${encodeURIComponent(id)}/preview`
+
+export const methodSessionKey = (packageId: string, id: string) => ['manual', 'method', packageId, id] as const
+
+export function useMethodSession(packageId: string | null, id: string) {
+  return useQuery({
+    queryKey: methodSessionKey(packageId ?? '', id),
+    queryFn: () => apiClient.get(`/methods/${encodeURIComponent(packageId ?? '')}/sessions/${encodeURIComponent(id)}`) as unknown as Promise<MethodSessionAnswer>,
+    enabled: !!packageId,
+    // Read afresh each time the dialog opens, never under an open one: the draft keeps the revision it read.
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
+}
+
+/** Write the session into the method as its next revision (every gate), under the revision it was read at. */
+export function useSaveMethodSession(packageId: string, id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ session, revision }: { session: ManualSession; revision: number }) =>
+      apiClient.put(`/methods/${encodeURIComponent(packageId)}/sessions/${encodeURIComponent(id)}`,
+        { session, revision }) as unknown as Promise<SavedSession & { revision: number }>,
+    onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: methodSessionKey(packageId, id) }),
+      refreshAfterMethodChange(client)]),
+  })
+}
+
+/** Use the method's session as it is now on the program's days ahead; a composed day is composed again. */
+export function useApplyMethodSession(packageId: string) {
+  return useMutation({
+    mutationFn: (id: string) => apiClient.post(`/methods/${encodeURIComponent(packageId)}/sessions/${encodeURIComponent(id)}/apply`,
+      { baseRevision: useProgramStore.getState().revision }, { timeout: 120_000 }) as unknown as Promise<{ applied: unknown[] }>,
+    onSettled: () => { void useProgramStore.getState().loadFromServer() },
+  })
 }

@@ -493,7 +493,9 @@ def _kind_of(slot: dict) -> str:
 
 
 def from_archetype(arch: dict) -> dict:
-    """An archetype `to_archetype` wrote, as the session it was written from."""
+    """An archetype `to_archetype` wrote, as the session it was written from
+    (and one a method wrote, read as near as the blocks go: src/method_sessions.py)."""
+    from src import session_blocks
     blocks: list[dict] = []
     by_lead: dict[str, dict] = {}
     for slot in arch.get('slots') or []:
@@ -505,24 +507,28 @@ def from_archetype(arch: dict) -> dict:
                 home['rest_sec'] = slot['rest_sec']
             continue
         kind = _kind_of(slot)
-        block: dict = {'kind': kind, 'stage': slot.get('stage') or 'main',
+        # The stage the role implies where none is written (a method's `push_up_finisher`).
+        block: dict = {'kind': kind, 'stage': session_blocks.stage_of(slot.get('role'), slot.get('stage')),
                        'movements': [_movement_of(slot, kind, True)]}
         piece = KINDS[kind][1]
+        # Either spelling the engine reads (progression's as_written prescription):
+        # a method's archetype may write an interval's `rounds`, an AMRAP's minutes.
+        minutes = slot.get('duration_minutes') if slot.get('duration_minutes') is not None else \
+            (round(slot['duration_sec'] / 60) or None) if slot.get('duration_sec') else None
         if kind in GROUPED:
             block['rounds'] = slot.get('sets')
             if slot.get('rest_sec') is not None:
                 block['rest_sec'] = slot['rest_sec']
-        elif kind == 'amrap':
-            block['minutes'] = round((slot.get('duration_sec') or 0) / 60) or None
-        elif kind in ('emom', 'timed', 'practice'):
-            block['minutes'] = slot.get('duration_minutes')
+        elif kind in ('amrap', 'emom', 'timed', 'practice'):
+            block['minutes'] = minutes
         elif kind == 'interval':
-            block.update({'rounds': slot.get('sets'), 'work_sec': slot.get('work_sec'),
+            block.update({'rounds': slot.get('sets') or slot.get('rounds'), 'work_sec': slot.get('work_sec'),
                           'rest_sec': slot.get('rest_sec') or 0})
             if slot.get('rest_until_hr_pct'):
                 block['rest_until_hr_pct'] = slot['rest_until_hr_pct']
         elif kind in ('rounds', 'for_time'):
-            block['rounds'] = slot.get('rounds')
+            # A piece for time with no rounds written is done once (progression: `rounds` defaults to 1).
+            block['rounds'] = slot.get('rounds') or (1 if kind == 'for_time' else None)
             if slot.get('time_cap_sec'):
                 block['cap_min'] = round(slot['time_cap_sec'] / 60)
             if kind == 'rounds':

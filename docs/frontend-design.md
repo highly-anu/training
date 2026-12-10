@@ -2496,9 +2496,9 @@ open session its name, notes and a movement's note — is an `EditableText` (`co
 opens a field in place; Save writes that one field at once through
 `PATCH /api/methods/<id>` (no build) and the page reads itself again. Numbers and
 structure are never fields: the line under the header says they change with Revise.
-A refusal is the server's sentence, beside the field. The one exception is a session the
-athlete composed by hand (My sessions): it is edited whole — exercises, blocks, numbers —
-in the session edit dialog (§13.15), since nothing but its blocks defines it.
+A refusal is the server's sentence, beside the field. The one exception is a session: one
+the athlete composed by hand (My sessions) or one of their methods is edited whole —
+exercises, blocks, numbers — in the session edit dialog (§13.15).
 
 The archetype detail leads with the session's blocks (§13.12); phases, levels,
 equipment, scaling and sources follow, then the lineage.
@@ -2783,13 +2783,13 @@ wherever a set of described sessions is at hand (`DescribedSessionGroup[]` +
 
 ### 13.15 Session Edit Dialog
 
-**Use case:** a session the athlete composed by hand, edited where it is read — Explore's
-Sessions tab and archetype detail (*Edit session*), or composed from nothing (*New session*
-in My sessions' toolbar, *Compose a session* on the philosophies landing). Only those: a
-shipped or builder-written method's words are edited in place (§13.7), its structure with
-Revise. `components/sessions/EditSessionDialog.tsx`, opened by `?editSession=<id>|new`
-(`sessionEdit.ts`: opening pushes, so Back closes it) through `SessionEditHost`, which
-Explore mounts.
+**Use case:** a session of the athlete's own, edited where it is read — Explore's Sessions
+tab and archetype detail (*Edit session*): one they composed by hand, or one of a method of
+theirs (`useSessionEditing`); or one composed from nothing (*New session* in My sessions'
+toolbar only, *Compose a session* on the philosophies landing). A shipped method's sessions
+are not edited. `components/sessions/EditSessionDialog.tsx`, opened by
+`?editSession=<id>|new` (`&editIn=<method id>` for a method's; `sessionEdit.ts`: opening
+pushes, so Back closes it) through `SessionEditHost`, which Explore mounts.
 
 - **A mode, so a dialog.** `max-w-5xl`, 90 vh, the whole screen on a phone: a header
   (*Editing Squat day*), the editor scrolling, a footer with Cancel and Save (⌘ ↵). It is
@@ -2812,11 +2812,20 @@ Explore mounts.
   changed draft asks (*Leave without saving?* / *Discard changes*). Save is a PUT (a POST
   for a new session); a refusal is drawn at the block and movement it names. A new
   session's first save leads to it in My sessions.
+- **A method's session says first what more a save changes.** The server reads it into the
+  editor and back (`GET /api/methods/<id>/sessions/<archetype id>`); what would change
+  beyond the edit — an exercise choice it keeps one of, a movement picked by its pattern —
+  is a list before the editor (*Before you edit Helen*: *Edit anyway* · Cancel), and a
+  method the editor cannot write (numbers worked out week by week) is one sentence and
+  Close. Most sessions change nothing and open straight on the editor. The footer says
+  *Saved into your method, as its next version*; a save under a revision the method has
+  moved past is refused (*This method changed since you opened the session*).
 - **Then the program, if it has the session ahead.** A save answers `program` — on how many
   days from today the program has the session and how many are left alone (done or
   begun, a temporary change's, a stand-in, a day of a program laid out by hand). The dialog then asks one thing (*Your program has Squat
   day on 2 days from Wed 9 Dec. Use this version there?*): *Use it there* rewrites those
-  days (`POST /api/manual/sessions/<id>/apply`, the loaded revision, the program read
+  days (`POST /api/manual/sessions/<id>/apply`, or the method's `…/apply`, which composes a
+  warm-up-and-workout day again from its parts; the loaded revision, the program read
   again), *Keep as planned* — or closing — leaves the program alone.
 
 ## 14. Responsive Design

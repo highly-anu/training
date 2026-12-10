@@ -1,0 +1,36 @@
+# A method as the builder writes one (a templated library of named workouts,
+# loads as written), in the spellings it uses: an interval's `rounds`, an
+# AMRAP's `duration_minutes`, rounds for time with no rest, a rest on each
+# movement of a superset. test_method_sessions.py edits its sessions.
+id: msfix
+name: Bell library (test)
+core_principles:
+- every_session_trains_the_whole_body
+scope:
+- strength_endurance
+- mixed_modal_conditioning
+bias:
+- strength_endurance
+required_equipment:
+- kettlebell
+self_contained: true
+intensity_model: constant_variation
+progression_philosophy: load_based
+primary_track_id: library
+tracks:
+- id: library
+  name: Bell library
+  description: Strength and conditioning days in turn, each opened by a warm-up.
+  phases:
+  - id: rotation
+    name: Rotation
+    kind: build
+    weeks: 4
+    repeatable: true
+    framework_id: msfix_week
+    focus: Work through the library
+    description: Strength, conditioning, rest, strength, rest, conditioning, rest.
+    week_templates:
+    - [msfix_strength, msfix_conditioning, rest, msfix_strength, rest, msfix_conditioning, rest]
+sources:
+- Written for the repository's tests.

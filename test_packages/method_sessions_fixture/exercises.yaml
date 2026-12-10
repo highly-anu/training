@@ -1,0 +1,14 @@
+exercises:
+  - {id: msfix_halo, name: Kettlebell halo, category: kettlebell, modality: [strength_endurance], equipment: [kettlebell], effort: low, movement_patterns: [isometric]}
+  - {id: msfix_jump_rope, name: Jump rope, category: aerobic, modality: [mixed_modal_conditioning], equipment: [jump_rope], effort: medium, movement_patterns: [locomotion]}
+  - {id: msfix_run, name: Run, category: aerobic, modality: [mixed_modal_conditioning], equipment: [], effort: medium, movement_patterns: [locomotion]}
+  - {id: msfix_press, name: Kettlebell press, category: kettlebell, modality: [strength_endurance], equipment: [kettlebell], effort: high, bilateral: false, movement_patterns: [vertical_push]}
+  - {id: msfix_front_squat, name: Kettlebell front squat, category: kettlebell, modality: [strength_endurance], equipment: [kettlebell], effort: high, movement_patterns: [squat]}
+  - {id: msfix_row, name: Kettlebell row, category: kettlebell, modality: [strength_endurance], equipment: [kettlebell], effort: medium, bilateral: false, movement_patterns: [horizontal_pull]}
+  - {id: msfix_farmer_walk, name: Kettlebell farmer's walk, category: kettlebell, modality: [strength_endurance], equipment: [kettlebell], effort: medium, movement_patterns: [loaded_carry]}
+  - {id: msfix_farmer_hold, name: Kettlebell farmer's hold, category: kettlebell, modality: [strength_endurance], equipment: [kettlebell], effort: medium, movement_patterns: [loaded_carry]}
+  - {id: msfix_swing, name: Kettlebell swing, category: kettlebell, modality: [strength_endurance, mixed_modal_conditioning], equipment: [kettlebell], effort: high, movement_patterns: [hip_hinge]}
+  - {id: msfix_goblet_squat, name: Kettlebell goblet squat, category: kettlebell, modality: [strength_endurance, mixed_modal_conditioning], equipment: [kettlebell], effort: medium, movement_patterns: [squat]}
+  - {id: msfix_push_up, name: Push-up, category: bodyweight, modality: [strength_endurance, mixed_modal_conditioning], equipment: [], effort: medium, movement_patterns: [horizontal_push]}
+  - {id: msfix_snatch, name: Kettlebell snatch, category: kettlebell, modality: [mixed_modal_conditioning], equipment: [kettlebell], effort: high, bilateral: false, movement_patterns: [hip_hinge]}
+  - {id: msfix_burpee, name: Burpee, category: bodyweight, modality: [mixed_modal_conditioning], equipment: [], effort: high, movement_patterns: [squat]}

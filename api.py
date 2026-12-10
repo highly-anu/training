@@ -2396,7 +2396,7 @@ def _save_manual_session(session_id):
             if not result.get('installed'):
                 return {'error': 'invalid', 'problems': _manual_gate_problems(result)}, 422
             out = {'session': manual_builder.described(arch, cat), 'revision': result.get('revision')}
-            ahead = _manual_program_ahead(user_id, new_id) if session_id else None
+            ahead = _session_program_ahead(user_id, new_id) if session_id else None
             if ahead:
                 out['program'] = ahead
             return out, 200
@@ -2475,29 +2475,90 @@ def _session_done_reader(user_id: str, weeks: list):
     return is_done
 
 
-def _manual_future_uses(user_id: str, session_id: str, envelope: dict | None = None):
-    """(envelope, uses): where the stored program has a hand-built session
-    from the athlete's today on (src/session_apply.py)."""
-    from src import db as _db, package_store, session_apply
+def _session_future_uses(user_id: str, archetype_id: str, envelope: dict | None = None):
+    """(envelope, uses): where the stored program has a session of the
+    athlete's own — hand-built, or one of a method of theirs — from their
+    today on (src/session_apply.py). A track laid out by hand writes its own
+    days: its frameworks are "My sessions"'."""
+    from src import db as _db, manual_builder, package_store, session_apply
     envelope = _normalize_program_keys(envelope if envelope is not None else _db.get_user_program(user_id) or {})
     weeks = (envelope.get('currentProgram') or {}).get('weeks') or []
-    if not weeks or not _program_uses(weeks, session_id):
+    if not weeks or not _program_uses(weeks, archetype_id):
         return envelope, {'apply': [], 'skipped': []}
-    uses = session_apply.future_uses(weeks, envelope.get('programStartDate'), session_id, _user_today(user_id),
-                                     _session_done_reader(user_id, weeks), package_store.owner_prefix(user_id))
+    uses = session_apply.future_uses(weeks, envelope.get('programStartDate'), archetype_id, _user_today(user_id),
+                                     _session_done_reader(user_id, weeks),
+                                     manual_builder.package_id(package_store.owner_prefix(user_id)))
     return envelope, uses
 
 
-def _manual_program_ahead(user_id: str, session_id: str) -> dict | None:
+def _session_program_ahead(user_id: str, archetype_id: str) -> dict | None:
     """After a session is saved: on how many days ahead the program has it
     (`{uses, firstDate, skipped}`), for the offer to use the new version
     there. Never fails the save."""
     from src import session_apply
     try:
-        return session_apply.summary(_manual_future_uses(user_id, session_id)[1])
+        return session_apply.summary(_session_future_uses(user_id, archetype_id)[1])
     except Exception as e:  # noqa: BLE001 — a read beside a save that has happened
-        app.logger.warning('manual sessions: program ahead: %s', e)
+        app.logger.warning('own sessions: program ahead: %s', e)
         return None
+
+
+def _apply_session_ahead(user_id: str, archetype_id: str, body: dict):
+    """Fill the program's days ahead that have the session again, from the
+    session as it is now (the routes' `run`): each day keeps its place, a day
+    a method composes is composed again from its parts as they are now
+    (warm-up, workouts, cool-down), every other from the session alone."""
+    from src import db as _db, session_apply
+    base_rev = body.get('baseRevision')
+    if base_rev is not None:
+        current_rev = _db.get_program_revision(user_id)
+        if current_rev is not None and str(base_rev) != str(current_rev):
+            return {'saved': False, 'detail': 'stale_revision', 'currentRevision': current_rev}, 409
+    envelope, uses = _session_future_uses(user_id, archetype_id)
+    if not uses['apply']:
+        return {'error': 'not_found', 'detail': 'Your program has this session on no day ahead.'}, 404
+    current = envelope['currentProgram']
+    weeks = current['weeks']
+    constraints = dict(current.get('constraints') or {})
+
+    def refill(week: dict, session: dict) -> dict | None:
+        day = session_apply.composed_day(session)
+        resp = _generate_session_inner({
+            'add': True, 'archetype_id': None if day else archetype_id,
+            **({'compose_day': day} if day else {}),
+            'modality': session.get('modality') or 'mobility',
+            'phase': week.get('phase') or 'base', 'week_in_phase': week.get('week_in_phase') or 1,
+            # A composition's week deloads only when every track does: the session's own flag first.
+            'is_deload': bool(session.get('is_deload', week.get('is_deload'))),
+            'phase_id': session.get('phase_id') or week.get('phase_id'),
+            'framework_id': session.get('framework') or week.get('framework'),
+            'constraints': dict(constraints), 'custom_injury_flags': constraints.get('custom_injury_flags') or []})
+        out, status = _generated_json(resp)
+        return out if status == 200 else None
+
+    failed = session_apply.replace_sessions(weeks, uses['apply'], refill)
+    if len(failed) == len(uses['apply']):
+        return {'error': 'unbuildable', 'detail': 'The session could not be filled for those days.'}, 422
+    # Steps earned from the log are re-read at once, not left at the calendar's until the next log.
+    from src import earned_progress
+    if earned_progress.has_earned(weeks):
+        earned_progress.replan(weeks, _health.get_session_logs(user_id) or {}, envelope.get('programStartDate'),
+                               _user_today(user_id))
+    try:
+        current['volume_summary'] = [_week_volume(w) for w in weeks]
+    except Exception:
+        pass
+    _db.save_user_program(user_id, envelope)
+    revision = _db.get_program_revision(user_id)
+    history = _record_program_history(user_id, envelope, 'manual_session', revision)
+    program = {**envelope, 'revision': revision, 'programVersionId': history.get('versionId'),
+               'currentProgram': {**current, 'weeks': _session_blocks.with_blocks(_session_icon.with_icons(weeks)),
+                                  'phase_summary': _phase_summary(weeks, current.get('goal')),
+                                  **_lane_phase_summary(weeks, current.get('goal'))}}
+    applied = [r for r in uses['apply'] if r not in failed]
+    return {'saved': True, 'revision': revision, 'programVersionId': history.get('versionId'),
+            'applied': applied, 'skipped': uses['skipped'] + [{**r, 'reason': 'unbuildable'} for r in failed],
+            'program': program}, 200
 
 
 @app.post('/api/manual/sessions/<session_id>/apply')
@@ -2511,7 +2572,6 @@ def apply_manual_session(session_id):
     `{baseRevision}`. 200 `{saved, revision, applied, skipped, program}`; 404
     a session the athlete has not, or a program without it ahead; 409
     stale_revision; 429 busy."""
-    from src import db as _db, session_apply
     body = request.get_json(silent=True) or {}
     user_id = g.user_id
 
@@ -2519,53 +2579,7 @@ def apply_manual_session(session_id):
         _, _, archetypes = _manual_state(user_id)
         if session_id not in [a['id'] for a in archetypes]:
             return {'error': 'not_found'}, 404
-        base_rev = b.get('baseRevision')
-        if base_rev is not None:
-            current_rev = _db.get_program_revision(user_id)
-            if current_rev is not None and str(base_rev) != str(current_rev):
-                return {'saved': False, 'detail': 'stale_revision', 'currentRevision': current_rev}, 409
-        envelope, uses = _manual_future_uses(user_id, session_id)
-        if not uses['apply']:
-            return {'error': 'not_found', 'detail': 'Your program has this session on no day ahead.'}, 404
-        current = envelope['currentProgram']
-        weeks = current['weeks']
-        constraints = dict(current.get('constraints') or {})
-
-        def refill(week: dict, session: dict) -> dict | None:
-            resp = _generate_session_inner({
-                'add': True, 'archetype_id': session_id, 'modality': session.get('modality') or 'mobility',
-                'phase': week.get('phase') or 'base', 'week_in_phase': week.get('week_in_phase') or 1,
-                # A composition's week deloads only when every track does: the session's own flag first.
-                'is_deload': bool(session.get('is_deload', week.get('is_deload'))),
-                'phase_id': session.get('phase_id') or week.get('phase_id'),
-                'framework_id': session.get('framework') or week.get('framework'),
-                'constraints': dict(constraints), 'custom_injury_flags': constraints.get('custom_injury_flags') or []})
-            out, status = _generated_json(resp)
-            return out if status == 200 else None
-
-        failed = session_apply.replace_sessions(weeks, uses['apply'], refill)
-        if len(failed) == len(uses['apply']):
-            return {'error': 'unbuildable', 'detail': 'The session could not be filled for those days.'}, 422
-        # Steps earned from the log are re-read at once, not left at the calendar's until the next log.
-        from src import earned_progress
-        if earned_progress.has_earned(weeks):
-            earned_progress.replan(weeks, _health.get_session_logs(user_id) or {}, envelope.get('programStartDate'),
-                                   _user_today(user_id))
-        try:
-            current['volume_summary'] = [_week_volume(w) for w in weeks]
-        except Exception:
-            pass
-        _db.save_user_program(user_id, envelope)
-        revision = _db.get_program_revision(user_id)
-        history = _record_program_history(user_id, envelope, 'manual_session', revision)
-        program = {**envelope, 'revision': revision, 'programVersionId': history.get('versionId'),
-                   'currentProgram': {**current, 'weeks': _session_blocks.with_blocks(_session_icon.with_icons(weeks)),
-                                      'phase_summary': _phase_summary(weeks, current.get('goal')),
-                                      **_lane_phase_summary(weeks, current.get('goal'))}}
-        applied = [r for r in uses['apply'] if r not in failed]
-        return {'saved': True, 'revision': revision, 'programVersionId': history.get('versionId'),
-                'applied': applied, 'skipped': uses['skipped'] + [{**r, 'reason': 'unbuildable'} for r in failed],
-                'program': program}, 200
+        return _apply_session_ahead(user_id, session_id, b)
 
     out, status = _heavy_run('generate', {'apply': session_id, **body}, run)
     return jsonify(out), status
@@ -2955,6 +2969,156 @@ def edit_method(package_id):
             app.logger.warning('program names not updated after a method edit: %s', e)
     return jsonify({'id': package_id, 'name': result['name'], 'revision': result['revision'],
                     'changed': result['changed'], 'programRenamed': renamed})
+
+
+# A session of one of the athlete's methods, edited whole in Explore's edit
+# dialog (src/method_sessions.py): read as blocks with what a save would change
+# beyond the edit, written back into the method as its next revision through
+# every gate, and used on the program's days ahead. "My sessions" has its own
+# routes (/api/manual/sessions).
+
+def _own_method(user_id: str, package_id: str) -> dict | None:
+    """One of the athlete's methods, with its files — never "My sessions" —
+    or None."""
+    from src import manual_builder, package_store
+    if package_id == manual_builder.package_id(package_store.owner_prefix(user_id)):
+        return None
+    return package_store.get_package(user_id, package_id)
+
+
+def _method_session_answer(arch: dict, cat: dict) -> dict:
+    """The session as the dialog reads it, with what the server derives."""
+    from src import manual_builder
+    try:
+        return manual_builder.described(arch, cat)
+    except (KeyError, IndexError, TypeError):
+        # A slot that names no exercise (picked by its movement): the blocks alone.
+        return {**manual_builder.from_archetype(arch), 'archetypeId': arch['id'],
+                'minutes': arch.get('duration_estimate_minutes'), 'equipment': arch.get('required_equipment') or [],
+                'preview': [], 'forecast': []}
+
+
+@app.get('/api/methods/<package_id>/sessions/<archetype_id>')
+@require_auth
+@require_methods
+def get_method_session(package_id, archetype_id):
+    """One session of the athlete's method, as the edit dialog reads it:
+    `{packageId, revision, session, losses, refusal}`. `losses` says in words
+    what saving it unchanged would change for the program (empty: nothing);
+    `refusal`, when set, why it cannot be edited here at all. 404 when the
+    athlete has no such method or the method no such session."""
+    import yaml as _yaml
+    from src import manual_builder, method_sessions, package_store
+    try:
+        pkg = _own_method(g.user_id, package_id)
+    except package_store.StoreError as e:
+        return _package_store_error(e)
+    path = method_sessions.archetype_path((pkg or {}).get('files') or {}, archetype_id)
+    if pkg is None or path is None:
+        return jsonify({'error': 'not_found'}), 404
+    arch = _yaml.safe_load(pkg['files'][path]) or {}
+    cat = manual_builder.catalog()
+    refusal = method_sessions.not_editable(pkg['files'], archetype_id)
+    _, losses = method_sessions.read(arch, cat)
+    return jsonify({'packageId': package_id, 'revision': pkg['revision'],
+                    'session': _method_session_answer(arch, cat), 'losses': losses, 'refusal': refusal})
+
+
+@app.post('/api/methods/<package_id>/sessions/<archetype_id>/preview')
+@require_auth
+@require_methods
+def preview_method_session(package_id, archetype_id):
+    """The dialog's draft as a save would write it into the method — merged
+    with what the method wrote, its minutes moved by the edit — described:
+    `{session}` → `{ok, problems, session}`, as `/manual/preview`. Stores
+    nothing, runs no gate. 404 no such method or session."""
+    from src import manual_builder, method_sessions, package_store
+    try:
+        pkg = _own_method(g.user_id, package_id)
+    except package_store.StoreError as e:
+        return _package_store_error(e)
+    if pkg is None or method_sessions.archetype_path(pkg['files'], archetype_id) is None:
+        return jsonify({'error': 'not_found'}), 404
+    body = request.get_json(silent=True) or {}
+    cat = manual_builder.catalog()
+    draft = body.get('session') if isinstance(body.get('session'), dict) else {}
+    files, arch, problems = method_sessions.written(pkg['files'], archetype_id, draft, cat)
+    if files is None:
+        return jsonify({'ok': False, 'problems': problems, 'session': None})
+    return jsonify({'ok': True, 'problems': [], 'session': _method_session_answer(arch, cat)})
+
+
+@app.put('/api/methods/<package_id>/sessions/<archetype_id>')
+@require_auth
+@require_methods
+def save_method_session(package_id, archetype_id):
+    """Write the dialog's session into the athlete's method, keeping what the
+    method wrote that the dialog does not show, and install it as the next
+    revision through every gate. Body `{session, revision?}`. 200 `{session,
+    revision, program?}` (`program`: the days ahead that have it, as a
+    hand-built save answers); 404 no such method or session; 409 `stale` when
+    the method changed since `revision`; 409 `not_editable`; 422 `problems`;
+    429 busy; 503 when the write fails."""
+    from src import manual_builder, method_sessions, package_store
+    body = request.get_json(silent=True) or {}
+    user_id = g.user_id
+
+    def run(b):
+        try:
+            pkg = _own_method(user_id, package_id)
+            if pkg is None or method_sessions.archetype_path(pkg['files'], archetype_id) is None:
+                return {'error': 'not_found'}, 404
+            if b.get('revision') is not None and str(b['revision']) != str(pkg['revision']):
+                return {'error': 'stale', 'revision': pkg['revision'],
+                        'detail': 'This method changed since you opened the session. Open it again.'}, 409
+            refusal = method_sessions.not_editable(pkg['files'], archetype_id)
+            if refusal:
+                return {'error': 'not_editable', 'detail': refusal}, 409
+            cat = manual_builder.catalog()
+            draft = b.get('session') if isinstance(b.get('session'), dict) else {}
+            files, arch, problems = method_sessions.written(pkg['files'], archetype_id, draft, cat)
+            if files is None:
+                return {'error': 'invalid', 'problems': problems}, 422
+            result = package_store.install(user_id, files)
+            if not result.get('installed'):
+                return {'error': 'invalid', 'problems': _manual_gate_problems(result)}, 422
+            out = {'session': _method_session_answer(arch, cat), 'revision': result.get('revision')}
+            ahead = _session_program_ahead(user_id, archetype_id)
+            if ahead:
+                out['program'] = ahead
+            return out, 200
+        except package_store.StoreError as e:
+            app.logger.warning('method sessions: %s', e)
+            return {'error': 'store_unavailable', 'detail': 'Your session could not be saved. Try again.'}, 503
+
+    out, status = _heavy_run('package', body, run)
+    return jsonify(out), status
+
+
+@app.post('/api/methods/<package_id>/sessions/<archetype_id>/apply')
+@require_auth
+@require_methods
+def apply_method_session(package_id, archetype_id):
+    """Use the method's session as it is now on the program's days ahead, as
+    `/api/manual/sessions/<id>/apply` does for a hand-built one; a day the
+    method composes (warm-up, workout, cool-down) is composed again from its
+    parts. Same body and answers."""
+    from src import method_sessions, package_store
+    body = request.get_json(silent=True) or {}
+    user_id = g.user_id
+
+    def run(b):
+        try:
+            pkg = _own_method(user_id, package_id)
+        except package_store.StoreError as e:
+            app.logger.warning('method sessions: %s', e)
+            return {'error': 'store_unavailable', 'detail': 'Your program could not be changed. Try again.'}, 503
+        if pkg is None or method_sessions.archetype_path(pkg['files'], archetype_id) is None:
+            return {'error': 'not_found'}, 404
+        return _apply_session_ahead(user_id, archetype_id, b)
+
+    out, status = _heavy_run('generate', {'apply': archetype_id, **body}, run)
+    return jsonify(out), status
 
 
 # ── Shared links ─────────────────────────────────────────────────────────────
@@ -3598,6 +3762,33 @@ def _generate_session_inner(body):
     session_stub = {'modality': modality, 'is_deload': is_deload}
     framework = loader.load_all_frameworks().get(body.get('framework_id')) or {}
     pick_phase = phase
+    day_spec = body.get('compose_day')
+    if isinstance(day_spec, dict):
+        # A day a method composes, composed again from its parts as they are
+        # now (an edited session used on the days ahead: src/session_apply.py),
+        # as week_template.plan_week composes it.
+        from src import week_template
+        categories = framework.get('categories') or {}
+        by_id = {a['id']: a for a in data['archetypes'] if a.get('id')}
+        pieces = [(p.get('category'), by_id.get(p.get('archetype_id'))) for p in day_spec.get('pieces') or []
+                  if isinstance(p, dict)]
+        if not pieces or any(a is None or c not in categories for c, a in pieces):
+            return jsonify({'detail': "This day's workouts are no longer in its method."}), 422
+        part = {k: by_id.get((day_spec.get(k) or {}).get('archetype_id')) for k in ('warm_up', 'cool_down')}
+        light = bool(day_spec.get('light'))
+        forced_arch = week_template.compose(
+            pieces, part['warm_up'], light, categories, constraints.get('training_level'),
+            float((framework.get('progression_defaults') or {}).get('light_share', 0.8)), cool=part['cool_down'])
+        first = pieces[0][0]
+        modality = categories[first]['modality']
+        # Generation fills a day before it marks the week's deload (generator.py), so
+        # a composed day keeps its minutes in a deload week; the answer still says it.
+        session_stub['is_deload'] = False
+        session_stub.update({
+            'modality': modality, 'category': first,
+            'category_name': ' + '.join(categories[c]['name'] for c, _ in pieces),
+            'pieces': [{'category': c, 'archetype_id': a['id'], 'name': a['name']} for c, a in pieces],
+            **{k: {'archetype_id': a['id'], 'name': a['name']} for k, a in part.items() if a}})
     if add and forced_arch is None:
         # Every session of the kind, named workouts included (the library's
         # mobility is all ATG's and Kelly Starrett's own days, which the

@@ -129,6 +129,27 @@ describe('PhilosophyPage', () => {
     expect(await screen.findByText(/The Book/)).toBeTruthy()
   })
 
+  it("edits a method's own sessions whole too, but adds none and leaves a borrowed one alone", async () => {
+    // A method of the athlete's: its own sessions carry the owner's prefix; `h1` stays as if borrowed.
+    let text = JSON.stringify({ ...fixture, own: true })
+    for (const id of Object.keys(fixture.sessions).filter((i) => i !== 'h1')) text = text.split(`"${id}"`).join(`"u0000abcd_${id}"`)
+    RESPONSES['/philosophies/p/describe'] = { ...JSON.parse(text), id: 'u0000abcd_kb' }
+    RESPONSES['/methods'] = { available: false, reason: 'not_enabled', sessions: true, builds: [], limits: {},
+      methods: [{ id: 'u0000abcd_kb', name: 'Kettlebell library', status: 'installed' }] }
+    mount({ start: 'sessions', session: 'u0000abcd_h2' })
+    const mine = within(await screen.findByRole('article'))
+    expect(await mine.findByRole('button', { name: 'Edit session' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'New session' })).toBeNull()
+    cleanup()
+    mount({ start: 'sessions', session: 'h1' })
+    expect(within(await screen.findByRole('article')).queryByRole('button', { name: 'Edit session' })).toBeNull()
+    cleanup()
+    RESPONSES['/methods'] = { available: false, reason: 'not_enabled', sessions: true, builds: [], limits: {},
+      methods: [{ id: 'u0000abcd_kb', name: 'Kettlebell library', status: 'quarantined' }] }
+    mount({ start: 'sessions', session: 'u0000abcd_h2' })
+    expect(within(await screen.findByRole('article')).queryByRole('button', { name: 'Edit session' })).toBeNull()
+  })
+
   it('edits a session composed by hand in the edit dialog, and only one of those', async () => {
     mount({ start: 'sessions', session: 'h2' })
     const shipped = within(await screen.findByRole('article'))

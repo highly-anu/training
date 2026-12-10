@@ -4,17 +4,19 @@ import { useSessionEditParam } from './sessionEdit'
 
 /**
  * The session edit dialog for a page that offers it (Explore): open while the
- * URL says `?editSession=`. A session saved for the first time is then shown
- * where it now lives, in My sessions' Sessions.
+ * URL says `?editSession=` (with `editIn=` for a method's session). A session
+ * saved for the first time is then shown where it now lives, in My sessions'
+ * Sessions.
  */
 export function SessionEditHost() {
-  const { editing, close } = useSessionEditParam()
+  const { editing, editIn, close } = useSessionEditParam()
   const [, setParams] = useSearchParams()
   if (!editing) return null
   return (
     <EditSessionDialog
-      key={editing}
+      key={`${editIn ?? ''}/${editing}`}
       sessionId={editing}
+      packageId={editIn}
       onClose={close}
       onSaved={(session, created, packageId) => {
         if (created && packageId) {
