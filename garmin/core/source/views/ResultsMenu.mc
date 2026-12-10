@@ -23,7 +23,7 @@ function openResultsMenu(ctl, view) {
         m.addItem(new Ui.MenuItem(ex.standard()["name"], $.resultLabel(ctl, ex), i, {}));
     }
     for (var i = 0; i < counts.size(); i += 1) {
-        m.addItem(new Ui.MenuItem(counts[i].name(), $.countLabel(ctl, counts[i]), COUNT_ID + i, {}));
+        m.addItem(new Ui.MenuItem(WorkoutController.stepTitle(counts[i]), $.countLabel(ctl, counts[i]), COUNT_ID + i, {}));
     }
     if (steps.size() > 0) {
         m.addItem(new Ui.IconMenuItem("Save results", null, :save, Native.icon(Rez.Drawables.GmSave), {}));

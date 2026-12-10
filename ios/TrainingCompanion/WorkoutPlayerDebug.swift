@@ -70,9 +70,9 @@ enum WorkoutPlayerDebug {
             let outcome = WatchSpecText.lap(ex, screen, engine.stepState(ex, index: i, screen: screen))
             if outcome == .completeSet {
                 let reps = Int(ex.reps?.prefix { $0.isNumber } ?? "") ?? 5
-                engine.completeSet(WatchSetLog(setIndex: engine.setLogs[ex.exerciseId]?.count ?? 0, repsActual: reps,
+                engine.completeSet(WatchSetLog(setIndex: engine.setLogs[ex.logKey]?.count ?? 0, repsActual: reps,
                                                weightKg: ex.weightKg, rpe: 7, completed: true, durationSeconds: 40,
-                                               startOffset: nil, endOffset: nil), for: ex.exerciseId)
+                                               startOffset: nil, endOffset: nil), for: ex.logKey)
                 engine.finishSet(i, ex, screen)
                 if lap < laps - 1, case let .resting(ei, cs, _) = engine.phase {
                     engine.skipRest(exerciseIndex: ei, completedSet: cs)

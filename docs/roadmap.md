@@ -2426,11 +2426,13 @@ with the program builder; per-set weights are later; existing exercises only.
   load, drawn as a bracket (`container` on the blocks), counted once a round in the volume
   (`src/repeats.rounds_of`) and unrolled into the watches' steps a round at a time
   (`repeats.unroll`, "Round 2 of 3" in the step's line, `restAfterSec`). `test_repeats.py`.
-  Still to do: the watches and the phone's player run `restAfterSec` and keep one result a
-  round (today a later round's result replaces an earlier one's: they key by exercise id),
-  the phone's offline player unrolls (`data/repeat_unroll_fixture.json`), both log forms
-  take a result a round; a score for a for-time Repeat as a whole; reps per set (below),
-  an RPE target, each side, a distance's target time.
+  The clients (same day): both watches and the phone's player run `restAfterSec` and keep a
+  result a round (a log key a round, merged into the exercise at upload: a set a round),
+  the phone's offline player unrolls the stored program as the server does
+  (`data/repeat_unroll_fixture.json`), and both log forms ask a station's reps a round —
+  live once iOS and Connect IQ ship. Still to do: a score for a for-time Repeat as a whole;
+  reps per set (below), an RPE target, each side, a distance's target time; the round on a
+  sets step's screen (only a timed step's line says it).
 
 **Still to do** — left open on purpose when the session builder was planned (2026-11-24),
 in the order they are worth doing:

@@ -72,7 +72,9 @@ interface BioStore {
   setSetPerformance: (sessionKey: string, exerciseId: string, setPerf: SetPerformance) => void
   /** Outcome of a non-set slot — rounds, minutes, kilometres — the fields the analytics engine reads. */
   setExerciseOutcome: (sessionKey: string, exerciseId: string,
-    outcome: { rounds?: number; durationSec?: number; distanceKm?: number; reps?: number; holdSec?: number; rpe?: ExercisePerformance['rpe']; weightKg?: number }) => void
+    outcome: { rounds?: number; durationSec?: number; distanceKm?: number; reps?: number; holdSec?: number; rpe?: ExercisePerformance['rpe']; weightKg?: number
+      /** Which set the reps or hold go on: a round of rounds of blocks (the first by default). */
+      setIndex?: number }) => void
   /** Tick (or untick) a skill as practised clean. */
   setExerciseClean: (sessionKey: string, exerciseId: string, clean: boolean) => void
   /** What the server wrote for a session's "done as written" — applied here, not saved again. */
@@ -374,14 +376,19 @@ export const useBioStore = create<BioStore>()((set, get) => ({
       const existing = s.sessionPerformanceLogs[sessionKey] ?? emptyLog(sessionKey)
       const existingEx = existing.exercises[exerciseId] ?? { sets: [] }
       // Reps in a window and a hold's seconds live on the first set, where the
-      // rate and hold primitives read them; one does not wipe the other.
+      // rate and hold primitives read them; one does not wipe the other. In
+      // rounds of blocks each round is its own set (`setIndex`), as the
+      // watches upload it.
+      const at = outcome.setIndex ?? 0
       const sets = outcome.reps != null || outcome.holdSec != null
-        ? [{
-            ...(existingEx.sets[0] ?? {}),
-            setIndex: 0, completed: true,
-            ...(outcome.reps != null ? { repsActual: outcome.reps } : {}),
-            ...(outcome.holdSec != null ? { durationSeconds: outcome.holdSec } : {}),
-          }, ...existingEx.sets.slice(1)]
+        ? Array.from({ length: Math.max(existingEx.sets.length, at + 1) }, (_, i) => (i !== at
+          ? existingEx.sets[i] ?? { setIndex: i, completed: false }
+          : {
+              ...(existingEx.sets[at] ?? {}),
+              setIndex: at, completed: true,
+              ...(outcome.reps != null ? { repsActual: outcome.reps } : {}),
+              ...(outcome.holdSec != null ? { durationSeconds: outcome.holdSec } : {}),
+            }))
         : existingEx.sets
       const updated: SessionPerformanceLog = {
         ...existing,

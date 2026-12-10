@@ -353,6 +353,12 @@ export interface Archetype {
 // ─── Exercise Load (per session assignment) ───────────────────────────────────
 
 export interface ExerciseLoad {
+  /** The rounds of blocks the slot is in (src/repeats.py): it is done once a round. */
+  repeat?: { id: string; rounds: number; rest_sec?: number; for_time?: boolean; time_cap_sec?: number }
+  /** An AMRAP of one movement scored in reps. */
+  max_reps?: boolean
+  /** A rest after the block, before the next one. */
+  rest_after_sec?: number
   prescription_version?: number
   progression_model?: string
   module_id?: string

@@ -14,9 +14,9 @@ struct SessionProgressView: View {
                     let idx = item.idx
                     let ex = item.ex
                     HStack(spacing: 8) {
-                        Image(systemName: sessionState.completedExerciseIds.contains(ex.exerciseId)
+                        Image(systemName: sessionState.completedExerciseIds.contains(ex.logKey)
                               ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(sessionState.completedExerciseIds.contains(ex.exerciseId)
+                            .foregroundStyle(sessionState.completedExerciseIds.contains(ex.logKey)
                                              ? .green : .secondary)
                             .font(.caption)
 
