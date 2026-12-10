@@ -179,8 +179,9 @@ movement has `reps`; `rest_sec` on the block is the rest after a round.
 `seconds`; optional `rest_sec` between rounds.
 - `for_time`: as `rounds`, done against the clock; optional `cap_min`.
 - `amrap`: as many rounds as possible in the block's `minutes`; each movement says its `reps`, \
-`distance_m` or `seconds`. An AMRAP of one movement with no count is as many reps as possible in the \
-time (a 1-minute station of wall balls), scored in reps.
+`distance_m` or `seconds`: they make the round.
+- `max_reps`: one movement, as many reps as possible in the block's `minutes` (a 1-minute station of \
+wall balls), scored in reps; no count.
 - `emom`: every minute for the block's `minutes`; each movement says its `reps`, or none for as many \
 as the minute allows.
 - `interval`: the block's `rounds` of `work_sec` with `rest_sec` between (a `rest_sec` of 0 starts the \
@@ -195,8 +196,7 @@ for as many as the work allows.
 - `rest_after_sec` on any block is a rest after it, before the next block starts.
 - `repeat`: rounds of several blocks, its `blocks` inside done in order for the block's `rounds`, with \
 `rest_sec` between rounds; `for_time` and `cap_min` when the whole is raced. Fight Gone Bad is a \
-`repeat` of 3 rounds, `rest_sec` 60, holding five one-minute `amrap` blocks of one movement each with no \
-count. Murph is a `repeat` of 1 round `for_time` holding a `distance`, a `rounds` and a `distance`. A \
+`repeat` of 3 rounds, `rest_sec` 60, holding five one-minute `max_reps` blocks. Murph is a `repeat` of 1 round `for_time` holding a `distance`, a `rounds` and a `distance`. A \
 block inside has no `stage` of its own and is never a `repeat`; a `repeat` has no `movements`.
 
 Loads

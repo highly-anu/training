@@ -12,7 +12,7 @@ import type { Exercise } from '@/api/types'
 import { DAY_NAMES } from '@/lib/workoutMatcher'
 
 export type BlockKind =
-  | 'sets' | 'superset' | 'alternate' | 'rounds' | 'amrap' | 'emom'
+  | 'sets' | 'superset' | 'alternate' | 'rounds' | 'amrap' | 'max_reps' | 'emom'
   | 'for_time' | 'interval' | 'timed' | 'distance' | 'hold' | 'practice'
   /** Rounds of other blocks, one level deep (Fight Gone Bad's three rounds of five stations). */
   | 'repeat'
@@ -120,6 +120,8 @@ export const BLOCK_KINDS: Record<BlockKind, KindSpec> = {
     movement: ['count', 'start_kg', 'load_text'], intensity: 'both', progress: [], blockProgress: ['add_rounds'] },
   amrap: { label: 'AMRAP', hint: 'As many rounds as possible in a time', piece: true, block: ['minutes'],
     movement: ['count', 'start_kg', 'load_text'], intensity: 'both', progress: [] },
+  max_reps: { label: 'Max reps', hint: 'One exercise, as many reps as possible in a time (a Fight Gone Bad station)',
+    piece: false, max: 1, block: ['minutes'], movement: ['start_kg', 'load_text'], intensity: 'both', progress: [] },
   // Read from the server and written to it (a work of 60 s with no rest), never
   // offered: the editor shows it as EMOM / intervals (`fromWire`, `toWire`).
   emom: { label: 'EMOM', hint: 'Every minute on the minute', piece: true, block: ['minutes'],
@@ -218,6 +220,7 @@ function blockOf(kind: BlockKind, stage: BlockStage, movements: DraftMovement[],
     case 'superset': case 'alternate': return { ...base, rounds: 3, rest_sec: 90 }
     case 'rounds': return { ...base, rounds: 3, rest_sec: 60 }
     case 'amrap': return { ...base, minutes: 12 }
+    case 'max_reps': return { ...base, minutes: 1 }
     case 'emom': return { ...base, minutes: 10 }
     case 'for_time': return { ...base, rounds: 3 }
     case 'interval': return { ...base, rounds: 6, work_sec: 30, rest_sec: 60 }

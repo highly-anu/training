@@ -76,7 +76,7 @@ EVERY_KIND = {'name': 'Everything', 'modality': 'mixed_modal_conditioning', 'blo
         {'exercise_id': RUN, 'distance_m': 400, 'sets': 4, 'progress': {'add_m': 100}}]},
     {'kind': 'hold', 'rest_sec': 30, 'stage': 'finisher', 'movements': [
         {'exercise_id': HOLD, 'sets': 3, 'hold_sec': 30, 'start_kg': 10, 'progress': {'add_sec': 5}}]},
-    {'kind': 'amrap', 'minutes': 1, 'rest_after_sec': 60, 'movements': [{'exercise_id': 'push_up'}]},
+    {'kind': 'max_reps', 'minutes': 1, 'rest_after_sec': 60, 'movements': [{'exercise_id': 'push_up'}]},
     {'kind': 'emom', 'minutes': 6, 'movements': [{'exercise_id': 'squat_air'}]},
     {'kind': 'interval', 'rounds': 5, 'work_sec': 120, 'rest_sec': 0, 'movements': [
         {'exercise_id': 'push_up', 'reps': 10}, {'exercise_id': RUN, 'distance_m': 200}]},
@@ -86,10 +86,10 @@ EVERY_KIND = {'name': 'Everything', 'modality': 'mixed_modal_conditioning', 'blo
 # minute's rest between; Murph's run, rounds and run, for time.
 FGB = {'name': 'Fight Gone Bad', 'modality': 'mixed_modal_conditioning', 'blocks': [
     {'kind': 'repeat', 'rounds': 3, 'rest_sec': 60, 'note': 'Count every rep.', 'blocks': [
-        {'kind': 'amrap', 'minutes': 1, 'movements': [{'exercise_id': 'wall_ball', 'start_kg': 9}]},
-        {'kind': 'amrap', 'minutes': 1, 'movements': [{'exercise_id': 'box_jump'}]},
-        {'kind': 'amrap', 'minutes': 1, 'movements': [{'exercise_id': 'push_press', 'start_kg': 35}]},
-        {'kind': 'amrap', 'minutes': 1, 'movements': [{'exercise_id': ROW}]},
+        {'kind': 'max_reps', 'minutes': 1, 'movements': [{'exercise_id': 'wall_ball', 'start_kg': 9}]},
+        {'kind': 'max_reps', 'minutes': 1, 'movements': [{'exercise_id': 'box_jump'}]},
+        {'kind': 'max_reps', 'minutes': 1, 'movements': [{'exercise_id': 'push_press', 'start_kg': 35}]},
+        {'kind': 'max_reps', 'minutes': 1, 'movements': [{'exercise_id': ROW}]},
     ]},
 ]}
 MURPH = {'name': 'Murph', 'modality': 'mixed_modal_conditioning', 'blocks': [
@@ -167,7 +167,8 @@ def test_forms():
     check('the session reads', arch is not None, problems)
     by_role = {s['role']: s for s in arch['slots']}
     station = by_role['b9']
-    check('an AMRAP of one movement and no count is max reps', station.get('max_reps') is True
+    check('a max-reps block is an AMRAP slot of one movement, no count, scored in reps', station.get('max_reps') is True
+          and station['slot_type'] == 'amrap'
           and 'reps_per_round' not in station and station['duration_sec'] == 60, station)
     load = progression.calculate_load(EX['push_up'], station, 'as_written', 1, 'build', 'intermediate', False)
     check('its load counts down a minute and says it', load.get('max_reps') is True
@@ -201,8 +202,15 @@ def test_forms():
     check('…and read back', mb.from_archetype(after)['blocks'][0].get('rest_after_sec') == 600)
     arch, problems = mb.to_archetype({**SESSION, 'blocks': [{'kind': 'amrap', 'minutes': 10, 'movements': [
         {'exercise_id': 'pull_up', 'reps': 5}, {'exercise_id': 'push_up'}]}]}, 'u1_ms_x', CAT)
-    check('an AMRAP of several movements still needs each count', arch is None and any(
-        p['block'] == 0 and p['movement'] == 1 and 'several' in p['message'] for p in problems), problems)
+    check('an AMRAP needs each movement\'s count: they make its round', arch is None and any(
+        p['block'] == 0 and p['movement'] == 1 and p['field'] == 'reps' for p in problems), problems)
+    arch, problems = mb.to_archetype({**SESSION, 'blocks': [{'kind': 'amrap', 'minutes': 10, 'movements': [
+        {'exercise_id': 'push_up'}]}]}, 'u1_ms_x', CAT)
+    check('…one movement too (max reps is a block of its own)', arch is None and any(
+        p['block'] == 0 and p['movement'] == 0 and p['field'] == 'reps' for p in problems), problems)
+    back = mb.from_archetype(mb.to_archetype(EVERY_KIND, 'u1_ms_x', CAT)[0])['blocks']
+    check('a max-reps block reads back as one', any(b['kind'] == 'max_reps' and b['minutes'] == 1
+                                                     and 'reps' not in b['movements'][0] for b in back), back)
 
 
 def test_repeat():
@@ -225,7 +233,7 @@ def test_repeat():
           == ['3 rounds · 1 min rest between'] * 4 and blocks[0]['title'] == '', blocks[0].get('container'))
     back = mb.from_archetype(arch)['blocks']
     check('read back as one block of four', len(back) == 1 and back[0]['kind'] == 'repeat'
-          and [b['kind'] for b in back[0]['blocks']] == ['amrap'] * 4 and back[0]['note'] == 'Count every rep.', back)
+          and [b['kind'] for b in back[0]['blocks']] == ['max_reps'] * 4 and back[0]['note'] == 'Count every rep.', back)
 
     murph, problems = mb.to_archetype(MURPH, 'u1_ms_murph', CAT)
     check('Murph reads: one round for time, a cap and a rest after', murph is not None and murph['slots'][1]['repeat']

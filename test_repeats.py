@@ -38,9 +38,9 @@ ROW = next(i for i, e in sorted(EX.items()) if 'row' in i and 'aerobic_base' in 
 FGB = {'name': 'Fight Gone Bad', 'modality': 'mixed_modal_conditioning', 'blocks': [
     {'kind': 'practice', 'stage': 'prep', 'minutes': 5, 'movements': [{'exercise_id': 'squat_air'}]},
     {'kind': 'repeat', 'rounds': 3, 'rest_sec': 60, 'rest_after_sec': 120, 'blocks': [
-        {'kind': 'amrap', 'minutes': 1, 'movements': [{'exercise_id': 'wall_ball', 'start_kg': 9}]},
-        {'kind': 'amrap', 'minutes': 1, 'movements': [{'exercise_id': 'box_jump'}]},
-        {'kind': 'amrap', 'minutes': 1, 'movements': [{'exercise_id': 'push_press', 'start_kg': 35}]},
+        {'kind': 'max_reps', 'minutes': 1, 'movements': [{'exercise_id': 'wall_ball', 'start_kg': 9}]},
+        {'kind': 'max_reps', 'minutes': 1, 'movements': [{'exercise_id': 'box_jump'}]},
+        {'kind': 'max_reps', 'minutes': 1, 'movements': [{'exercise_id': 'push_press', 'start_kg': 35}]},
         {'kind': 'interval', 'rounds': 1, 'work_sec': 60, 'rest_sec': 30, 'movements': [
             {'exercise_id': 'burpee', 'reps': 5}, {'exercise_id': 'push_up', 'reps': 5}]},
     ]},
