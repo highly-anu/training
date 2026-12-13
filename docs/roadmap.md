@@ -2267,7 +2267,7 @@ Training contracts are refused. Not planned: push notifications. Sharing a metho
   spec is generated). Whether the model writes better for it is the eval's question (21.8).
 
 - **21.13 What the builder must know, asked before it builds (M).** *Planned 2026-12-13;
-  the server and both clients are in (steps a–d, `feat/build-questions`); the eval and the Dev Lab's report are open.* The form sends four answers (days, minutes, level, equipment:
+  the server and both clients are in (steps a–d); the Dev Lab's report and the eval's cases too (e); the real-model run is open.* The form sends four answers (days, minutes, level, equipment:
   `package_builder.answers_of` knows no other key and `api._build_request` drops the rest)
   and the instructions say "where it is silent, make the ordinary choices a careful coach
   would". The goal, how loads move, whether days are fixed, how long it runs, the starting
@@ -2342,7 +2342,16 @@ Training contracts are refused. Not planned: push notifications. Sharing a metho
   reach the builder — a reworded label never does. `not_built`'s options are the pre-pass's
   own, so the chosen one comes back as `said`. A clarification is `{id, choices, text?, said?}`.
   The reply is not held to a JSON schema: one unknown id would have thrown away the round.
-  Not yet: the round in Dev Lab ▸ Builds' report (`build_report` shows the request without it).
+
+  **Built (e), all but the run.** Dev Lab ▸ Builds shows a build's round beside its request
+  (`build_questions.for_report` → `request.round`: what was decided by its label and the
+  athlete's line, what was assumed). `tools/eval_package_builder.py` has two cases with a
+  round — `plain_asked`, the first case's request with earned steps and typed weights, and
+  `earned_asked`, a pass-or-repeat method told to earn its steps on fixed days — each with
+  what to read the built package for; and `--questions`, which calls only the pre-pass on
+  every case and prints each round (cents: one Sonnet call a case), marking where it did not
+  ask or see what the case names. **Open, for the owner:** the run itself — `--questions`
+  first, then `--run --cases plain,plain_asked,earned_asked` — and reading both.
 
   **Built (c, d).** The web's `MethodQuestions` inside the describe page and the phone's
   `MethodQuestionsView` pushed on the describe screen, both skipped when nothing is asked and

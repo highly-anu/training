@@ -328,6 +328,39 @@ def test_routes(write: bool):
           kept_fixture == fresh, 'run: .venv/bin/python test_build_questions.py --write')
 
 
+def test_eval_tool():
+    print('the eval tool')
+    import contextlib
+    import io
+    sys.path.insert(0, os.path.join(ROOT, 'tools'))
+    import eval_package_builder as ev
+    rounds = [c for c in ev.CASES if c.get('clarifications')]
+    check('its cases with a round carry one that stands', len(rounds) >= 2
+          and all(bq.read_round(c)[1] is None and bq.read_round(c)[0]['clarifications'] for c in rounds),
+          [(c['id'], bq.read_round(c)[1]) for c in rounds])
+    named = [k for c in ev.CASES for k in (c.get('asks') or []) + (c.get('knows') or []) if bq.item(k) is None]
+    check('what a case expects of a round names items of the list', not named, named)
+    out_dir = tempfile.mkdtemp(prefix='build-questions-eval-')
+    printed = io.StringIO()
+    cases = [c for c in ev.CASES if c['id'] in ('plain', 'not_a_method')]
+    with mock.patch.object(bq, 'MODEL_TURN', Script(GOOD)), contextlib.redirect_stdout(printed):
+        code = ev.run_questions(cases, out_dir)
+    with open(os.path.join(out_dir, 'questions.json'), encoding='utf-8') as fh:
+        report = json.load(fh)
+    said = printed.getvalue()
+    check('--questions asks the pre-pass of each case and prints the round for reading',
+          code == 0 and [r['case'] for r in report['cases']] == ['plain', 'not_a_method']
+          and all(r['source'] == 'model' and r['usage']['input_tokens'] == 2400 for r in report['cases'])
+          and 'asks    start_loads: Where should your squat' in said and '- I know my 5x5 weights' in said
+          and 'known   progression: I add weight when I get every rep' in said, said[:400])
+    check('with what it cost at the pre-pass model\'s price, and what a good round would have done',
+          report['cost_usd'] == round(2 * (2400 * 2.0 + 300 * 10.0) / 1e6, 3)
+          and report['cases'][0]['missed'] == ['did not see length as known', 'did not see easier_weeks as known']
+          and report['cases'][1]['missed'] == ['asked something of a request that is no method'], report['cases'][0]['missed'])
+    with mock.patch.object(bq, 'MODEL_TURN', Script(RuntimeError('down'))), contextlib.redirect_stdout(io.StringIO()):
+        check('a pre-pass that fell back to the list fails the run', ev.run_questions(cases[:1], out_dir) == 1)
+
+
 if __name__ == '__main__':
     test_list()
     test_without_a_model()
@@ -335,6 +368,7 @@ if __name__ == '__main__':
     test_pre_pass_fails()
     test_round_back()
     test_routes('--write' in sys.argv)
+    test_eval_tool()
     print()
     if FAILURES:
         print(f'{len(FAILURES)} FAILED:')

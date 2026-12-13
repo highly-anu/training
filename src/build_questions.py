@@ -429,3 +429,35 @@ def for_builder(request: dict) -> str:
         out += ['Not asked or left unanswered; do what each line says and name it in the summary:',
                 '<assumed_not_asked>', *assumed, '</assumed_not_asked>']
     return '\n'.join(out)
+
+
+def for_report(request: dict) -> dict:
+    """The round as Dev Lab ▸ Builds shows it beside the request: `{decided,
+    assumed}`, each `{id, header, text}` — what was chosen by its label, the
+    athlete's typed line after it; an assumed item with what was assumed."""
+    decided, assumed = [], []
+    for c in request.get('clarifications') or []:
+        it = item(c.get('id'))
+        if it is None:
+            continue
+        own = {o['id']: o for o in it.get('options') or []}
+        parts = [own[x]['label'] for x in c.get('choices') or [] if x in own]
+        if c.get('said'):
+            parts.append(c['said'])
+        text = ', '.join(parts)
+        if c.get('text'):
+            text = f"{text} — “{c['text']}”" if text else f"“{c['text']}”"
+        decided.append({'id': it['id'], 'header': it['header'], 'text': text})
+    for a in request.get('assumed') or []:
+        it = item(a)
+        if it is not None:
+            assumed.append({'id': it['id'], 'header': it['header'], 'text': it['assumed']})
+    return {'decided': decided, 'assumed': assumed}
+
+
+PRICE = {'input_tokens': 2.0, 'output_tokens': 10.0, 'cache_read_input_tokens': 0.10,
+         'cache_creation_input_tokens': 2.5}      # $ per million tokens at MODEL's list price
+
+
+def cost_usd(usage: dict) -> float:
+    return round(sum(int(usage.get(k) or 0) * rate for k, rate in PRICE.items()) / 1_000_000, 4)

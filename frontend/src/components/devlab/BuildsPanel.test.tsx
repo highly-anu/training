@@ -36,6 +36,20 @@ describe('Builds', () => {
     expect(onSelect).toHaveBeenCalledWith(failed.id)
   })
 
+  it('shows what the athlete answered before the build, and what was assumed', () => {
+    render(<BuildReport build={done} />)
+    const { decided, assumed } = done.request.round
+    expect(decided.length).toBeGreaterThan(0)
+    for (const d of decided) {
+      expect(screen.getByText(`Decided · ${d.header}:`)).toBeTruthy()
+      expect(screen.getByText(d.text)).toBeTruthy()
+    }
+    for (const a of assumed) expect(screen.getByText(`Assumed · ${a.header}:`)).toBeTruthy()
+    cleanup()
+    render(<BuildReport build={failed} />)
+    expect(screen.queryByText(/^Decided · /)).toBeNull()
+  })
+
   it('shows a build\'s checks with their problems, then the pass', () => {
     render(<BuildReport build={done} />)
     expect(screen.getByText('Check 1')).toBeTruthy()

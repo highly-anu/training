@@ -273,6 +273,20 @@ export function BuildReport({ build }: { build: BuildDetail }) {
             <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-muted/40 p-2 text-[10px]">{request.pastedText}</pre>
           </details>
         )}
+        {(request.round.decided.length > 0 || request.round.assumed.length > 0) && (
+          <dl className="mt-2 space-y-0.5 text-[11px]">
+            {request.round.decided.map((d) => (
+              <div key={d.id} className="flex gap-1.5">
+                <dt className="shrink-0 text-muted-foreground">Decided · {d.header}:</dt><dd>{d.text}</dd>
+              </div>
+            ))}
+            {request.round.assumed.map((a) => (
+              <div key={a.id} className="flex gap-1.5 text-muted-foreground">
+                <dt className="shrink-0">Assumed · {a.header}:</dt><dd>{a.text}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </div>
 
       <div>

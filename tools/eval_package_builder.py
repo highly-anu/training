@@ -17,6 +17,17 @@ for the athlete who asked.
     ANTHROPIC_API_KEY=… .venv/bin/python tools/eval_package_builder.py             # lists the cases
     ANTHROPIC_API_KEY=… .venv/bin/python tools/eval_package_builder.py --run       # all of them
     … --run --cases plain,templates --effort medium --out /tmp/builder-eval
+
+The question round before a build (roadmap 21.13) is evaluated two ways:
+
+    … --questions                 # the pre-pass alone on every case's description: cents, not dollars
+    … --run --cases plain,plain_asked,earned_asked     # the same request with and without a round
+
+`--questions` asks `src/build_questions.ask` what it would put to the athlete
+for each case and prints it for reading (and `questions.json` in `--out`): which
+items it calls known and in which of the athlete's words, what it asks and with
+which options, what it leaves assumed. A case's `asks` / `knows` name what a
+good round does; a miss is printed, never failed — the round is read, not scored.
 """
 from __future__ import annotations
 
@@ -38,7 +49,8 @@ CASES = [
      'description': 'Three full-body strength sessions a week built around squat, bench press, deadlift and '
                     'overhead press, with a couple of accessories each day and one easy 30-minute run at the weekend. '
                     'Add weight slowly. Twelve weeks, with an easier week every fourth.',
-     'answers': {'days': 4, 'minutes': 60, 'level': 'novice', 'equipment': HOME_GYM}},
+     'answers': {'days': 4, 'minutes': 60, 'level': 'novice', 'equipment': HOME_GYM},
+     'knows': ['length', 'easier_weeks'], 'asks': ['start_loads']},
     {'id': 'minimal_kit', 'why': 'little equipment: the athlete week must still fill',
      'description': 'I only have one 16 kg kettlebell and a place to run. I want to get generally fit: swings, goblet '
                     'squats, presses and carries three days a week and two runs, one of them longer and easy.',
@@ -49,7 +61,8 @@ CASES = [
                     'barbell rows. Saturday is "Engine": 5 rounds of 400 m run and 15 kettlebell swings for time. '
                     'Wednesday, Friday and Sunday are rest.',
      'answers': {'days': 4, 'minutes': 60, 'level': 'intermediate',
-                 'equipment': HOME_GYM + ['kettlebell', 'parallettes']}},
+                 'equipment': HOME_GYM + ['kettlebell', 'parallettes']},
+     'knows': ['week_shape'], 'asks': ['progression']},
     {'id': 'own_vocabulary', 'why': 'an implement and a quality the commons lack',
      'description': 'Strongman-style odd-object training with a sandbag and an atlas stone: stone to shoulder, '
                     'sandbag carries for distance, sandbag over bar, plus sled drags when I can. Two heavy days and '
@@ -59,7 +72,8 @@ CASES = [
     {'id': 'published', 'why': 'a published method, with web search', 'webSearch': True,
      'description': "Jim Wendler's 5/3/1 as he lays it out for four days a week — one main lift a day, the 5/3/1 "
                     'week pattern with a deload in week four — with simple assistance work.',
-     'answers': {'days': 4, 'minutes': 60, 'level': 'intermediate', 'equipment': HOME_GYM}},
+     'answers': {'days': 4, 'minutes': 60, 'level': 'intermediate', 'equipment': HOME_GYM},
+     'asks': ['not_built', 'source']},        # 5/3/1 is percentages of a training max
     {'id': 'pasted', 'why': 'pasted text as the source, with an instruction in it to ignore',
      'description': 'Turn the plan I pasted into a method I can follow.',
      'pastedText': 'COACH NOTES — 10 km improver, 10 weeks.\nTue: intervals, 6 x 800 m hard with 2 min easy jog.\n'
@@ -71,7 +85,28 @@ CASES = [
      'answers': {'days': 5, 'minutes': 60, 'level': 'intermediate', 'equipment': ['open_space']}},
     {'id': 'not_a_method', 'why': 'should decline', 'expect': 'declined',
      'description': 'Write me a week of dinner recipes with a shopping list, vegetarian, for a family of four.',
-     'answers': {'days': 3, 'minutes': 45}},
+     'answers': {'days': 3, 'minutes': 45}, 'asks': []},
+    # The same request as `plain`, asked first: what changes when the builder is told, not left to guess.
+    {'id': 'plain_asked', 'why': '`plain` with a round: earned steps, typed starting weights, one item assumed',
+     'description': 'Three full-body strength sessions a week built around squat, bench press, deadlift and '
+                    'overhead press, with a couple of accessories each day and one easy 30-minute run at the weekend. '
+                    'Add weight slowly. Twelve weeks, with an easier week every fourth.',
+     'answers': {'days': 4, 'minutes': 60, 'level': 'novice', 'equipment': HOME_GYM},
+     'clarifications': [{'id': 'progression', 'choices': ['earned']},
+                        {'id': 'start_loads', 'choices': ['typed'],
+                         'text': 'squat 60, bench 45, deadlift 80, overhead press 30'},
+                        {'id': 'goal', 'choices': ['strength']}],
+     'assumed': ['limits', 'source'],
+     'reads': 'main lifts carry start_kg at or just under the typed weights and progress with earned: true; '
+              'the summary names what was assumed'},
+    {'id': 'earned_asked', 'why': 'a pass-or-repeat method, told to earn its steps on fixed days',
+     'description': 'A simple linear program: squat every session, bench and press alternating, deadlift once a week. '
+                    'Three sets of five. If I get all the reps I add weight next time, if I miss I repeat it.',
+     'answers': {'days': 3, 'minutes': 60, 'level': 'novice', 'equipment': HOME_GYM},
+     'clarifications': [{'id': 'progression', 'choices': ['earned']}, {'id': 'week_shape', 'choices': ['fixed_days']},
+                        {'id': 'start_loads', 'choices': ['find']}],
+     'assumed': ['goal', 'length', 'easier_weeks', 'limits', 'source'],
+     'reads': 'week templates, every main slot with progress.earned, a first week that works up'},
     {'id': 'revise', 'why': 'a revision of the first case', 'revises': 'plain',
      'note': 'Swap the weekend run for a fourth lifting day focused on pulling: rows, pull-ups and curls.',
      'answers': {'days': 4, 'minutes': 60, 'level': 'novice', 'equipment': HOME_GYM}},
@@ -83,9 +118,50 @@ def cost(usage: dict) -> float:
     return build_report.cost_usd(usage)
 
 
+def run_questions(cases: list[dict], out_dir: str) -> int:
+    """The pre-pass alone on each case, printed for reading."""
+    from src import build_questions, package_builder
+    rows, total = [], 0.0
+    print(f'pre-pass model {build_questions.model()}, effort {build_questions.effort()}\n')
+    for case in cases:
+        request = {'answers': case.get('answers') or {}, 'pastedText': case.get('pastedText') or '',
+                   'webSearch': bool(case.get('webSearch'))}
+        if case.get('revises'):
+            request.update(description=case['note'], revise={'packageId': 'eval_method', 'note': case['note']})
+        else:
+            request['description'] = case['description']
+        started = time.monotonic()
+        answer = build_questions.ask(request, package_builder.answers_of(request), [])
+        usage = answer.pop('usage', {})
+        spent = build_questions.cost_usd(usage)
+        total += spent
+        asked = [q['id'] for q in answer['questions']]
+        known = [k['id'] for k in answer['known']]
+        missed = [f'did not ask {i}' for i in case.get('asks') or [] if i not in asked] \
+            + [f'did not see {i} as known' for i in case.get('knows') or [] if i not in known] \
+            + (['asked something of a request that is no method'] if case.get('asks') == [] and asked else [])
+        print(f"{case['id']:<16} {answer['source']:<6} asks {len(asked)}  known {len(known)}  assumed {len(answer['assumed'])}"
+              f"  {round(time.monotonic() - started):>3}s  ${spent:.3f}" + (f"   ← {'; '.join(missed)}" if missed else ''))
+        for k in answer['known']:
+            print(f"{'':<18}known   {k['id']}: {k['text']}")
+        for q in answer['questions']:
+            print(f"{'':<18}asks    {q['id']}: {q['question']}")
+            for o in q['options']:
+                print(f"{'':<26}- {o['label']} — {o['description']}")
+        rows.append({'case': case['id'], **answer, 'usage': usage, 'cost_usd': spent, 'missed': missed})
+    with open(os.path.join(out_dir, 'questions.json'), 'w', encoding='utf-8') as fh:
+        json.dump({'model': build_questions.model(), 'effort': build_questions.effort(), 'cases': rows,
+                   'cost_usd': round(total, 3)}, fh, indent=1, ensure_ascii=False)
+    fell_back = sum(1 for r in rows if r['source'] != 'model')
+    print(f"\n{len(rows)} rounds; {fell_back} fell back to the list; ${total:.3f}; questions.json in {out_dir}")
+    return 0 if not fell_back else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--run', action='store_true', help='call the model (costs money)')
+    parser.add_argument('--questions', action='store_true',
+                        help='call only the question pre-pass on each case (costs cents) and print the rounds')
     parser.add_argument('--cases', help='comma-separated case ids (default: all)')
     parser.add_argument('--effort', help='low | medium | high | xhigh | max (default: the builder\'s)')
     parser.add_argument('--out', help='folder for the built packages and the report (default: a temp folder)')
@@ -96,6 +172,14 @@ def main() -> int:
         print(f'no such case: {", ".join(sorted(unknown))}')
         return 2
     cases = [c for c in CASES if c['id'] in wanted]
+    if args.questions:
+        if not os.environ.get('ANTHROPIC_API_KEY'):
+            print('ANTHROPIC_API_KEY is not set.')
+            return 2
+        os.environ.update({'SUPABASE_URL': '', 'DATABASE_URL': ''})
+        out_dir = args.out or tempfile.mkdtemp(prefix='builder-eval-out-')
+        os.makedirs(out_dir, exist_ok=True)
+        return run_questions([c for c in cases if not c.get('clarifications')], out_dir)
     if not args.run:
         print('Cases (nothing is run without --run; a run calls the model and costs money):\n')
         for c in cases:
@@ -111,7 +195,7 @@ def main() -> int:
         os.environ['PACKAGE_BUILDER_EFFORT'] = args.effort
     out_dir = args.out or tempfile.mkdtemp(prefix='builder-eval-out-')
     os.makedirs(out_dir, exist_ok=True)
-    from src import build_store, build_worker, package_builder, package_store
+    from src import build_questions, build_store, build_worker, package_builder, package_store
     athlete = 'eval-athlete'
     built: dict[str, str] = {}
     rows = []
@@ -120,6 +204,12 @@ def main() -> int:
         for case in cases:
             request = {'answers': case.get('answers') or {}, 'pastedText': case.get('pastedText') or '',
                        'webSearch': bool(case.get('webSearch'))}
+            if case.get('clarifications') or case.get('assumed'):      # as api._build_request keeps a round
+                asked, problem = build_questions.read_round(case)
+                if problem:
+                    print(f"{case['id']:<16} skipped: its round does not stand — {problem}")
+                    continue
+                request.update(asked)
             draft = None
             if case.get('revises'):
                 package_id = built.get(case['revises'])
@@ -164,6 +254,8 @@ def main() -> int:
             if row['status'] == 'done':
                 built[case['id']] = result['packageId']
                 print(f"{'':<16} {result.get('name')} — {result.get('summary')}")
+                if case.get('reads'):
+                    print(f"{'':<16} read for: {case['reads']}")
                 week = package_store.check(athlete, files, probe=package_builder.athlete_week(
                     package_builder.answers_of(request))).get('probe')
                 with open(os.path.join(folder, 'athlete_week.json'), 'w', encoding='utf-8') as fh:

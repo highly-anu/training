@@ -2158,7 +2158,8 @@ builder writes may leave no session unserved and no slot empty — the gate repo
 **warnings** (`package_gate._coverage_warnings`), the builder as problems. History is append-only
 and each completed turn is saved, so a restart resumes; budgets are `package_builder.LIMITS`. Tests
 script the model at `package_builder.MODEL_TURN` (`test_package_builder.py`); the real model is
-called only by `tools/eval_package_builder.py --run`, **which costs money — ask first**.
+called only by `tools/eval_package_builder.py --run` and `--questions` (the question pre-pass alone on each
+case, printed for reading), **which cost money — ask first**.
 **On the web the builder is part of the program builder** (`/program/new`): a Your methods group in
 the first step's philosophy list (`components/methods/YourMethods.tsx`), `/program/new/method`
 (describe, or `?revise=<id>`) and `/program/new/method/<build>` (progress, then the method) —
@@ -2197,6 +2198,7 @@ they build and draw the round between Describe and the build — web
 `SIMCTL_CHILD_TC_METHOD_QUESTIONS=1` beside `TC_METHOD_BUILDER=describe`) — with the pure half in
 `lib/methodBuild.ts` and `MethodBuildWords` (`roundAnswers`: an answer a question answered, as
 assumed everything else): change both. A round that cannot be had starts the build without one.
+Dev Lab ▸ Builds shows a build's round beside its request (`build_questions.for_report`).
 **What a build did is Dev Lab ▸ Builds** (`/dev?tab=builds`, `src/build_report.py`): read it
 after any change to the prompt, the spec or the budgets — the checks' problems by kind say what the
 model keeps getting wrong, the per-turn tokens (`usage.per_turn`) where the output goes.
