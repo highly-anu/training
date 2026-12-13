@@ -49,6 +49,8 @@ struct MethodDescribeView: View {
     @State private var isStarting = false
     @State private var refusal: String? = nil
     @State private var loadFailed = false
+    /// The questions the server asked of this description; the screen is pushed while it is set.
+    @State private var round: MethodQuestionRound? = nil
 
     private static let example = "For example: three strength days a week around squat, press and deadlift, "
         + "adding weight slowly, with two easy runs. Twelve weeks, an easier week every fourth."
@@ -99,6 +101,20 @@ struct MethodDescribeView: View {
         .navigationTitle(revises == nil ? "Your own method" : "Revise method")
         .navigationBarTitleDisplayMode(.inline)
         .task { if appState.methods == nil { await load() } }
+        .navigationDestination(item: $round) { asked in
+            MethodQuestionsView(round: asked, revises: revises != nil, isStarting: isStarting, refusal: refusal) { answers in
+                Task { await build(answers) }
+            }
+        }
+        #if DEBUG
+        .task {
+            // TC_METHOD_QUESTIONS=1 with TC_METHOD_BUILDER=describe: fill the form and ask.
+            guard ProcessInfo.processInfo.environment["TC_METHOD_QUESTIONS"] == "1", revises == nil, round == nil else { return }
+            if builder.methodDraft.description.isEmpty { builder.methodDraft.description = Self.example }
+            if appState.methods == nil { await load() }
+            await start()
+        }
+        #endif
     }
 
     private var form: some View {
@@ -172,7 +188,7 @@ struct MethodDescribeView: View {
             } label: {
                 Group {
                     if isStarting {
-                        ProgressView()
+                        ProgressView().accessibilityLabel(MethodBuildWords.roundReading)
                     } else {
                         Label(revises == nil ? "Build the method" : "Build the revision", systemImage: "sparkles")
                     }
@@ -197,20 +213,39 @@ struct MethodDescribeView: View {
         loadFailed = !(await appState.loadMethods())
     }
 
-    private func start() async {
-        tried = true
-        refusal = nil
-        guard problem == nil, unavailable == nil, let api = appState.api else { return }
-        isStarting = true
-        defer { isStarting = false }
-        let request = MethodBuildRequest(
+    private var request: MethodBuildRequest {
+        MethodBuildRequest(
             text: revises == nil ? builder.methodDraft.description : note,
             pastedText: builder.methodDraft.pastedText, webSearch: builder.methodDraft.webSearch,
             answers: .init(days: builder.constraints.daysPerWeek, minutes: builder.constraints.sessionTimeMinutes,
                            level: builder.constraints.trainingLevel, equipment: builder.constraints.equipment),
             revises: revises)
+    }
+
+    /// Ask what the description leaves open first; with nothing to ask, or no
+    /// answer, the build starts. A round never stops a build.
+    private func start() async {
+        tried = true
+        refusal = nil
+        guard problem == nil, unavailable == nil, let api = appState.api, !isStarting else { return }
+        isStarting = true
+        let asked = await api.fetchMethodQuestions(request)
+        isStarting = false
+        if let asked, !asked.questions.isEmpty {
+            round = asked
+        } else {
+            await build(asked.map { MethodRoundAnswers(assumed: $0.assumed.map(\.id)) })
+        }
+    }
+
+    /// Start the build, with the round's answers when there was one.
+    private func build(_ answers: MethodRoundAnswers?) async {
+        refusal = nil
+        guard let api = appState.api, !isStarting else { return }
+        isStarting = true
+        defer { isStarting = false }
         do {
-            switch try await api.startMethodBuild(request) {
+            switch try await api.startMethodBuild(request.with(answers)) {
             case .build(let build):
                 AppHaptics.light()
                 await appState.loadMethods()
@@ -220,6 +255,135 @@ struct MethodDescribeView: View {
             }
         } catch {
             refusal = "The build could not be started. Check the connection and try again."
+        }
+    }
+}
+
+// MARK: - The question round
+
+/// The questions the server asks between the description and the build
+/// (roadmap 21.13, design-system §6.60): a section a question — its options as
+/// chosen rows, a line of the athlete's own words, and what is assumed when it
+/// is left alone. Every question may be skipped.
+struct MethodQuestionsView: View {
+    let round: MethodQuestionRound
+    let revises: Bool
+    let isStarting: Bool
+    let refusal: String?
+    let onBuild: (MethodRoundAnswers) -> Void
+
+    @State private var picks: [String: MethodQuestionPick] = [:]
+    @State private var tried = false
+
+    private var answered: Int { round.questions.filter { picks[$0.id]?.isAnswered ?? false }.count }
+    private var blocked: Bool { round.questions.contains { MethodBuildWords.pickProblem($0, picks[$0.id]) != nil } }
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(round.known) { known in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(known.header).font(.caption).foregroundStyle(.secondary)
+                        Text(known.text).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } header: {
+                if !round.known.isEmpty { Text(MethodBuildWords.roundKnown) }
+            } footer: {
+                if round.known.isEmpty { Text(MethodBuildWords.roundLead) }
+            }
+
+            ForEach(round.questions) { question in
+                section(question)
+            }
+
+            if let refusal {
+                Section {
+                    Label(refusal, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(AppColor.destructive)
+                }
+            }
+        }
+        .navigationTitle(MethodBuildWords.roundTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .appActionBar {
+            VStack(spacing: AppMetrics.gapSmall) {
+                Button {
+                    tried = true
+                    if !blocked { onBuild(MethodBuildWords.roundAnswers(round, picks: picks)) }
+                } label: {
+                    Group {
+                        if isStarting {
+                            ProgressView()
+                        } else {
+                            Label(revises ? "Build the revision" : MethodBuildWords.roundBuild, systemImage: "sparkles")
+                        }
+                    }
+                    .fontWeight(.semibold)
+                    .frame(maxWidth: .infinity)
+                }
+                .appButton(.primary)
+                .disabled(isStarting || answered == 0)
+
+                Button(MethodBuildWords.roundSkip) {
+                    onBuild(MethodBuildWords.roundAnswers(round, picks: picks, skip: true))
+                }
+                .frame(maxWidth: .infinity)
+                .appButton(.secondary)
+                .disabled(isStarting)
+            }
+        }
+    }
+
+    private func section(_ question: MethodQuestionRound.Question) -> some View {
+        let pick = picks[question.id]
+        let chosen = pick?.choices ?? []
+        let wanted = MethodBuildWords.needsText(question, pick)
+        let problem = tried ? MethodBuildWords.pickProblem(question, pick) : nil
+        return Section {
+            Text(question.question)
+                .fontWeight(.semibold)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(question.options) { option in
+                let isChosen = chosen.contains(option.id)
+                Button {
+                    picks[question.id] = MethodBuildWords.pick(picks[question.id], pressing: option.id, in: question)
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: AppMetrics.gapMedium) {
+                        Image(systemName: question.multi ? (isChosen ? "checkmark.square.fill" : "square")
+                                                         : (isChosen ? "checkmark.circle.fill" : "circle"))
+                            .foregroundStyle(isChosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(option.label)
+                                .foregroundStyle(.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(option.description).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)        // a row of the list, not a tinted link: only the mark takes the tint
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
+                .choiceDimmed(!question.multi && !chosen.isEmpty && !isChosen)
+            }
+            AppLongTextField(prompt: wanted ? MethodBuildWords.roundOwnNeeded : "\(MethodBuildWords.roundOwn) (optional)",
+                             text: Binding(get: { picks[question.id]?.text ?? "" },
+                                           set: { picks[question.id, default: MethodQuestionPick()].text = $0 }),
+                             lines: 1...4,
+                             label: "\(question.header): \(wanted ? MethodBuildWords.roundOwnNeeded : MethodBuildWords.roundOwn)")
+        } header: {
+            Text(question.header)
+        } footer: {
+            if let problem {
+                Text(problem).foregroundStyle(AppColor.destructive)
+            } else if !(pick?.isAnswered ?? false) {
+                Text(MethodBuildWords.roundAssumedLead + question.assumed)
+            }
         }
     }
 }

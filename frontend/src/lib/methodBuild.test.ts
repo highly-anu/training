@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import recorded from '@/mocks/fixtures/methods.json'
-import type { MethodBuild, MethodsAnswer } from '@/api/methods'
+import asked from '@/mocks/fixtures/method-questions.json'
+import type { MethodBuild, MethodsAnswer, QuestionRound } from '@/api/methods'
 import {
-  BUILD_STEPS, DESCRIPTION_LENGTH, buildHeadline, buildRequest, deleteRefusal, startRefusal, stepIndex, textProblem,
-  unavailableReason,
+  ANSWER_MAX, BUILD_STEPS, DESCRIPTION_LENGTH, buildHeadline, buildRequest, deleteRefusal, isAnswered, needsText, pickProblem,
+  roundAnswers, startRefusal, stepIndex, textProblem, unavailableReason, withChoice,
 } from './methodBuild'
 
 const running = recorded.running.build as unknown as MethodBuild
@@ -57,6 +58,63 @@ describe('the describe form', () => {
   it('sends a revision as the method and the note', () => {
     expect(buildRequest(form, 'u1_mine')).toEqual({ revise: { packageId: 'u1_mine', note: 'Three strength days and two runs.' },
       answers: form.answers, webSearch: true })
+  })
+})
+
+describe('the question round', () => {
+  const round = asked.model as unknown as QuestionRound
+  const [loads, source, nearest] = round.questions
+  const goal = (asked.list as unknown as QuestionRound).questions[0]
+
+  it('is recorded as the server answers it, and as a build takes it', () => {
+    expect(Object.keys(round).sort()).toEqual(['assumed', 'known', 'questions', 'source'])
+    expect(loads.options[0].needsText).toBe(true)
+    expect(nearest.freeOptions).toBe(true)
+    expect(asked.request.clarifications[0]).toEqual({ id: 'progression', choices: ['earned'] })
+  })
+
+  it('takes one choice, or several where the question does', () => {
+    const one = withChoice(loads, undefined, 'conservative')
+    expect(one.choices).toEqual(['conservative'])
+    expect(withChoice(loads, one, 'typed').choices).toEqual(['typed'])
+    expect(withChoice(loads, one, 'conservative').choices).toEqual([])              // pressed again: unpicked
+    const two = withChoice(goal, withChoice(goal, undefined, 'size'), 'strength')
+    expect(two.choices).toEqual(['strength', 'size'])                               // in the question's order
+    expect(withChoice(goal, two, 'size').choices).toEqual(['strength'])
+  })
+
+  it('holds an answer that needs a line, and one too long', () => {
+    expect(pickProblem(loads, undefined)).toBeNull()
+    expect(needsText(loads, { choices: ['typed'], text: '' })).toBe(true)
+    expect(pickProblem(loads, { choices: ['typed'], text: ' ' })).toMatch(/Type a line/)
+    expect(pickProblem(loads, { choices: ['typed'], text: 'squat 80' })).toBeNull()
+    expect(pickProblem(loads, { choices: [], text: 'x'.repeat(ANSWER_MAX + 1) })).toMatch(/at most 600/)
+    expect(isAnswered({ choices: [], text: '  ' })).toBe(false)
+    expect(isAnswered({ choices: [], text: 'my own way' })).toBe(true)
+  })
+
+  it('sends what was answered and assumes the rest', () => {
+    const picks = {
+      [loads.id]: { choices: ['typed'], text: ' squat 80 ' },
+      [nearest.id]: { choices: ['a'], text: '' },
+    }
+    expect(roundAnswers(round, picks)).toEqual({
+      clarifications: [
+        { id: loads.id, choices: ['typed'], text: 'squat 80' },
+        { id: nearest.id, choices: [], said: `${nearest.options[0].label}. ${nearest.options[0].description}` },
+      ],
+      assumed: [...round.assumed.map((a) => a.id), source.id],
+    })
+    expect(roundAnswers(round, picks, true)).toEqual({
+      clarifications: [], assumed: [...round.assumed.map((a) => a.id), ...round.questions.map((q) => q.id)] })
+  })
+
+  it('rides in the build request only when there is something to say', () => {
+    const form = { description: 'Three strength days and two runs.', pastedText: '', webSearch: false, answers: { days: 3 } }
+    expect(buildRequest(form, null, { clarifications: [], assumed: [] })).toEqual(buildRequest(form))
+    expect(buildRequest(form, null, { clarifications: [{ id: 'goal', choices: ['size'] }], assumed: ['length'] }))
+      .toMatchObject({ clarifications: [{ id: 'goal', choices: ['size'] }], assumed: ['length'] })
+    expect(buildRequest(form, 'u1_mine', { assumed: ['length'] })).toMatchObject({ revise: { packageId: 'u1_mine' }, assumed: ['length'] })
   })
 })
 

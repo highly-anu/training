@@ -2789,6 +2789,11 @@ def _build_request(body: dict) -> tuple[dict | None, str | None]:
     revise = body.get('revise')
     out = {'answers': {k: answers[k] for k in ('days', 'minutes', 'level', 'equipment') if k in answers},
            'pastedText': pasted, 'webSearch': bool(body.get('webSearch'))}
+    from src import build_questions
+    asked, problem = build_questions.read_round(body)      # the question round's answers (roadmap 21.13)
+    if problem:
+        return None, problem
+    out.update(asked)
     if revise is not None:
         note = (revise.get('note') or '').strip() if isinstance(revise, dict) else ''
         if not isinstance(revise, dict) or not isinstance(revise.get('packageId'), str):
@@ -2800,6 +2805,63 @@ def _build_request(body: dict) -> tuple[dict | None, str | None]:
     if not _BUILD_DESCRIPTION[0] <= len(description) <= _BUILD_DESCRIPTION[1]:
         return None, f'the description is {_BUILD_DESCRIPTION[0]} to {_BUILD_DESCRIPTION[1]} characters'
     return {**out, 'description': description}, None
+
+
+def _profile_injury_flags(user_id: str) -> list[str]:
+    """The injury flags on the athlete's profile that the commons know."""
+    try:
+        from src.db import get_user_profile
+        flags = (get_user_profile(user_id) or {}).get('injuryFlags') or []
+    except Exception as e:
+        app.logger.warning('method build: the profile could not be read for its injuries: %s', e)
+        return []
+    known = loader.load_injury_flags()
+    return [f for f in flags if isinstance(f, str) and f in known][:20]
+
+
+_ASKING: set = set()             # athletes with a question round in flight (one process: see CLAUDE.md)
+_ASKED: dict = {}                # (athlete, their day) → pre-passes asked of the model that day
+_ASKING_LOCK = threading.Lock()
+
+
+@app.post('/api/methods/questions')
+@require_auth
+@require_builder
+def method_questions():
+    """What to ask the athlete before a build (roadmap 21.13,
+    src/build_questions.py): the body is a build request that has not been
+    sent — `{description, answers, pastedText?, webSearch?}` or `{revise}`.
+    Answers `{questions: [{id, header, question, options: [{id, label,
+    description, needsText?}], multi, assumed}], known, assumed, source}`;
+    `source` is `model` when a pre-pass read the description, `list` when the
+    list's own words are asked (no model key, the day's pre-passes used, the
+    pre-pass failed). Stores nothing and never counts as a build. 422 a body
+    that is not a build request; 429 `busy` while the athlete's last is in
+    flight."""
+    from src import build_questions, package_builder
+    request_body, problem = _build_request(request.get_json(silent=True) or {})
+    if problem:
+        return jsonify({'error': 'invalid', 'detail': problem}), 422
+    user_id = g.user_id
+    answers = package_builder.answers_of(request_body)
+    injuries = package_builder.injury_names(_profile_injury_flags(user_id))
+    day = (user_id, _user_today(user_id))
+    with _ASKING_LOCK:
+        if user_id in _ASKING:
+            return jsonify({'error': 'busy', 'detail': 'Your last description is still being read.'}), 429
+        use_model = bool(os.environ.get('ANTHROPIC_API_KEY')) and _ASKED.get(day, 0) < build_questions.daily_limit()
+        if use_model:
+            for key in [k for k in _ASKED if k[1] != day[1]]:
+                del _ASKED[key]
+            _ASKED[day] = _ASKED.get(day, 0) + 1
+        _ASKING.add(user_id)
+    try:
+        answer = build_questions.ask(request_body, answers, injuries, use_model=use_model)
+    finally:
+        with _ASKING_LOCK:
+            _ASKING.discard(user_id)
+    answer.pop('usage', None)
+    return jsonify(answer), 200
 
 
 @app.post('/api/methods/builds')
@@ -2821,6 +2883,9 @@ def start_method_build():
     request_body, problem = _build_request(request.get_json(silent=True) or {})
     if problem:
         return jsonify({'error': 'invalid', 'detail': problem}), 422
+    injuries = _profile_injury_flags(g.user_id)      # the profile's, never the body's
+    if injuries:
+        request_body['answers']['injuries'] = injuries
     try:
         running = build_store.active(g.user_id)
         if running:
