@@ -9,7 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Collapse } from '@/components/motion/Collapse'
 import { FailedState } from '@/components/shared/states/FailedState'
 import { LoadingState } from '@/components/shared/states/LoadingState'
-import { useMethods, useStartBuild } from '@/api/methods'
+import { useBuildQuestions, useMethods, useStartBuild, type QuestionRound, type RoundAnswers } from '@/api/methods'
+import { MethodQuestions } from './MethodQuestions'
 import { useProfileStore } from '@/store/profileStore'
 import { useBuilderStore } from '@/store/builderStore'
 import { useMethodDraft } from '@/store/methodDraftStore'
@@ -17,7 +18,8 @@ import { TRAINING_LEVELS, TRAINING_LEVEL_LABELS } from '@/lib/gen/clientVocab'
 import { equipmentLabel } from '@/lib/equipment'
 import { cn } from '@/lib/utils'
 import {
-  DESCRIPTION_LENGTH, MINUTES, NOTE_LENGTH, PASTED_MAX, buildRequest, startRefusal, textProblem, unavailableReason,
+  DESCRIPTION_LENGTH, MINUTES, NOTE_LENGTH, PASTED_MAX, ROUND_WORDS, buildRequest, startRefusal, textProblem,
+  unavailableReason,
 } from '@/lib/methodBuild'
 
 const SECTION = 'text-[10px] uppercase tracking-widest text-muted-foreground/60 font-medium'
@@ -33,6 +35,8 @@ export function DescribeMethod({ revises }: { revises: string | null }) {
   const navigate = useNavigate()
   const { data: methods, isLoading, error, refetch } = useMethods()
   const start = useStartBuild()
+  const questions = useBuildQuestions()
+  const [round, setRound] = useState<QuestionRound | null>(null)
   const draft = useMethodDraft()
   const profileLevel = useProfileStore((s) => s.trainingLevel)
   const equipment = useProfileStore((s) => s.equipment)
@@ -64,18 +68,44 @@ export function DescribeMethod({ revises }: { revises: string | null }) {
     return <FailedState title="That method is no longer among yours" error={new Error('Pick one of your methods in the program builder.')} />
   }
 
-  function submit() {
-    setTried(true)
-    if (problem || unavailable) return
-    const form = { description, pastedText, webSearch, answers: { days, minutes, level, equipment } }
-    if (!revises) draft.keep({ description, pastedText, webSearch })
-    start.mutate(buildRequest(form, revises), {
+  const form = { description, pastedText, webSearch, answers: { days, minutes, level, equipment } }
+
+  /** Start the build, with the round's answers when there was one. */
+  function build(asked?: RoundAnswers) {
+    start.mutate(buildRequest(form, revises, asked), {
       onSuccess: (build) => navigate(`/program/new/method/${encodeURIComponent(build.id)}`),
       onError: (e) => {
         const running = startRefusal(e).running
         if (running) navigate(`/program/new/method/${encodeURIComponent(running.id)}`)
       },
     })
+  }
+
+  /** Ask what the description leaves open first; with nothing to ask, or no answer, the build starts. */
+  function submit() {
+    setTried(true)
+    if (problem || unavailable) return
+    if (!revises) draft.keep({ description, pastedText, webSearch })
+    questions.mutate(buildRequest(form, revises), {
+      onSuccess: (asked) => {
+        if (asked?.questions?.length) setRound(asked)
+        else build({ assumed: (asked?.assumed ?? []).map((a) => a.id) })
+      },
+      onError: () => build(),      // a round never stops a build
+    })
+  }
+
+  if (round) {
+    return (
+      <MethodQuestions
+        round={round}
+        revises={!!revises}
+        pending={start.isPending}
+        problem={refusal && !refusal.running ? refusal.message : null}
+        onBuild={build}
+        onBack={() => { start.reset(); setRound(null) }}
+      />
+    )
   }
 
   return (
@@ -185,11 +215,11 @@ export function DescribeMethod({ revises }: { revises: string | null }) {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[11px] text-muted-foreground">
-          Takes a few minutes. {methods.limits.remaining} of {methods.limits.daily} builds left today.
+          {questions.isPending ? `${ROUND_WORDS.reading}.` : 'Takes a few minutes.'} {methods.limits.remaining} of {methods.limits.daily} builds left today.
         </p>
         <div className="flex gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => navigate('/program/new')}>Cancel</Button>
-          <Button type="submit" size="sm" loading={start.isPending} disabled={!!unavailable} className="gap-1.5">
+          <Button type="submit" size="sm" loading={questions.isPending || start.isPending} disabled={!!unavailable} className="gap-1.5">
             <Sparkles className="size-4" /> {revises ? 'Build the revision' : 'Build the method'}
           </Button>
         </div>

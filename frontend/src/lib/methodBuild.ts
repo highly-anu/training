@@ -1,4 +1,6 @@
-import type { BuildAnswers, BuildRequest, MethodBuild, MethodsAnswer } from '@/api/methods'
+import type {
+  BuildAnswers, BuildQuestion, BuildRequest, Clarification, MethodBuild, MethodsAnswer, QuestionRound, RoundAnswers,
+} from '@/api/methods'
 
 /**
  * The words of the method builder (docs/roadmap.md 21.4): what a build is
@@ -68,10 +70,16 @@ export interface DescribeForm {
   answers: BuildAnswers
 }
 
-/** The request for a new method, or for a revision of `revises`. */
-export function buildRequest(form: DescribeForm, revises?: string | null): BuildRequest {
+/** The request for a new method, or for a revision of `revises`, with the question round's answers when there was one. */
+export function buildRequest(form: DescribeForm, revises?: string | null, round?: RoundAnswers | null): BuildRequest {
+  const asked: RoundAnswers = {
+    ...(round?.clarifications?.length ? { clarifications: round.clarifications } : {}),
+    ...(round?.assumed?.length ? { assumed: round.assumed } : {}),
+  }
   if (revises) {
-    return { revise: { packageId: revises, note: form.description.trim() }, answers: form.answers, webSearch: form.webSearch }
+    return {
+      revise: { packageId: revises, note: form.description.trim() }, answers: form.answers, webSearch: form.webSearch, ...asked,
+    }
   }
   const pasted = form.pastedText.trim()
   return {
@@ -79,7 +87,83 @@ export function buildRequest(form: DescribeForm, revises?: string | null): Build
     answers: form.answers,
     ...(pasted ? { pastedText: pasted } : {}),
     webSearch: form.webSearch,
+    ...asked,
   }
+}
+
+// ── The question round (roadmap 21.13) ───────────────────────────────────────
+// The phone's copy is MethodBuildWords (MethodModels.swift): change both.
+
+export const ANSWER_MAX = 600
+
+/** What the athlete has picked and typed for one question. */
+export interface QuestionPick { choices: string[]; text: string }
+export type Picks = Record<string, QuestionPick>
+
+export const ROUND_WORDS = {
+  title: 'A few questions first',
+  lead: 'Your answers decide how the method is written. Skip any of them and the method says what it assumed.',
+  known: 'Already clear from what you wrote',
+  assumedLead: 'If you leave this: ',
+  own: 'Or in your own words',
+  ownNeeded: 'Type it here',
+  build: 'Build with these',
+  skip: 'Skip, use the defaults',
+  back: 'Back to the description',
+  reading: 'Reading your description',
+} as const
+
+/** A question's pick with one option pressed: one choice, or several where the question takes them. */
+export function withChoice(question: BuildQuestion, pick: QuestionPick | undefined, optionId: string): QuestionPick {
+  const current = pick ?? { choices: [], text: '' }
+  if (!question.multi) return { ...current, choices: current.choices[0] === optionId ? [] : [optionId] }
+  return {
+    ...current,
+    choices: current.choices.includes(optionId)
+      ? current.choices.filter((c) => c !== optionId)
+      : question.options.filter((o) => o.id === optionId || current.choices.includes(o.id)).map((o) => o.id),
+  }
+}
+
+/** Whether a question has an answer at all. */
+export function isAnswered(pick: QuestionPick | undefined): boolean {
+  return !!pick && (pick.choices.length > 0 || pick.text.trim().length > 0)
+}
+
+/** Whether the picked options ask for a typed line. */
+export function needsText(question: BuildQuestion, pick: QuestionPick | undefined): boolean {
+  return question.options.some((o) => o.needsText && pick?.choices.includes(o.id))
+}
+
+/** Why a question's answer cannot be sent as it stands, or null. An unanswered question is not a problem. */
+export function pickProblem(question: BuildQuestion, pick: QuestionPick | undefined): string | null {
+  if (!pick) return null
+  if (pick.text.length > ANSWER_MAX) return `Shorten it: an answer takes at most ${ANSWER_MAX} characters.`
+  if (needsText(question, pick) && !pick.text.trim()) return 'Type a line for that choice, or pick another.'
+  return null
+}
+
+/**
+ * The round as a build carries it: an answer for each question answered, and
+ * as assumed everything the server assumed plus every question left alone.
+ * `skip` leaves them all alone.
+ */
+export function roundAnswers(round: QuestionRound, picks: Picks, skip = false): RoundAnswers {
+  const clarifications: Clarification[] = []
+  const left: string[] = []
+  for (const q of round.questions) {
+    const pick = picks[q.id]
+    if (skip || !isAnswered(pick)) { left.push(q.id); continue }
+    const text = pick.text.trim()
+    const chosen = q.options.filter((o) => pick.choices.includes(o.id))
+    clarifications.push({
+      id: q.id,
+      choices: q.freeOptions ? [] : chosen.map((o) => o.id),
+      ...(text ? { text } : {}),
+      ...(q.freeOptions && chosen[0] ? { said: `${chosen[0].label}. ${chosen[0].description}` } : {}),
+    })
+  }
+  return { clarifications, assumed: [...round.assumed.map((a) => a.id), ...left] }
 }
 
 interface Refusal { status?: number; body?: { error?: string; detail?: string; build?: MethodBuild }; message?: string }

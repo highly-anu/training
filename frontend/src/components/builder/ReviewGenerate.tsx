@@ -1,4 +1,5 @@
 import { ErrorBanner } from '@/components/shared/ErrorBanner'
+import { OptionList } from '@/components/shared/OptionList'
 import { useMemo } from 'react'
 import { Wand2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -355,20 +356,19 @@ export function ReviewGenerate() {
           {(requirements.options ?? []).map((opt) => {
             const chosen = constraints.contract_options?.[opt.id] ?? opt.default
             return (
-              <fieldset key={opt.id} className="space-y-1 pt-1">
-                <legend className="text-muted-foreground">{opt.label}</legend>
-                {opt.choices.map((c) => (
-                  <label key={c.id} className="flex items-start gap-2">
-                    <input type="radio" name={`option-${opt.id}`} className="mt-1" checked={chosen === c.id}
-                      onChange={() => useBuilderStore.getState().updateConstraints({
-                        contract_options: { ...(constraints.contract_options ?? {}), [opt.id]: c.id } })} />
-                    <span>
-                      {c.label}{c.id === opt.default && <span className="text-muted-foreground"> (default)</span>}
-                      {c.description && <span className="block text-xs text-muted-foreground">{c.description}</span>}
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
+              <OptionList
+                key={opt.id}
+                name={`option-${opt.id}`}
+                legend={opt.label}
+                options={opt.choices.map((c) => ({ ...c, note: c.id === opt.default ? '(default)' : undefined }))}
+                chosen={[chosen]}
+                onPick={(id) => {
+                  if (id !== chosen) {
+                    useBuilderStore.getState().updateConstraints({
+                      contract_options: { ...(constraints.contract_options ?? {}), [opt.id]: id } })
+                  }
+                }}
+              />
             )
           })}
           {(requirements.starting_loads?.length ?? 0) > 0 && (

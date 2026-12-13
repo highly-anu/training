@@ -53,9 +53,38 @@ export interface MethodsAnswer {
 
 export interface BuildAnswers { days?: number; minutes?: number; level?: string; equipment?: string[] }
 
+/** One answer of the question round (roadmap 21.13): the options chosen, the athlete's own line, and — for a
+ *  question whose options were written for this method — what the chosen one said. */
+export interface Clarification { id: string; choices: string[]; text?: string; said?: string }
+
+/** The round's answers, as a build carries them. */
+export interface RoundAnswers { clarifications?: Clarification[]; assumed?: string[] }
+
 export type BuildRequest =
-  | { description: string; answers: BuildAnswers; pastedText?: string; webSearch?: boolean }
-  | { revise: { packageId: string; note: string }; answers?: BuildAnswers; webSearch?: boolean }
+  | ({ description: string; answers: BuildAnswers; pastedText?: string; webSearch?: boolean } & RoundAnswers)
+  | ({ revise: { packageId: string; note: string }; answers?: BuildAnswers; webSearch?: boolean } & RoundAnswers)
+
+export interface QuestionOption { id: string; label: string; description: string; needsText?: boolean }
+
+export interface BuildQuestion {
+  id: string
+  header: string
+  question: string
+  options: QuestionOption[]
+  multi: boolean
+  /** What the builder does when this is left unanswered. */
+  assumed: string
+  /** The options were written for this method: the chosen one's words go back as `said`. */
+  freeOptions?: boolean
+}
+
+/** What to ask before a build (`POST /methods/questions`): every word is the server's. */
+export interface QuestionRound {
+  questions: BuildQuestion[]
+  known: { id: string; header: string; text: string }[]
+  assumed: { id: string; header: string; text: string }[]
+  source: 'model' | 'list'
+}
 
 export const isOpen = (build: Pick<MethodBuild, 'status'> | null | undefined): boolean =>
   build?.status === 'queued' || build?.status === 'running'
@@ -102,6 +131,14 @@ export function useStartBuild() {
     mutationFn: async (body: BuildRequest) =>
       ((await apiClient.post('/methods/builds', body)) as unknown as { build: MethodBuild }).build,
     onSettled: () => client.invalidateQueries({ queryKey: queryKeys.methods.all }),
+  })
+}
+
+/** The round for a build request that has not been sent. Stores nothing on the server. */
+export function useBuildQuestions() {
+  return useMutation({
+    mutationFn: async (body: BuildRequest) =>
+      (await apiClient.post('/methods/questions', body)) as unknown as QuestionRound,
   })
 }
 

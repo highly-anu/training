@@ -57,7 +57,7 @@ deferred is under *Later*.
 | 18 | Phone design and interaction uplift: the foundation (1.35), states (1.36), iOS 26 chrome (1.37), discoverable actions (1.38), the screen passes (1.39), motion (1.40) and accessibility with the system surfaces (1.41) are in (*IA*) | P2 | L | iOS |
 | 19 | Web design and interaction uplift: the phone's design language on the web, each rule in one module and held by a test — the foundation, states, feedback, motion, actions and keyboard, colour and accessibility, the page passes and the review fixes are in (*IA*) | P2 | L | web |
 | 20 | LLM package builder — the foundation: all twelve steps are in (the gate, the overlay, storage, per-athlete reference routes, package vocabulary, the spec, the trace and the Dev Lab). Left: the phone reading a package's vocabulary, migration 013 on production, the builder itself | P1 | L | engine, API, web, content |
-| 21 | LLM package builder: an athlete describes a method and gets one to build a program from, on the web and the phone — dev role first. The gate (21.1), the durable job (21.2), the model loop (21.3), the web's screens (21.4), the phone's vocabulary (21.5) and its screens (21.6) are in; and the Dev Lab's builds view (21.7) are in; the eval against the real model and the production steps are open; a question round before the build is planned (21.13) | P1 | L | API, web, iOS, watch |
+| 21 | LLM package builder: an athlete describes a method and gets one to build a program from, on the web and the phone — dev role first. The gate (21.1), the durable job (21.2), the model loop (21.3), the web's screens (21.4), the phone's vocabulary (21.5) and its screens (21.6) are in; and the Dev Lab's builds view (21.7) are in; the eval against the real model and the production steps are open; a question round before the build is in on the server and both clients (21.13) | P1 | L | API, web, iOS, watch |
 | 22 | Pre-workout briefing: before a session, today's numbers beside the earlier times the same session was done, its place in the cycle and one suggestion — declared by the package (`briefing.yaml`), built on the server. The server and Wildman's file (22.1) the phone's screen (22.2), the web's block (22.3) and the reading of every package's default (22.4) are in | P2 | M | engine, API, iOS, web, content |
 | 23 | Levels: every package from novice to elite — all eleven done 2026-11-08; what is left is listed under Open | P2 | S | engine, content |
 | 24 | Manual builder: an athlete composes sessions, then a track, from existing exercises — in the Dev Lab first. A slot's own weight and steps (24.1), the server's session library (24.2) and the web's session builder (24.3), the program builder (24.4), earned progression (24.5) and workout forms with rounds of blocks (24.6, the clients' half to come) are in; what is left is listed under Still to do | P1 | L | engine, API, web |
@@ -2267,7 +2267,7 @@ Training contracts are refused. Not planned: push notifications. Sharing a metho
   spec is generated). Whether the model writes better for it is the eval's question (21.8).
 
 - **21.13 What the builder must know, asked before it builds (M).** *Planned 2026-12-13;
-  nothing built.* The form sends four answers (days, minutes, level, equipment:
+  the server and both clients are in (steps a–d, `feat/build-questions`); the eval and the Dev Lab's report are open.* The form sends four answers (days, minutes, level, equipment:
   `package_builder.answers_of` knows no other key and `api._build_request` drops the rest)
   and the instructions say "where it is silent, make the ordinary choices a careful coach
   would". The goal, how loads move, whether days are fixed, how long it runs, the starting
@@ -2335,7 +2335,23 @@ Training contracts are refused. Not planned: push notifications. Sharing a metho
   (design-system §6.60); (e) eval cases with a round and without (paid: the owner's
   go-ahead), and the round beside the request in Dev Lab ▸ Builds (`build_report`).
 
-  **For the owner.** Whether the pre-pass shares the builder's key and flag or has its own;
+  **Built (a, b).** As planned, with these choices: the pre-pass shares the builder's flag and
+  key and has its own model, effort and daily cap (`BUILD_QUESTIONS_MODEL`, `_EFFORT`,
+  `_DAILY_LIMIT`, 20 a day, counted in the process; past it the list asks). An option carries
+  `means` (the builder's words) and `forms` (the schema properties it names), and only those
+  reach the builder — a reworded label never does. `not_built`'s options are the pre-pass's
+  own, so the chosen one comes back as `said`. A clarification is `{id, choices, text?, said?}`.
+  The reply is not held to a JSON schema: one unknown id would have thrown away the round.
+  Not yet: the round in Dev Lab ▸ Builds' report (`build_report` shows the request without it).
+
+  **Built (c, d).** The web's `MethodQuestions` inside the describe page and the phone's
+  `MethodQuestionsView` pushed on the describe screen, both skipped when nothing is asked and
+  both starting the build without a round when the questions cannot be had. The track options'
+  fieldset became `components/shared/OptionList.tsx`. Seen on the phone in the simulator against
+  the list's own questions; the web's screen is held by component tests and was not driven in a
+  browser. Neither was seen with a real pre-pass's questions (step e).
+
+  **For the owner.** Whether the pre-pass keeps the builder's key and flag or gets its own;
   whether typed working weights are kept on the profile for the next method. Later: the
   builder asking in the middle of a build.
 

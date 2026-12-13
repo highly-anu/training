@@ -335,6 +335,15 @@ final class APIClient {
         return MethodBuildWords.start(status: status, body: data)
     }
 
+    /// What to ask before a build (roadmap 21.13); nil when the round could not
+    /// be had, whatever the reason — the build then starts without one.
+    func fetchMethodQuestions(_ request: MethodBuildRequest) async -> MethodQuestionRound? {
+        guard let body = try? JSONEncoder().encode(request),
+              let (data, status) = try? await postForStatus("/methods/questions", body: body, timeout: 75),
+              (200..<300).contains(status) else { return nil }
+        return try? JSONDecoder().decode(MethodQuestionRound.self, from: data)
+    }
+
     /// How one build stands; nil when it is not the athlete's.
     func fetchMethodBuild(_ id: String) async throws -> MethodBuild? {
         let (data, status) = try await sendForStatus("GET", "/methods/builds/\(Self.segment(id))")

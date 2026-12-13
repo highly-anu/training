@@ -125,6 +125,9 @@ struct MethodBuildRequest: Encodable, Equatable {
     var pastedText: String?
     var webSearch: Bool
     var revise: Revision?
+    /// The question round's answers (roadmap 21.13); absent when there was none.
+    var clarifications: [MethodClarification]?
+    var assumed: [String]?
 
     /// The describe form as a request: a new method, or a revision of `revises`.
     init(text: String, pastedText: String, webSearch: Bool, answers: Answers, revises: String?) {
@@ -141,6 +144,74 @@ struct MethodBuildRequest: Encodable, Equatable {
     }
 }
 
+extension MethodBuildRequest {
+    /// The same request with the round's answers; nothing is added for an empty list.
+    func with(_ round: MethodRoundAnswers?) -> MethodBuildRequest {
+        var out = self
+        out.clarifications = (round?.clarifications.isEmpty ?? true) ? nil : round?.clarifications
+        out.assumed = (round?.assumed.isEmpty ?? true) ? nil : round?.assumed
+        return out
+    }
+}
+
+// MARK: - The question round (roadmap 21.13)
+
+/// What the server asks between the description and the build
+/// (`POST /api/methods/questions`): every word is the server's.
+struct MethodQuestionRound: Decodable, Hashable {
+    struct Option: Decodable, Hashable, Identifiable {
+        let id: String
+        let label: String
+        let description: String
+        /// The athlete must type a line with this choice.
+        var needsText: Bool?
+    }
+
+    struct Question: Decodable, Hashable, Identifiable {
+        let id: String
+        let header: String
+        let question: String
+        let options: [Option]
+        let multi: Bool
+        /// What the builder does when this is left unanswered.
+        let assumed: String
+        /// The options were written for this method: the chosen one's words go back as `said`.
+        var freeOptions: Bool?
+    }
+
+    struct Said: Decodable, Hashable, Identifiable {
+        let id: String
+        let header: String
+        let text: String
+    }
+
+    let questions: [Question]
+    let known: [Said]
+    let assumed: [Said]
+    var source: String?
+}
+
+/// One answer of the round, as a build carries it.
+struct MethodClarification: Encodable, Equatable {
+    let id: String
+    let choices: [String]
+    var text: String?
+    var said: String?
+}
+
+struct MethodRoundAnswers: Equatable {
+    var clarifications: [MethodClarification] = []
+    var assumed: [String] = []
+}
+
+/// What the athlete has picked and typed for one question.
+struct MethodQuestionPick: Equatable {
+    var choices: [String] = []
+    var text = ""
+
+    var isAnswered: Bool { !choices.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
 /// How a start ended: a build to watch, or why there is none.
 enum MethodBuildStart: Equatable {
     /// Queued, or the one already running (the screen goes to it either way).
@@ -155,6 +226,69 @@ enum MethodBuildWords {
     static let pastedMax = 60_000
     static let minutes = [20, 30, 45, 60, 75, 90, 120]
     static let days = Array(2...7)
+
+    // The question round. The web's copy is lib/methodBuild.ts: change both.
+    static let answerMax = 600
+    static let roundTitle = "A few questions first"
+    static let roundLead = "Your answers decide how the method is written. Skip any of them and the method says what it assumed."
+    static let roundKnown = "Already clear from what you wrote"
+    static let roundAssumedLead = "If you leave this: "
+    static let roundOwn = "Or in your own words"
+    static let roundOwnNeeded = "Type it here"
+    static let roundBuild = "Build with these"
+    static let roundSkip = "Skip, use the defaults"
+    static let roundReading = "Reading your description"
+
+    /// A question's pick with one option pressed: one choice, or several where the question takes them.
+    static func pick(_ pick: MethodQuestionPick?, pressing optionId: String,
+                     in question: MethodQuestionRound.Question) -> MethodQuestionPick {
+        var out = pick ?? MethodQuestionPick()
+        if !question.multi {
+            out.choices = out.choices.first == optionId ? [] : [optionId]
+        } else if out.choices.contains(optionId) {
+            out.choices.removeAll { $0 == optionId }
+        } else {
+            let chosen = Set(out.choices + [optionId])
+            out.choices = question.options.map(\.id).filter(chosen.contains)
+        }
+        return out
+    }
+
+    /// Whether the picked options ask for a typed line.
+    static func needsText(_ question: MethodQuestionRound.Question, _ pick: MethodQuestionPick?) -> Bool {
+        question.options.contains { $0.needsText == true && (pick?.choices.contains($0.id) ?? false) }
+    }
+
+    /// Why a question's answer cannot be sent as it stands, or nil. An unanswered question is not a problem.
+    static func pickProblem(_ question: MethodQuestionRound.Question, _ pick: MethodQuestionPick?) -> String? {
+        guard let pick else { return nil }
+        if pick.text.count > answerMax { return "Shorten it: an answer takes at most \(answerMax) characters." }
+        if needsText(question, pick), pick.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Type a line for that choice, or pick another."
+        }
+        return nil
+    }
+
+    /// The round as a build carries it: an answer for each question answered,
+    /// and as assumed everything the server assumed plus every question left
+    /// alone. `skip` leaves them all alone.
+    static func roundAnswers(_ round: MethodQuestionRound, picks: [String: MethodQuestionPick],
+                             skip: Bool = false) -> MethodRoundAnswers {
+        var out = MethodRoundAnswers(assumed: round.assumed.map(\.id))
+        for question in round.questions {
+            guard !skip, let pick = picks[question.id], pick.isAnswered else {
+                out.assumed.append(question.id)
+                continue
+            }
+            let text = pick.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let chosen = question.options.filter { pick.choices.contains($0.id) }
+            let free = question.freeOptions == true
+            out.clarifications.append(MethodClarification(
+                id: question.id, choices: free ? [] : chosen.map(\.id), text: text.isEmpty ? nil : text,
+                said: free ? chosen.first.map { "\($0.label). \($0.description)" } : nil))
+        }
+        return out
+    }
 
     /// The steps a build goes through, in order, as the athlete reads them.
     static let steps: [(stage: String, label: String)] = [

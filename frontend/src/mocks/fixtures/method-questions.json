@@ -1,0 +1,262 @@
+{
+  "model": {
+    "questions": [
+      {
+        "id": "start_loads",
+        "header": "Starting weights",
+        "question": "Where should your squat, bench and deadlift start?",
+        "options": [
+          {
+            "id": "typed",
+            "label": "I know my 5x5 weights",
+            "description": "Type them and week one starts just under.",
+            "needsText": true
+          },
+          {
+            "id": "conservative",
+            "label": "Start light",
+            "description": "Light for your level; the steps catch up."
+          }
+        ],
+        "multi": false,
+        "assumed": "Conservative weights for the athlete's level."
+      },
+      {
+        "id": "source",
+        "header": "Source",
+        "question": "How closely should it follow the classic program?",
+        "options": [
+          {
+            "id": "as_published",
+            "label": "As published",
+            "description": "The method's own week, exercises and progression, adapted only where needed."
+          },
+          {
+            "id": "my_version",
+            "label": "My version of it",
+            "description": "The method's ideas, fitted freely to my days and equipment."
+          }
+        ],
+        "multi": false,
+        "assumed": "The method as published, adapted where the athlete's days and equipment require."
+      },
+      {
+        "id": "not_built",
+        "header": "Nearest form",
+        "question": "A fourth set cannot be added week by week. Which is nearest?",
+        "options": [
+          {
+            "id": "a",
+            "label": "Grow the reps instead",
+            "description": "Reps climb at one weight, then the weight goes up."
+          },
+          {
+            "id": "b",
+            "label": "A new block per step",
+            "description": "Each block has one more set; the weights start again."
+          }
+        ],
+        "multi": false,
+        "assumed": "The nearest form the builder judges best, named in the summary.",
+        "freeOptions": true
+      }
+    ],
+    "known": [
+      {
+        "id": "limits",
+        "header": "Limits",
+        "text": "From your profile: Knee Meniscus Post-Op"
+      },
+      {
+        "id": "progression",
+        "header": "Progression",
+        "text": "I add weight when I get every rep"
+      },
+      {
+        "id": "week_shape",
+        "header": "Week",
+        "text": "Three days a week of squat, bench and deadlift"
+      }
+    ],
+    "assumed": [
+      {
+        "id": "goal",
+        "header": "Goal",
+        "text": "The goal the description suggests, said in the summary."
+      },
+      {
+        "id": "length",
+        "header": "Length",
+        "text": "One repeatable block, unless the description gives a length."
+      },
+      {
+        "id": "easier_weeks",
+        "header": "Easier weeks",
+        "text": "A lighter week every fourth week."
+      }
+    ],
+    "source": "model"
+  },
+  "list": {
+    "questions": [
+      {
+        "id": "goal",
+        "header": "Goal",
+        "question": "What should this method make you better at first?",
+        "options": [
+          {
+            "id": "strength",
+            "label": "Strength",
+            "description": "Heavier lifts lead the week; conditioning is kept short."
+          },
+          {
+            "id": "size",
+            "label": "Muscle size",
+            "description": "More sets in moderate rep ranges, with accessory work."
+          },
+          {
+            "id": "conditioning",
+            "label": "Conditioning",
+            "description": "Engine work leads; strength work supports it."
+          },
+          {
+            "id": "skill",
+            "label": "A skill or an event",
+            "description": "Built around one movement, sport or date you name.",
+            "needsText": true
+          }
+        ],
+        "multi": true,
+        "assumed": "The goal the description suggests, said in the summary."
+      },
+      {
+        "id": "progression",
+        "header": "Progression",
+        "question": "How should the weights go up?",
+        "options": [
+          {
+            "id": "weekly",
+            "label": "A step every week",
+            "description": "The plan adds weight or reps each week, whatever happened."
+          },
+          {
+            "id": "earned",
+            "label": "Only after a session I made",
+            "description": "A missed session repeats; the weight moves when the work was done."
+          },
+          {
+            "id": "feel",
+            "label": "By feel",
+            "description": "Loads are set by effort on the day, not a fixed number."
+          },
+          {
+            "id": "source",
+            "label": "As the method writes it",
+            "description": "Whatever the published method prescribes, as closely as the app can."
+          }
+        ],
+        "multi": false,
+        "assumed": "A step every week on the main lifts, with conservative steps."
+      },
+      {
+        "id": "week_shape",
+        "header": "Week",
+        "question": "How is your week laid out?",
+        "options": [
+          {
+            "id": "fixed_days",
+            "label": "Named workouts on set days",
+            "description": "The same workout on the same day each week, as written."
+          },
+          {
+            "id": "counts",
+            "label": "So many sessions of each kind",
+            "description": "The app places them on your days and spaces the hard ones."
+          }
+        ],
+        "multi": false,
+        "assumed": "The shape the description reads as; the scheduler when it names no days."
+      },
+      {
+        "id": "start_loads",
+        "header": "Starting weights",
+        "question": "Where should the main lifts start?",
+        "options": [
+          {
+            "id": "typed",
+            "label": "I know my working weights",
+            "description": "Type them (for example \"squat 80, bench 60\") and the plan starts there.",
+            "needsText": true
+          },
+          {
+            "id": "find",
+            "label": "Find them in week one",
+            "description": "The first week works up to a weight for the day; the plan follows."
+          },
+          {
+            "id": "conservative",
+            "label": "Start light",
+            "description": "Conservative weights for your level, to be raised by the steps."
+          }
+        ],
+        "multi": false,
+        "assumed": "Conservative weights for the athlete's level."
+      }
+    ],
+    "known": [],
+    "assumed": [
+      {
+        "id": "length",
+        "header": "Length",
+        "text": "One repeatable block, unless the description gives a length."
+      },
+      {
+        "id": "easier_weeks",
+        "header": "Easier weeks",
+        "text": "A lighter week every fourth week."
+      },
+      {
+        "id": "limits",
+        "header": "Limits",
+        "text": "Only what the athlete's profile already lists as injuries."
+      },
+      {
+        "id": "source",
+        "header": "Source",
+        "text": "The method as published, adapted where the athlete's days and equipment require."
+      },
+      {
+        "id": "not_built",
+        "header": "Nearest form",
+        "text": "The nearest form the builder judges best, named in the summary."
+      }
+    ],
+    "source": "list"
+  },
+  "request": {
+    "description": "Three days a week of squat, bench and deadlift, five sets of five. I add weight when I get every rep, and I want it in the style of a classic linear program.",
+    "answers": {
+      "days": 3,
+      "minutes": 60,
+      "level": "intermediate",
+      "equipment": [
+        "barbell",
+        "rack"
+      ],
+      "injuries": [
+        "from_the_body"
+      ]
+    },
+    "clarifications": [
+      {
+        "id": "progression",
+        "choices": [
+          "earned"
+        ]
+      }
+    ],
+    "assumed": [
+      "length"
+    ]
+  }
+}
