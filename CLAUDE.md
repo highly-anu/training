@@ -2146,10 +2146,10 @@ worker thread runs** (`package_builds`, `migrations/014`; `src/build_store.py`,
 heart, and a build whose worker died is claimed again — never keep a build's state in memory. It
 holds the one heavy slot (`src/heavy.py`) only around a gate check (`test_package_builds.py`).
 **The model loop is `src/package_builder.py`** (the worker's `BUILDER`): Claude Opus 5.5 through the
-Anthropic SDK, which is imported with the first build and never at startup (it adds ~40 MB to the
+Anthropic SDK, which is imported with the first build and never at startup (it adds ~70 MB to the
 worker — keep it out of module scope). The system prompt (instructions + `PACKAGE_SPEC.md` + the
 four core schemas) is the same bytes for every build and cached; what differs goes in the first
-user message. The model works through eight tools on a draft kept in the row; `check_package` is
+user message. The model works through nine tools on a draft kept in the row; `check_package` is
 the real gate plus the whole program generated as the athlete who asked (`athlete_program`: every
 week in lines, and `check_these` — a written load the prescription drops, a load that starts again
 at a new phase; the gates cannot tell a program that passes from one that is right), and a package the

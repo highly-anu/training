@@ -65,6 +65,7 @@ deferred is under *Later*.
 | 26 | Session screens: every warm-up, cool-down and clock a step on the phone and both watches — the server and the packages are in (2026-11-30); one iOS and one Connect IQ release are left | P1 | M | API, content, iOS, watch |
 | 29 | Temporary changes: equipment, injuries, days or session length for a period, the program staying the same program — server and phone are in (2026-12-02); server, phone and web are in (2026-12-02); what is left is listed under Open | P1 | M | API, iOS, web, watch |
 | 27 | The server refuses a program save that rewrites a day behind the athlete, or carries the block's links across it — both clients refuse since iOS 1.53.1 / #360, the server still accepts one | P1 | S | API |
+| 31 | Method playbook: the techniques the shipped packages rest on, named, backed by their fidelity rules and given to the package builder as rules, not left to "what a careful coach would do" — planned 2026-12-13, nothing built | P1 | L | content, engine, API |
 
 ---
 
@@ -2216,6 +2217,55 @@ Training contracts are refused. Not planned: push notifications. Sharing a metho
   screens are the slot-type defaults.
 
 ---
+- **21.12 What the builder is told against what is built (S).** *The five
+  contradictions corrected 2026-12-13 (`fix/builder-instructions-true`); the spec's list is open.*
+  The model reads `package_builder.INSTRUCTIONS`, `PACKAGE_SPEC.md` and four schemas, and
+  they parted in five places:
+  1. The instructions list "a load that goes up only after a session went well" and reps
+     "that grow week by week at one load" as what a package cannot express. Both are built
+     and in the spec's section 3: a slot's `start_kg` and `progress` (`add_reps` to
+     `top_reps`, then `add_kg`), and `progress.earned: true` (roadmap 24.1, 24.5;
+     `api._replan_earned` runs for any stored program with an earned slot). Still true of
+     that list: a percentage of a max, sets that grow (no step adds a set), a weekday on the
+     scheduler.
+  2. The spec says an athlete's package may carry `training_contract.yaml` (section 2's
+     table, section 7's paths) and to read its schema before attempting one (section 3);
+     the builder refuses the file (`REFUSED_FILES`) and `get_schema` does not offer that
+     schema. The instructions say not to write it, so the model is told both.
+  3. "You cannot see the shipped ids" — `list_demos` answers shipped exercise ids, and the
+     spec's section 7 lets a package re-declare one.
+  4. "The whole program of each track" — the probe shows 16 weeks, two tracks and 14,000
+     characters (`PROBE`); the answer says what it cut, the instructions do not.
+  5. `fidelity.yaml` may be written, and `get_schema` has no `fidelity` (item 31.6 needs it).
+
+  In the engine and the schemas but not in the spec's prose, so the model meets them only
+  as a schema property: `media_from` (the instructions name it), `fixed_days` (without it a
+  templated week drops and moves days, which section 3 does not say), `switch_at_sec`,
+  `rest_until_hr_pct`, `bells`, `authored_level` / `level_scaling`, `scaling_down`,
+  `min_level`, a framework's `schedule_fit`. Decide for each: into the spec, or out of the
+  builder's reach on purpose.
+
+  Drift in the repository's own notes, corrected with it: CLAUDE.md said eight tools (nine
+  since `list_demos`) and 40 MB for the SDK where the module says 70; the module's docstring
+  said a check generates "a week" (the program since 21.9).
+
+  Read and found in agreement: every field the instructions and the spec name is a schema
+  property; the computed-load models, the 2.5 kg rounding, the 10 % and 8 % ramps, the
+  500 m carry line and mobility's tier are the code's; the gate's stages, the builder's
+  promotion of `smoke` warnings and the screen warnings' stage; the check answer's keys.
+  Not read: whether a set of as many reps as possible is recorded outside a test slot, and
+  which of two texts that disagree the model follows (the eval's question).
+
+  **Done.** 1–5 in the instructions and the `check_package` description (the spec's own
+  contract rows stay: it is also read by whoever writes a shipped package, and the
+  instructions now say they are not the builder's); `fidelity` through `get_schema`;
+  `test_package_builder.test_told_true` holds them — every writable file's schema offered, a
+  refused file's not, the "cannot express" list against the slot's `progress` keys, the
+  check's limits against `PROBE`, every tool named a tool.
+
+  **To do.** Decide the list above, field by field (through `tools/gen_package_spec.py`: the
+  spec is generated). Whether the model writes better for it is the eval's question (21.8).
+
 
 ### 22. Pre-workout briefing — P2 · M
 
@@ -2859,6 +2909,95 @@ Still to do:
 - No rules-only fallback: where the model is off, the library is the whole sheet.
 - The session card says "Added" but not "written for you"; the session detail does not draw
   the writer's reason after it is added.
+
+### 31. Method playbook: what the shipped methods know, as rules for the builder — P1 · L
+
+**Why.** An athlete's own method is written by a model that is told the package format and
+nothing about training: its prompt (`package_builder.INSTRUCTIONS`, `PACKAGE_SPEC.md`, four
+schemas) says "make the ordinary choices a careful coach would". The eleven shipped packages
+hold what a careful coach knows, checked against their sources, and none of it reaches the
+builder.
+
+**Found (2026-12-13).** Why a method works has no layer of its own. It is spread over:
+
+- `philosophy.yaml` `core_principles`, `intensity_model`, `progression_philosophy` — labels
+  (`density_before_load`, `build_three_weeks_then_recover`) read by Explore, similarity and
+  the analytics headline; the generator reads none.
+- The phases' `description`, `adaptations`, `intensity` — the rationale in prose, a phase at
+  a time, for the athlete.
+- `fidelity.yaml` `rules` — the method as numbered statements with their source and what
+  enforces each: 127 across the eleven packages.
+- `training_contract.yaml`, the frameworks' fields and a phase's `checks:` — the executable
+  form (sessions a week, spacing, RPE ceilings, deload cycles, volume ramps, zone caps).
+- `fidelity.yaml` `inventions` and `dossier.md` — what the app decided where a source is
+  silent (a range read at its middle; 85 / 70 / 50 % of the written dose below the authored
+  level).
+
+Three things follow. The rules say what, rarely why (Uphill's R9 is one of the few that
+gives a mechanism), so the why is written from the sources, not extracted. Rules of content
+("Fran 21-15-9 at 95 lb") and rules of technique (build three weeks then an easy week at
+half, Uphill R4; weekly volume up about 10 %, R5; hard sessions 48 hours apart, R10 and
+Starting Strength R4; density before load, Wildman R4; the sport outnumbers its support
+work, BJJ R1; scale the dose and never the program, CrossFit R15) are mixed and untagged,
+and only the second kind transfers. And the techniques the contract packages rest on —
+progress earned by a clean session, a miss repeated — cannot be written by the builder,
+which writes no contract (21.9's open list).
+
+**Steps.**
+
+- **31.1 Name the techniques (M, content).** `data/commons/techniques.yaml` and its schema:
+  per technique an id, one sentence, the why, when it applies (the quality trained, level,
+  days a week) and how it is written in a scheduler or a template package. First pass: the
+  20–30 a builder's package can express; the earned-progression ones wait for contracts.
+  Each why is drafted from the sources the dossiers already cite and reviewed by the owner;
+  one no source gives is recorded as an invention.
+- **31.2 Packages vouch for them (S).** A `fidelity.yaml` rule takes an optional
+  `technique: <id>`, so the evidence stays in the package's own folder. Gates: an id the
+  commons do not define fails (`validate_entities`), and so does a technique no shipped rule
+  backs.
+- **31.3 The playbook (S).** `tools/gen_method_playbook.py` writes
+  `docs/schemas/METHOD_PLAYBOOK.md` from the two — each technique, its why, how to write it,
+  which methods use it — with `--check` as a push gate, like the spec. It joins the cached
+  system prompt (`package_builder.system_text`) and ships in the image.
+- **31.4 Chosen for the athlete (M).** The first message lists the techniques that fit the
+  request's days, level, equipment and stated goal, picked by the server, not the model. A
+  `get_reference_method` tool answers a shipped method's rules and week shape when the
+  athlete names one of ours.
+- **31.5 Checked, not only said (M).** The builder writes a phase's `checks:` for the
+  techniques it used (the keys exist: `max_zone`, `volume_change_per_week`,
+  `modality_outnumbers`), and `check_these` reads the generated program for what breaks one:
+  hard days back to back, a long block with no easier week, a weekly jump over the ramp.
+- **31.6 Said to the athlete (S).** The built package records its rules with the technique
+  each rests on, and the method's Explore page says why it is built that way.
+- **31.7 Evaluated (S).** Cases in `tools/eval_package_builder.py`; the simulated eval first.
+  The real-model run costs money and waits for the owner.
+
+- **31.8 A technique is scoped (with 31.1 and 31.2).** `applies_when` also says where a
+  technique does not hold (the 10 % weekly ramp is an endurance rule, wrong for a novice
+  lifter). One that a single package backs is that method's own practice, offered only
+  when the request is like that method. The instructions say a technique is a default the
+  athlete's own words override, the override named in the summary. Dev Lab ▸ Builds counts
+  31.5's findings per technique, so one that keeps producing problems shows.
+- **31.9 Methods we do not ship (M, content).** A fact sheet — structure and progression,
+  from a source read and cited as a dossier is — for the methods athletes ask for most
+  that no package covers (5/3/1, a marathon build, push/pull/legs), answered by 31.4's
+  tool. Which ones: read the requests in Dev Lab ▸ Builds first.
+- **31.10 A percentage of a max (M, engine).** A max per lift — entered, or estimated from
+  logged sets as the standards' `derived_from` already is — and a slot load written as a
+  share of it. The first of the true engine gaps: it opens 5/3/1 and most percentage
+  programs. 21.9 lists the smaller ones (a weekday on the scheduler, a `distance` slot's
+  sets and load, an as-many-reps set).
+- **31.11 One contract shape for the builder (L, engine).** Not the whole contract format
+  (Uphill's is 41 KB): one shape the model fills in — a lift that adds weight a session,
+  repeats a miss and resets after two — where a slot's earned steps (21.12, finding 1) do
+  not reach.
+
+**Order.** 21.12 first (a few lines, and it opens earned progress to the builder); then
+31.1–31.8; then 31.10; then 31.11. 31.9 as the requests say.
+
+**For the owner.** Who writes each why (31.1); whether an athlete's method may name the
+shipped method a technique comes from — the instructions allow only "in the style of"; and
+the first pass's scope.
 
 ## Later
 

@@ -633,6 +633,55 @@ def test_routes():
           api._package_builder.build is package_builder.build)
 
 
+def test_told_true():
+    """What the model is told against what is built (roadmap 21.12): each line
+    here is a statement the instructions once made that the code did not keep."""
+    print('the instructions say what is built')
+    import re
+    text = package_builder.INSTRUCTIONS
+    tools = {t['name']: t for t in package_builder.TOOLS}
+    offered = set(package_builder.CORE_SCHEMAS) | set(package_builder.MORE_SCHEMAS)
+    schemas_dir = package_builder._SCHEMAS_DIR
+
+    def schema_of(path):
+        stem = path[:-len('.yaml')]
+        return next((k for k in (stem, stem[:-1]) if os.path.exists(os.path.join(schemas_dir, f'{k}.schema.json'))), None)
+    writable = sorted(package_store._TOP_LEVEL - set(package_builder.REFUSED_FILES))
+    unread = [f for f in writable if schema_of(f) and schema_of(f) not in offered]
+    check('every file the builder may write that has a schema has it in the prompt or through get_schema',
+          not unread and schema_of('fidelity.yaml') == 'fidelity' and schema_of('exercises.yaml') == 'exercise', unread)
+    check('and get_schema answers each kind it offers',
+          all('"$schema"' in package_builder._schema(k) for k in package_builder.MORE_SCHEMAS)
+          and tools['get_schema']['input_schema']['properties']['kind']['enum'] == list(package_builder.MORE_SCHEMAS))
+    refused = sorted(package_builder.REFUSED_FILES)
+    check('a file the builder refuses is named as refused, its schema not offered and said not to be',
+          all(f'Do not write `{f}`' in text and schema_of(f) not in offered for f in refused)
+          and 'does not offer that schema' in text, refused)
+
+    with open(os.path.join(schemas_dir, 'archetype.schema.json'), encoding='utf-8') as fh:
+        slot_schema = fh.read()
+    fields = ('start_kg', 'progress', 'top_reps', 'earned')
+    check('the slot\'s own weight and steps, earned ones too, are said to exist — and do',
+          all(f'"{f}"' in slot_schema for f in fields) and '`start_kg`' in text and '`progress.earned: true`' in text)
+    cannot = re.search(r'cannot express yet:(.*?)Write the nearest form', text, re.S)
+    said = ' '.join(cannot.group(1).split()) if cannot else ''
+    check('what a package cannot express names nothing that those fields do',
+          bool(said) and 'after a session' not in said and 'reps that grow' not in said and 'sets or reps' not in said
+          and 'percentage of a max' in said, said)
+
+    probe = package_builder.PROBE
+    limits = (f"{probe['weeks']} weeks", f"{probe['chars']:,} characters")
+    check('a check is said to show what it shows: the weeks, the tracks, the characters, and what says the rest',
+          all(w in text for w in limits) and probe['tracks'] == 2 and 'first two tracks' in text
+          and '`tracks_not_shown`' in text and 'whole program' not in text
+          and limits[0] in tools['check_package']['description']
+          and 'whole program' not in tools['check_package']['description'])
+    check('the shipped ids the model can see are said to be list_demos\'s',
+          'cannot see the shipped ids' not in text and 'the ones `list_demos` returns' in text and 'list_demos' in tools)
+    named = set(re.findall(r'`([a-z_]+)`', text)) & {n for n in dir(package_builder._Run) if not n.startswith('_')}
+    check('every tool the instructions name is a tool', named <= set(tools), sorted(named - set(tools)))
+
+
 def test_imports():
     print('what a server that never builds pays')
     import subprocess
@@ -897,7 +946,7 @@ def test_build_report(write: bool):
 
 if __name__ == '__main__':
     for test in (test_built, test_fix_and_retry, test_tools, test_demos, test_stops, test_budgets, test_model_errors, test_resume,
-                 test_revise, test_athlete_week, test_program_text, test_routes, test_imports):
+                 test_revise, test_athlete_week, test_program_text, test_routes, test_told_true, test_imports):
         test()
     test_fixture('--write' in sys.argv)
     test_build_report('--write' in sys.argv)
