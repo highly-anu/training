@@ -57,7 +57,7 @@ deferred is under *Later*.
 | 18 | Phone design and interaction uplift: the foundation (1.35), states (1.36), iOS 26 chrome (1.37), discoverable actions (1.38), the screen passes (1.39), motion (1.40) and accessibility with the system surfaces (1.41) are in (*IA*) | P2 | L | iOS |
 | 19 | Web design and interaction uplift: the phone's design language on the web, each rule in one module and held by a test — the foundation, states, feedback, motion, actions and keyboard, colour and accessibility, the page passes and the review fixes are in (*IA*) | P2 | L | web |
 | 20 | LLM package builder — the foundation: all twelve steps are in (the gate, the overlay, storage, per-athlete reference routes, package vocabulary, the spec, the trace and the Dev Lab). Left: the phone reading a package's vocabulary, migration 013 on production, the builder itself | P1 | L | engine, API, web, content |
-| 21 | LLM package builder: an athlete describes a method and gets one to build a program from, on the web and the phone — dev role first. The gate (21.1), the durable job (21.2), the model loop (21.3), the web's screens (21.4), the phone's vocabulary (21.5) and its screens (21.6) are in; and the Dev Lab's builds view (21.7) are in; the eval against the real model and the production steps are open | P1 | L | API, web, iOS, watch |
+| 21 | LLM package builder: an athlete describes a method and gets one to build a program from, on the web and the phone — dev role first. The gate (21.1), the durable job (21.2), the model loop (21.3), the web's screens (21.4), the phone's vocabulary (21.5) and its screens (21.6) are in; and the Dev Lab's builds view (21.7) are in; the eval against the real model and the production steps are open; a question round before the build is planned (21.13) | P1 | L | API, web, iOS, watch |
 | 22 | Pre-workout briefing: before a session, today's numbers beside the earlier times the same session was done, its place in the cycle and one suggestion — declared by the package (`briefing.yaml`), built on the server. The server and Wildman's file (22.1) the phone's screen (22.2), the web's block (22.3) and the reading of every package's default (22.4) are in | P2 | M | engine, API, iOS, web, content |
 | 23 | Levels: every package from novice to elite — all eleven done 2026-11-08; what is left is listed under Open | P2 | S | engine, content |
 | 24 | Manual builder: an athlete composes sessions, then a track, from existing exercises — in the Dev Lab first. A slot's own weight and steps (24.1), the server's session library (24.2) and the web's session builder (24.3), the program builder (24.4), earned progression (24.5) and workout forms with rounds of blocks (24.6, the clients' half to come) are in; what is left is listed under Still to do | P1 | L | engine, API, web |
@@ -2266,6 +2266,79 @@ Training contracts are refused. Not planned: push notifications. Sharing a metho
   **To do.** Decide the list above, field by field (through `tools/gen_package_spec.py`: the
   spec is generated). Whether the model writes better for it is the eval's question (21.8).
 
+- **21.13 What the builder must know, asked before it builds (M).** *Planned 2026-12-13;
+  nothing built.* The form sends four answers (days, minutes, level, equipment:
+  `package_builder.answers_of` knows no other key and `api._build_request` drops the rest)
+  and the instructions say "where it is silent, make the ordinary choices a careful coach
+  would". The goal, how loads move, whether days are fixed, how long it runs, the starting
+  weights and the athlete's injuries are guessed, and a wrong guess costs a whole build (one
+  of five a day) and a revise. Since 21.12 the builder is told truly what a package can
+  express and what it cannot; those are the choices to ask about, because the athlete's
+  answer picks between engine shapes the model otherwise picks in silence. A round of at
+  most four questions, each two to four options and a line of free text, between Describe
+  and the build, as a plan is clarified before it is written.
+
+  **The list is data**: `data/commons/builder_questions.yaml`, an entry an item — `id`, what
+  it decides in the package, where it may already be known, the question, the options with a
+  line each on what follows, and `assumed` (what the builder does when it is not answered).
+
+  | id | Decides | Known already from | Options, in sketch |
+  |---|---|---|---|
+  | `goal` | modality priorities, the lead measure | the description | strength · size · conditioning · a skill or an event |
+  | `week_shape` | scheduler or week templates | the description | named workouts on fixed days · so many sessions of each kind |
+  | `progression` | a slot's `progress`, `progress.earned`, or RPE loads | the description | add every week · add only after a session made · by feel · as the source writes it |
+  | `start_loads` | `start_kg` on the main lifts | never | my working weights (typed) · found in week one · conservative |
+  | `length` | phases, weeks, `repeatable`, a test week | the description | repeats until changed · a block of so many weeks · toward a date |
+  | `easier_weeks` | `deload_protocol` | the description | every fourth week · every sixth · none planned · as the source says |
+  | `limits` | movements left out, substitutes written | the profile's injuries, which no build is sent today | the profile's, confirmed · none · other |
+  | `source` | web search, how literal | the description, the web switch | as published · my version of it |
+  | `not_built` | the nearest form of what the engine lacks | the pre-pass alone | only when the description needs a percentage of a max, a growing number of sets or a weekday on the scheduler: the two nearest forms, in the athlete's terms |
+
+  Days, minutes, level and equipment stay on the form and are never asked again.
+
+  **Stateless: no paused build, no new status.** `build_store.OPEN`, `claim_next`, the
+  partial index and the daily count know two open states; a build that waits for an answer
+  would have to pass through all of them and both clients.
+  1. `POST /api/methods/questions {description, answers, pastedText?, revise?}` →
+     `{questions: [{id, header, question, options: [{id, label, description}], multi,
+     assumed}], known: [{id, text}], assumed: [{id, text}]}`; the builder's gate, one in
+     flight an athlete, a daily cap of its own, never counted as a build.
+  2. `src/build_questions.py`, the pre-pass, as `src/session_composer.py` is built: a
+     `MODEL_TURN` hook of its own, Sonnet 5.5, one tool, 90 s, inside the request. It is given
+     the list, the description, the form's answers and the profile's injuries
+     (`profile_constraints.from_profile`), and may only pick ids from the list, say one is
+     `known` in the athlete's own words, and reword an item's options for this method. The
+     server holds the reply to the list. With no model, or a reply that fails, the list's own
+     words are asked for what the profile and the form cannot answer: a round never blocks a
+     build.
+  3. The build request carries the round — `clarifications: [{id, choice?, text?}]` and
+     `assumed: [id]`, kept by `_build_request` and held to the list —
+     `package_builder.first_message` says them as `<decided_by_the_athlete>` and
+     `<assumed_not_asked>`, and `athlete_program` takes the profile's injury flags, so the
+     program a check shows is the athlete's.
+  4. The instructions gain a paragraph: what the athlete decided is not the model's to
+     change; each `progression` and `week_shape` answer names the engine form it means (the
+     text 21.12 made true); every assumed item is named in `finish`'s summary.
+     `test_told_true` grows a check that every form an option names is a schema property.
+  5. A screen between Describe and the build on both clients, passed over when there is
+     nothing to ask: a card a question, one choice or several, Other as free text, the
+     `assumed` line under each, "Build with these" and "Skip, use the defaults". Web
+     `components/methods/MethodQuestions.tsx`, the radio fieldset of the track options
+     question (`components/builder/ReviewGenerate.tsx`) extracted for both; phone
+     `MethodQuestionsView`, `.choiceDimmed` rows and `AppLongTextField`; words in
+     `lib/methodBuild.ts` and `MethodBuildWords`, changed together. A revise is asked only
+     what its note opens.
+
+  **Steps.** (a) the list, the pre-pass, the route, `test_build_questions.py` (scripted, in
+  `checks/python_suites.yaml`) and the clients' fixture; (b) the request, the first message,
+  the instructions, injuries in the probe; (c) the web's screen; (d) the phone's
+  (design-system §6.60); (e) eval cases with a round and without (paid: the owner's
+  go-ahead), and the round beside the request in Dev Lab ▸ Builds (`build_report`).
+
+  **For the owner.** Whether the pre-pass shares the builder's key and flag or has its own;
+  whether typed working weights are kept on the profile for the next method. Later: the
+  builder asking in the middle of a build.
+
 
 ### 22. Pre-workout briefing — P2 · M
 
@@ -2962,7 +3035,9 @@ which writes no contract (21.9's open list).
 - **31.4 Chosen for the athlete (M).** The first message lists the techniques that fit the
   request's days, level, equipment and stated goal, picked by the server, not the model. A
   `get_reference_method` tool answers a shipped method's rules and week shape when the
-  athlete names one of ours.
+  athlete names one of ours. The stated goal, how loads move and the week's shape are the
+  question round's answers (21.13: `goal`, `progression`, `week_shape`), so each option of
+  `builder_questions.yaml` names the `techniques` it selects once 31.1 has them.
 - **31.5 Checked, not only said (M).** The builder writes a phase's `checks:` for the
   techniques it used (the keys exist: `max_zone`, `volume_change_per_week`,
   `modality_outnumbers`), and `check_these` reads the generated program for what breaks one:
