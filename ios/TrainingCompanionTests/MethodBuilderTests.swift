@@ -183,4 +183,89 @@ final class MethodBuilderTests: XCTestCase {
         XCTAssertEqual(MethodRoute.describe(revises: nil).id, "describe:")
         XCTAssertNotEqual(MethodRoute.describe(revises: "a").id, MethodRoute.build("a").id)
     }
+
+    // MARK: - The question round (roadmap 21.13)
+
+    /// `frontend/src/mocks/fixtures/method-questions.json`, written by `test_build_questions.py --write`.
+    private func asked(_ key: String) throws -> MethodQuestionRound {
+        let file = try Data(contentsOf: Self.repo.appendingPathComponent("frontend/src/mocks/fixtures/method-questions.json"))
+        let all = try XCTUnwrap(JSONSerialization.jsonObject(with: file) as? [String: Any])
+        return try JSONDecoder().decode(MethodQuestionRound.self,
+                                        from: JSONSerialization.data(withJSONObject: try XCTUnwrap(all[key])))
+    }
+
+    private let answers = MethodBuildRequest.Answers(days: 3, minutes: 60, level: "intermediate", equipment: ["barbell"])
+
+    func testTheRoundIsReadAsTheServerAnswersIt() throws {
+        let round = try asked("model")
+        XCTAssertEqual(round.questions.map(\.id), ["start_loads", "source", "not_built"])
+        XCTAssertEqual(round.questions[0].options.first?.needsText, true)
+        XCTAssertEqual(round.questions[2].freeOptions, true)
+        XCTAssertNil(round.questions[0].freeOptions)
+        XCTAssertFalse(round.known.isEmpty)
+        XCTAssertFalse(round.assumed.isEmpty)
+        XCTAssertEqual(round.source, "model")
+        let list = try asked("list")
+        XCTAssertEqual(list.questions.count, 4)
+        XCTAssertTrue(list.questions[0].multi)
+    }
+
+    func testAQuestionTakesOneChoiceOrSeveralWhereItDoes() throws {
+        let loads = try asked("model").questions[0]
+        let one = MethodBuildWords.pick(nil, pressing: "conservative", in: loads)
+        XCTAssertEqual(one.choices, ["conservative"])
+        XCTAssertEqual(MethodBuildWords.pick(one, pressing: "typed", in: loads).choices, ["typed"])
+        XCTAssertEqual(MethodBuildWords.pick(one, pressing: "conservative", in: loads).choices, [])
+        let goal = try asked("list").questions[0]
+        let two = MethodBuildWords.pick(MethodBuildWords.pick(nil, pressing: "size", in: goal), pressing: "strength", in: goal)
+        XCTAssertEqual(two.choices, ["strength", "size"])       // in the question's order
+        XCTAssertEqual(MethodBuildWords.pick(two, pressing: "size", in: goal).choices, ["strength"])
+    }
+
+    func testAnAnswerThatNeedsALineIsHeld() throws {
+        let loads = try asked("model").questions[0]
+        XCTAssertNil(MethodBuildWords.pickProblem(loads, nil))
+        XCTAssertNotNil(MethodBuildWords.pickProblem(loads, MethodQuestionPick(choices: ["typed"], text: " ")))
+        XCTAssertNil(MethodBuildWords.pickProblem(loads, MethodQuestionPick(choices: ["typed"], text: "squat 80")))
+        XCTAssertNotNil(MethodBuildWords.pickProblem(
+            loads, MethodQuestionPick(text: String(repeating: "x", count: MethodBuildWords.answerMax + 1))))
+        XCTAssertFalse(MethodQuestionPick(text: "  ").isAnswered)
+        XCTAssertTrue(MethodQuestionPick(text: "my own way").isAnswered)
+    }
+
+    func testTheRoundSendsWhatWasAnsweredAndAssumesTheRest() throws {
+        let round = try asked("model")
+        let (loads, source, nearest) = (round.questions[0], round.questions[1], round.questions[2])
+        let picks = [loads.id: MethodQuestionPick(choices: ["typed"], text: " squat 80 "),
+                     nearest.id: MethodQuestionPick(choices: ["a"])]
+        let sent = MethodBuildWords.roundAnswers(round, picks: picks)
+        XCTAssertEqual(sent.clarifications, [
+            MethodClarification(id: loads.id, choices: ["typed"], text: "squat 80", said: nil),
+            MethodClarification(id: nearest.id, choices: [], text: nil,
+                                said: "\(nearest.options[0].label). \(nearest.options[0].description)"),
+        ])
+        XCTAssertEqual(sent.assumed, round.assumed.map(\.id) + [source.id])
+        let skipped = MethodBuildWords.roundAnswers(round, picks: picks, skip: true)
+        XCTAssertTrue(skipped.clarifications.isEmpty)
+        XCTAssertEqual(skipped.assumed, round.assumed.map(\.id) + round.questions.map(\.id))
+    }
+
+    func testABuildCarriesTheRoundOnlyWhenThereIsSomethingToSay() throws {
+        let plain = MethodBuildRequest(text: "Three strength days and two easy runs.", pastedText: "", webSearch: false,
+                                       answers: answers, revises: nil)
+        func keys(_ request: MethodBuildRequest) throws -> [String: Any] {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
+        }
+        XCTAssertNil(try keys(plain.with(nil))["clarifications"])
+        XCTAssertNil(try keys(plain.with(MethodRoundAnswers()))["assumed"])
+        let round = MethodRoundAnswers(clarifications: [MethodClarification(id: "progression", choices: ["earned"])],
+                                       assumed: ["length"])
+        let sent = try keys(plain.with(round))
+        let first = try XCTUnwrap((sent["clarifications"] as? [[String: Any]])?.first)
+        XCTAssertEqual(first["id"] as? String, "progression")
+        XCTAssertEqual(first["choices"] as? [String], ["earned"])
+        XCTAssertNil(first["text"])
+        XCTAssertNil(first["said"])
+        XCTAssertEqual(sent["assumed"] as? [String], ["length"])
+    }
 }

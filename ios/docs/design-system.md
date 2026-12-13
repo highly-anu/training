@@ -2578,6 +2578,19 @@ step**, never in a tab or a sheet of its own (`BuilderMethodologyStep`,
   empty state with the server's message and "Describe it again" — the draft is kept in
   `BuilderState.methodDraft`.
 - The screen asks every two seconds only while it is in front; nothing notifies.
+  **The question round** (roadmap 21.13, `MethodQuestionsView`): "Build the method" first asks
+  the server what the description leaves open; when it asks something, the questions are pushed
+  on the describe screen ("A few questions first"), and with nothing to ask or no answer the
+  build starts as before. A `Form`: *Already clear from what you wrote* when there is any, then
+  a section a question — the question in semibold, its options as chosen rows (§6.68; a circle,
+  a square where several may be chosen, plain rows so only the mark takes the tint), an
+  `AppLongTextField` for the athlete's own words, and in the footer what is assumed while it
+  has no answer, or why its answer cannot be sent. The action bar holds "Build with these"
+  (disabled until one question has an answer) over "Skip, use the defaults". Every word of a
+  question is the server's; the screen's own are `MethodBuildWords` (the web's
+  `lib/methodBuild.ts`: change both). Debug builds reach it with
+  `SIMCTL_CHILD_TC_METHOD_QUESTIONS=1` beside `TC_METHOD_BUILDER=describe`: the form is filled
+  with its example and asked.
   Debug builds: `SIMCTL_CHILD_TC_METHOD_BUILDER=describe | revise:<method id> |
   build:<build id>`.
 

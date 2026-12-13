@@ -2850,6 +2850,30 @@ pushes, so Back closes it) through `SessionEditHost`, which Explore mounts.
   warm-up-and-workout day again from its parts; the loaded revision, the program read
   again), *Keep as planned* — or closing — leaves the program alone.
 
+### 13.16 The question round before a method is built
+
+Between the describe form and the build (`components/methods/MethodQuestions.tsx`, roadmap
+21.13). The describe form's button first asks the server what the description leaves open
+(`POST /methods/questions`); with nothing to ask, or no answer, the build starts as before — a
+round never stops a build. Every word of a question is the server's; the screen's own words are
+`ROUND_WORDS` in `lib/methodBuild.ts` (the phone's are `MethodBuildWords`: change both).
+
+- **Order:** the title and one line on why; *Already clear from what you wrote* (what the server
+  read as known, header and the athlete's own words) when there is any; then a card a question.
+- **A card:** the item's header as the section label, the question as the group's legend, its
+  options through `components/shared/OptionList.tsx` — native radios, checkboxes where several
+  may be chosen, each with a line on what follows — and under them a two-row text field, "Or in
+  your own words (optional)", which becomes "Type it here" when a chosen option needs a line.
+  A radio pressed again is unpicked: every question may be left alone.
+- **What is assumed** is said under a card for as long as it has no answer ("If you leave this:
+  …"), and goes when it has one.
+- **Actions:** Back to the description (its words kept) · Skip, use the defaults · Build with
+  these (disabled until one question has an answer). An answer that cannot be sent — a choice
+  that needs a line without one, more than 600 characters — is said under its card after the
+  first try, as the describe form does.
+- `OptionList` is the one fieldset of options: the track options in the builder's review step
+  (`ReviewGenerate.tsx`) draw through it too.
+
 ## 14. Responsive Design
 
 ### 14.1 Breakpoint Usage

@@ -10,6 +10,7 @@ import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import recorded from '@/mocks/fixtures/methods.json'
+import asked from '@/mocks/fixtures/method-questions.json'
 import type { Philosophy } from '@/api/types'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn(), put: vi.fn(), patch: vi.fn() }))
@@ -35,6 +36,17 @@ function answer(routes: Record<string, unknown>) {
     return hit ? Promise.resolve(routes[hit]) : Promise.resolve([])
   })
 }
+
+const NOTHING_TO_ASK = { questions: [], known: [], assumed: [], source: 'list' }
+
+/** POST answers by path: the question round first, then the build. A rejection is an Error. */
+function posts(routes: Record<string, unknown>) {
+  api.post.mockImplementation((path: string) => {
+    const value = routes[path]
+    return value instanceof Error ? Promise.reject(value) : Promise.resolve(value)
+  })
+}
+const sentTo = (path: string) => api.post.mock.calls.filter((c) => c[0] === path).map((c) => c[1])
 
 function Where() {
   const location = useLocation()
@@ -149,15 +161,17 @@ describe('Describe your own method', () => {
 
   it('sends the description with the athlete\'s answers and goes to the build', async () => {
     answer({ '/methods': recorded.methods })
-    api.post.mockResolvedValue(recorded.running)
+    posts({ '/methods/questions': NOTHING_TO_ASK, '/methods/builds': recorded.running })
     useBuilderStore.setState({ constraints: { ...useBuilderStore.getState().constraints, days_per_week: 5, session_time_minutes: 45 } })
     mount(<DescribeMethod revises={null} />, '/program/new/method')
     fireEvent.change(await screen.findByLabelText('Describe how you want to train'), { target: { value: words } })
     fireEvent.click(screen.getByRole('switch', { name: 'Look it up on the web' }))
     fireEvent.click(screen.getByRole('button', { name: /Build the method/ }))
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/program/new/method/build-1'))
-    const [path, body] = api.post.mock.calls[0]
-    expect(path).toBe('/methods/builds')
+    expect(api.post.mock.calls.map((c) => c[0])).toEqual(['/methods/questions', '/methods/builds'])
+    const [body] = sentTo('/methods/builds')
+    expect(sentTo('/methods/questions')[0]).toMatchObject({ description: words, answers: { days: 5 } })
+    expect(body).not.toHaveProperty('clarifications')
     expect(body).toMatchObject({ description: words, webSearch: true, answers: { days: 5, minutes: 45, level: 'intermediate' } })
     expect(body.answers.equipment).toEqual([])
     expect(useMethodDraft.getState().description).toBe(words)
@@ -174,8 +188,8 @@ describe('Describe your own method', () => {
 
   it('goes to the build already running when that is why it was refused', async () => {
     answer({ '/methods': recorded.methods })
-    api.post.mockRejectedValue(Object.assign(new Error('A method is already being built.'), {
-      status: 409, body: { error: 'build_running', build: recorded.running.build } }))
+    posts({ '/methods/questions': NOTHING_TO_ASK, '/methods/builds': Object.assign(new Error('A method is already being built.'), {
+      status: 409, body: { error: 'build_running', build: recorded.running.build } }) })
     mount(<DescribeMethod revises={null} />)
     fireEvent.change(await screen.findByLabelText('Describe how you want to train'), { target: { value: words } })
     fireEvent.click(screen.getByRole('button', { name: /Build the method/ }))
@@ -191,13 +205,85 @@ describe('Describe your own method', () => {
 
   it('revises one of the athlete\'s methods with a note', async () => {
     answer({ '/methods': recorded.methods })
-    api.post.mockResolvedValue(recorded.running)
+    posts({ '/methods/questions': NOTHING_TO_ASK, '/methods/builds': recorded.running })
     mount(<DescribeMethod revises={METHOD.id} />)
     fireEvent.change(await screen.findByLabelText(`What should change in ${METHOD.name}?`), { target: { value: 'Three walks instead of two.' } })
     fireEvent.click(screen.getByRole('button', { name: /Build the revision/ }))
-    await waitFor(() => expect(api.post).toHaveBeenCalled())
-    expect(api.post.mock.calls[0][1]).toMatchObject({ revise: { packageId: METHOD.id, note: 'Three walks instead of two.' } })
-    expect(api.post.mock.calls[0][1]).not.toHaveProperty('description')
+    await waitFor(() => expect(sentTo('/methods/builds')).toHaveLength(1))
+    expect(sentTo('/methods/builds')[0]).toMatchObject({ revise: { packageId: METHOD.id, note: 'Three walks instead of two.' } })
+    expect(sentTo('/methods/builds')[0]).not.toHaveProperty('description')
+  })
+
+  it('asks what the description leaves open, and builds with the answers', async () => {
+    answer({ '/methods': recorded.methods })
+    posts({ '/methods/questions': asked.model, '/methods/builds': recorded.running })
+    mount(<DescribeMethod revises={null} />, '/program/new/method')
+    fireEvent.change(await screen.findByLabelText('Describe how you want to train'), { target: { value: words } })
+    fireEvent.click(screen.getByRole('button', { name: /Build the method/ }))
+    expect(await screen.findByText('A few questions first')).toBeInTheDocument()
+    expect(sentTo('/methods/builds')).toHaveLength(0)
+    // What the athlete already said, and each question with what is assumed if it is left.
+    expect(screen.getByText('Already clear from what you wrote')).toBeInTheDocument()
+    expect(screen.getByText(asked.model.known[1].text)).toBeInTheDocument()
+    const [loads, source, nearest] = asked.model.questions
+    const group = within(screen.getByRole('group', { name: loads.question }))
+    expect(screen.getByText(`If you leave this: ${loads.assumed}`)).toBeInTheDocument()
+    const build = screen.getByRole('button', { name: /Build with these/ })
+    expect(build).toBeDisabled()                                 // nothing answered yet: only Skip
+    // A choice that needs a line is held until it has one.
+    fireEvent.click(group.getByRole('radio', { name: new RegExp(loads.options[0].label) }))
+    expect(screen.queryByText(`If you leave this: ${loads.assumed}`)).not.toBeInTheDocument()
+    fireEvent.click(build)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Type a line for that choice')
+    expect(sentTo('/methods/builds')).toHaveLength(0)
+    fireEvent.change(screen.getByLabelText(`${loads.header}: Type it here`), { target: { value: 'squat 80, bench 60' } })
+    fireEvent.click(within(screen.getByRole('group', { name: nearest.question })).getByRole('radio', { name: new RegExp(nearest.options[1].label) }))
+    fireEvent.click(build)
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/program/new/method/build-1'))
+    const [body] = sentTo('/methods/builds')
+    expect(body).toMatchObject({ description: words })
+    expect(body.clarifications).toEqual([
+      { id: loads.id, choices: [loads.options[0].id], text: 'squat 80, bench 60' },
+      { id: nearest.id, choices: [], said: `${nearest.options[1].label}. ${nearest.options[1].description}` },
+    ])
+    // Assumed: what the server assumed, and the question left alone.
+    expect(body.assumed).toEqual([...asked.model.assumed.map((a) => a.id), source.id])
+  })
+
+  it('skips the questions: everything asked is assumed', async () => {
+    answer({ '/methods': recorded.methods })
+    posts({ '/methods/questions': asked.list, '/methods/builds': recorded.running })
+    mount(<DescribeMethod revises={null} />, '/program/new/method')
+    fireEvent.change(await screen.findByLabelText('Describe how you want to train'), { target: { value: words } })
+    fireEvent.click(screen.getByRole('button', { name: /Build the method/ }))
+    const goal = asked.list.questions[0]
+    const group = within(await screen.findByRole('group', { name: goal.question }))
+    expect(group.getAllByRole('checkbox')).toHaveLength(goal.options.length)      // several may be chosen
+    fireEvent.click(screen.getByRole('button', { name: 'Skip, use the defaults' }))
+    await waitFor(() => expect(sentTo('/methods/builds')).toHaveLength(1))
+    const [body] = sentTo('/methods/builds')
+    expect(body).not.toHaveProperty('clarifications')
+    expect(body.assumed).toEqual([...asked.list.assumed.map((a) => a.id), ...asked.list.questions.map((q) => q.id)])
+  })
+
+  it('goes back to the description with its words kept', async () => {
+    answer({ '/methods': recorded.methods })
+    posts({ '/methods/questions': asked.list, '/methods/builds': recorded.running })
+    mount(<DescribeMethod revises={null} />, '/program/new/method')
+    fireEvent.change(await screen.findByLabelText('Describe how you want to train'), { target: { value: words } })
+    fireEvent.click(screen.getByRole('button', { name: /Build the method/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to the description' }))
+    expect(await screen.findByLabelText('Describe how you want to train')).toHaveValue(words)
+  })
+
+  it('builds without a round when the questions cannot be asked', async () => {
+    answer({ '/methods': recorded.methods })
+    posts({ '/methods/questions': new Error('offline'), '/methods/builds': recorded.running })
+    mount(<DescribeMethod revises={null} />, '/program/new/method')
+    fireEvent.change(await screen.findByLabelText('Describe how you want to train'), { target: { value: words } })
+    fireEvent.click(screen.getByRole('button', { name: /Build the method/ }))
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/program/new/method/build-1'))
+    expect(sentTo('/methods/builds')[0]).not.toHaveProperty('assumed')
   })
 
   it('says a method to revise is gone', async () => {

@@ -1,0 +1,221 @@
+# What the method builder must know before it writes a method (roadmap 21.13).
+#
+# An athlete describes a method in their own words; the form adds days, minutes,
+# level and equipment. Everything below also decides the package, and was
+# guessed. Before a build, a pre-pass (src/build_questions.py) reads the
+# description and asks the items it leaves open — at most `max_questions` — and
+# the answers travel with the build request.
+#
+# Per item:
+#   id          stable; clients and stored build requests carry it
+#   header      a word or two over the question
+#   decides     what in the package the answer settles (said to the pre-pass)
+#   question    the list's own wording, asked when the pre-pass is not available
+#   multi       several options may be chosen
+#   ask         always: the list may ask it without having read the description
+#               described: only the pre-pass may, once the description shows it applies
+#   free_options  the pre-pass writes the options itself (the list has none)
+#   options     id, label, description (what follows, for the athlete),
+#               means (what the builder is told), forms (the slot or framework
+#               properties `means` names: test_package_builder holds each to a schema),
+#               needs_text (the athlete must type something with this choice)
+#   assumed     what the builder does when the item is not answered
+max_questions: 4
+questions:
+  - id: goal
+    header: Goal
+    decides: which qualities get the most sessions and what the method measures progress by
+    question: What should this method make you better at first?
+    multi: true
+    ask: always
+    options:
+      - id: strength
+        label: Strength
+        description: Heavier lifts lead the week; conditioning is kept short.
+        means: Strength leads. Main lifts get the most sessions and the method's progress is the weight on them.
+      - id: size
+        label: Muscle size
+        description: More sets in moderate rep ranges, with accessory work.
+        means: Muscle size leads. More weekly sets in moderate rep ranges, accessory work written in.
+      - id: conditioning
+        label: Conditioning
+        description: Engine work leads; strength work supports it.
+        means: Conditioning leads. Aerobic and interval sessions get the most sessions; strength is kept in support.
+      - id: skill
+        label: A skill or an event
+        description: Built around one movement, sport or date you name.
+        means: A skill or an event leads; the athlete names it in their own words below.
+        needs_text: true
+    assumed: The goal the description suggests, said in the summary.
+
+  - id: progression
+    header: Progression
+    decides: how the loads move from week to week
+    question: How should the weights go up?
+    multi: false
+    ask: always
+    options:
+      - id: weekly
+        label: A step every week
+        description: The plan adds weight or reps each week, whatever happened.
+        means: >-
+          Write the main lifts as written, each slot with its own `start_kg` and `progress`
+          (`add_kg`, or `add_reps` to `top_reps`): one step a week of the phase.
+        forms: [start_kg, progress, add_kg, add_reps, top_reps]
+      - id: earned
+        label: Only after a session I made
+        description: A missed session repeats; the weight moves when the work was done.
+        means: >-
+          Write the main lifts as written, each slot with `start_kg` and `progress` with
+          `earned: true`: a step for each session made, a miss repeating.
+        forms: [start_kg, progress, earned]
+      - id: feel
+        label: By feel
+        description: Loads are set by effort on the day, not a fixed number.
+        means: >-
+          Let the modality's own model compute the loads (RPE-based where the modality has it);
+          write no `start_kg` on the main lifts.
+      - id: source
+        label: As the method writes it
+        description: Whatever the published method prescribes, as closely as the app can.
+        means: Follow the source's own progression; where the app cannot do it, write the nearest form and say so in the summary.
+    assumed: A step every week on the main lifts, with conservative steps.
+
+  - id: week_shape
+    header: Week
+    decides: whether the week is named workouts on fixed days or a number of sessions of each kind
+    question: How is your week laid out?
+    multi: false
+    ask: always
+    options:
+      - id: fixed_days
+        label: Named workouts on set days
+        description: The same workout on the same day each week, as written.
+        means: Write week templates (`week_templates` on the phase, `categories` on the framework), every day as written.
+        forms: [week_templates, categories]
+      - id: counts
+        label: So many sessions of each kind
+        description: The app places them on your days and spaces the hard ones.
+        means: Write it for the modality scheduler (`sessions_per_week` on the framework); the app places the sessions.
+        forms: [sessions_per_week]
+    assumed: The shape the description reads as; the scheduler when it names no days.
+
+  - id: start_loads
+    header: Starting weights
+    decides: the weight each main lift starts at
+    question: Where should the main lifts start?
+    multi: false
+    ask: always
+    options:
+      - id: typed
+        label: I know my working weights
+        description: Type them (for example "squat 80, bench 60") and the plan starts there.
+        means: Start each lift the athlete names at the weight they typed below (`start_kg`), a little under it for the first week.
+        forms: [start_kg]
+        needs_text: true
+      - id: find
+        label: Find them in week one
+        description: The first week works up to a weight for the day; the plan follows.
+        means: Make the first week a work-up week and say so in the session notes; write conservative `start_kg` values after it.
+        forms: [start_kg]
+      - id: conservative
+        label: Start light
+        description: Conservative weights for your level, to be raised by the steps.
+        means: Write conservative starting weights for the athlete's level.
+    assumed: Conservative weights for the athlete's level.
+
+  - id: length
+    header: Length
+    decides: the phases, how many weeks each runs and whether the method repeats
+    question: How long should it run?
+    multi: false
+    ask: described
+    options:
+      - id: repeat
+        label: Until I change it
+        description: One block that repeats, with no end date.
+        means: >-
+          One repeatable phase (`repeatable: true`), or a short cycle that repeats.
+        forms: [repeatable]
+      - id: block
+        label: A block of set weeks
+        description: A beginning and an end; type how many weeks if you know.
+        means: A finite track; the athlete may have typed its length below. End it with an easier or a test week.
+      - id: date
+        label: Toward a date
+        description: Built to peak for an event you name.
+        means: A finite track that ends in a peak and a taper; the athlete names the event below.
+        needs_text: true
+    assumed: One repeatable block, unless the description gives a length.
+
+  - id: easier_weeks
+    header: Easier weeks
+    decides: whether and how often a lighter week is planned
+    question: Should it plan lighter weeks?
+    multi: false
+    ask: described
+    options:
+      - id: every_4
+        label: Every fourth week
+        description: Three weeks of work, then one lighter.
+        means: A `deload_protocol` every 4 weeks.
+        forms: [deload_protocol]
+      - id: every_6
+        label: Every sixth week
+        description: Longer runs of work between lighter weeks.
+        means: A `deload_protocol` every 6 weeks.
+        forms: [deload_protocol]
+      - id: none
+        label: None planned
+        description: I take an easy week when I need one.
+        means: No `deload_protocol`; say in the summary that lighter weeks are the athlete's call.
+      - id: source
+        label: As the method says
+        description: Whatever the published method prescribes.
+        means: The source's own lighter weeks, where it has them.
+    assumed: A lighter week every fourth week.
+
+  - id: limits
+    header: Limits
+    decides: which movements are left out or replaced
+    question: Is there anything your body should not do in this method?
+    multi: false
+    ask: described
+    options:
+      - id: none
+        label: Nothing to avoid
+        description: Write it without restrictions.
+        means: No movement restrictions.
+      - id: some
+        label: Yes, I will type it
+        description: Name the movements or the area; the method avoids them.
+        means: Leave out or replace what the athlete names below, and say what was replaced in the summary.
+        needs_text: true
+    assumed: Only what the athlete's profile already lists as injuries.
+
+  - id: source
+    header: Source
+    decides: how literally a published method is followed
+    question: How closely should it follow the published method?
+    multi: false
+    ask: described
+    options:
+      - id: as_published
+        label: As published
+        description: The method's own week, exercises and progression, adapted only where needed.
+        means: Follow the published method's own week, exercises and progression; change only what the athlete's days, equipment or the app force, and name each change in the summary.
+      - id: my_version
+        label: My version of it
+        description: The method's ideas, fitted freely to my days and equipment.
+        means: Keep the method's principles and fit the week freely to the athlete.
+    assumed: The method as published, adapted where the athlete's days and equipment require.
+
+  - id: not_built
+    header: Nearest form
+    decides: what stands in for something the app cannot do exactly
+    question: The app cannot do part of this exactly. Which nearest form do you want?
+    multi: false
+    ask: described
+    free_options: true
+    options: []
+    assumed: The nearest form the builder judges best, named in the summary.
