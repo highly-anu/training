@@ -190,13 +190,16 @@ def detail(row: dict) -> dict:
     """One build in full: the request, the turns, the checks and the draft as
     it stands (the installed files when it finished)."""
     from src import package_builder
+    from src import build_questions
     request = row.get('request') or {}
     turns, checks, dropped = conversation(row.get('transcript') or [], (row.get('usage') or {}).get('per_turn'))
     files = row.get('draft_files') or {}
     return {**summary(row),
             'request': {'description': request.get('description') or '', 'answers': request.get('answers') or {},
                         'pastedText': request.get('pastedText') or '', 'webSearch': bool(request.get('webSearch')),
-                        'revise': request.get('revise')},
+                        'revise': request.get('revise'),
+                        # What the athlete answered before the build, and what was assumed (roadmap 21.13).
+                        'round': build_questions.for_report(request)},
             'turns': turns, 'droppedTurns': dropped, 'checks': checks, 'problemCounts': problem_counts(checks),
             'files': [{'path': p, 'bytes': len(files[p].encode('utf-8')), 'content': files[p]} for p in sorted(files)],
             'limits': {'turns': package_builder.LIMITS['turns'], 'checks': package_builder.LIMITS['checks'],

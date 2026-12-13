@@ -117,6 +117,8 @@ export interface BuildCheck {
   } | null
 }
 
+export interface RoundLine { id: string; header: string; text: string }
+
 export interface BuildDetail extends BuildSummary {
   request: {
     description: string
@@ -124,6 +126,8 @@ export interface BuildDetail extends BuildSummary {
     pastedText: string
     webSearch: boolean
     revise: { packageId: string; note: string } | null
+    /** The question round before the build (roadmap 21.13): what the athlete decided and what was assumed. */
+    round: { decided: RoundLine[]; assumed: RoundLine[] }
   }
   turns: BuildTurn[]
   /** Replies cut off at the output limit: counted and paid for, nothing of them kept. */

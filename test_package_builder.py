@@ -824,7 +824,12 @@ def _two_builds() -> tuple[str, str]:
         say({'type': 'thinking', 'thinking': '', 'signature': 's'}, text('The stone slots are empty: the exercises are missing.'),
             use('write_file', path='exercises.yaml', content=FILES['exercises.yaml']), out=1500),
         say(use('check_package'), out=150),
-        say(use('finish', summary='Two stone days and two easy walks a week.'), out=120)))
+        say(use('finish', summary='Two stone days and two easy walks a week.'), out=120)),
+        # Asked before it was built (roadmap 21.13): two answers and one item left to the builder.
+        request={'description': DESCRIPTION, 'answers': ANSWERS, 'pastedText': '', 'webSearch': False,
+                 'clarifications': [{'id': 'progression', 'choices': ['earned']},
+                                    {'id': 'start_loads', 'choices': ['typed'], 'text': 'stone 60 kg'}],
+                 'assumed': ['length']})
     failed = run(Script(write_all(broken), say(text('…'), stop='max_tokens', out=32000), say(use('check_package')),
                         say(use('list_files'))),
                  request={'description': DESCRIPTION, 'answers': ANSWERS, 'pastedText': 'Stones, twice a week.',
@@ -864,6 +869,14 @@ def test_build_report(write: bool):
 
     detail = client.get(f'/api/dev/builds/{done_id}').get_json()['build']
     turns, checks = detail['turns'], detail['checks']
+    asked = detail['request']['round']
+    check('the request carries the round: what was decided by its label and words, what was assumed',
+          asked['decided'] == [{'id': 'progression', 'header': 'Progression', 'text': 'Only after a session I made'},
+                               {'id': 'start_loads', 'header': 'Starting weights',
+                                'text': 'I know my working weights — “stone 60 kg”'}]
+          and [a['id'] for a in asked['assumed']] == ['length'] and asked['assumed'][0]['text'], asked)
+    check('a build that was asked nothing has an empty one',
+          client.get(f'/api/dev/builds/{failed_id}').get_json()['build']['request']['round'] == {'decided': [], 'assumed': []})
     check('a build in full has its turns in order, each with its calls',
           [t['n'] for t in turns] == [1, 2, 3, 4, 5]
           and [c['tool'] for c in turns[0]['calls']] == ['write_file'] * len(FILES)

@@ -162,7 +162,28 @@
         },
         "pastedText": "",
         "webSearch": false,
-        "revise": null
+        "revise": null,
+        "round": {
+          "decided": [
+            {
+              "id": "progression",
+              "header": "Progression",
+              "text": "Only after a session I made"
+            },
+            {
+              "id": "start_loads",
+              "header": "Starting weights",
+              "text": "I know my working weights — “stone 60 kg”"
+            }
+          ],
+          "assumed": [
+            {
+              "id": "length",
+              "header": "Length",
+              "text": "One repeatable block, unless the description gives a length."
+            }
+          ]
+        }
       },
       "turns": [
         {
@@ -551,7 +572,11 @@
         },
         "pastedText": "Stones, twice a week.",
         "webSearch": true,
-        "revise": null
+        "revise": null,
+        "round": {
+          "decided": [],
+          "assumed": []
+        }
       },
       "turns": [
         {
