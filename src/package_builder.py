@@ -16,7 +16,7 @@ again.
     (the request, the athlete's id prefix) is the first user message.
   - The model's tools write, read and delete files of a draft that lives only
     in the build's row; `check_package` runs the app's real gate on it
-    (package_store.check) and then generates a week as the athlete who asked;
+    (package_store.check) and then generates the program as the athlete who asked;
     `finish` ends the build on a draft that passed, `decline` on a request
     that cannot be a method.
   - Web search and fetch are Anthropic's server tools, offered only when the
@@ -58,7 +58,7 @@ INLINE_DRAFT_BYTES = 60_000                        # a method under revision is 
 BEAT_SECONDS = 20
 _SCHEMAS_DIR = os.path.dirname(package_spec.PATH)
 CORE_SCHEMAS = ('philosophy', 'framework', 'archetype', 'exercise')            # in the system prompt
-MORE_SCHEMAS = ('vocabulary', 'analytics', 'watch', 'briefing', 'standards', 'benchmark')  # through get_schema
+MORE_SCHEMAS = ('vocabulary', 'analytics', 'watch', 'briefing', 'standards', 'benchmark', 'fidelity')  # through get_schema
 REFUSED_FILES = {'training_contract.yaml': 'the builder does not write training contracts yet; write the method '
                                            'on the modality scheduler or week templates'}
 
@@ -104,9 +104,12 @@ server for several seconds and you have a limited number of them, so write the w
 then fix everything the answer names before you check again. The checks run in stages and stop at the first stage \
 that finds something, so a clean schema stage is usually followed by findings from the next one; that is normal.
 
-When the checks pass, `check_package` also reports `for_this_athlete`: the whole program of each track, generated \
+When the checks pass, `check_package` also reports `for_this_athlete`: the program of each track, generated \
 with the athlete's own days, session length, level and equipment, where the gate's own run is one week per phase \
-for an athlete with every implement. `program` is that program in lines: every week with its phase and whether it is \
+for an athlete with every implement. A check shows at most the first 16 weeks of a track, the first two tracks and \
+14,000 characters of each program, and says what it left out: `weeks` is `{shown, of}`, `tracks_not_shown` lists \
+the tracks it did not generate, and a program cut short ends with a line saying so. What a check did not show you, \
+you have not read. `program` is that program in lines: every week with its phase and whether it is \
 a deload, every day's session, every slot's prescription (the numbers and an as-written `load` text; a slot's \
 `notes` are not in it, and `check_these` is absent when there is nothing to point out). Read it as the athlete will, against what they asked for: \
 the days, the loads and how they move from week to week, the minutes, the easier weeks, what changes at a new phase. \
@@ -126,7 +129,8 @@ on judgement:
 
 - Choose the week's shape from the spec's section 3: the modality scheduler when the method is "so many sessions of \
 each quality a week", week templates when it is named workouts on named days. Do not write `training_contract.yaml`; \
-the builder does not accept it yet. If the method is at heart a strict pass-or-repeat progression, write its nearest \
+the builder does not accept it yet. The spec describes training contracts as a third shape and lists the file and \
+its schema: that is for packages written outside this builder, and `get_schema` does not offer that schema. If the method is at heart a strict pass-or-repeat progression, write its nearest \
 scheduler or template form and say in the summary what was simplified.
 - Keep the package as small as the method allows: usually one track, two at most; the phases the method really has; \
 a handful of session shapes; the exercises those sessions need. A small package that is right is better than a broad \
@@ -141,7 +145,9 @@ equipment. Give exercises sensible, conservative starting loads and increments f
 only for something the method needs that the shared lists really lack.
 - Every id the package declares starts with the athlete's id prefix, which the request gives you. That includes the \
 package's own id — `philosophy.yaml`'s `id`, which you choose: the prefix and two or three words. There is no folder \
-to match. Exercises are prefixed too: you cannot see the shipped ids.
+to match. Exercises are prefixed too. The only shipped \
+exercise ids you can see are the ones `list_demos` returns; the spec allows re-declaring a shipped exercise under \
+its own id, but an exercise of yours with `media_from` is the usual way to use one.
 - How the engine turns the files into days, loads and deloads is in the spec's section 3, "What the engine does \
 with what you write". Read it before you choose between the scheduler and week templates: the scheduler computes \
 and ramps loads but puts sessions on days itself; week templates fix the days and the workouts, and prescribe as \
@@ -159,10 +165,13 @@ A complex done on the minute is that slot with its other movements as `amrap_mov
 clock are one `emom` slot each, with a `skip_exercise` `time_domain` slot (a role such as `rest_1`) for a timed \
 rest between them. `rounds_for_time`, `for_time` and `amrap` have no minute clock and count no rest: use them for \
 pieces the athlete paces themselves. The check reports a warm-up, a cool-down or a clock it finds only in words.
-- What a package cannot express yet: a load computed as a percentage of a max, a load that goes up only after a \
-session went well, sets or reps that grow week by week at one load (write a phase per step, each with its own \
-version of the session), a set of as many reps as possible recorded as such, a session pinned to a weekday on the \
-scheduler. Write the nearest form, put the rule in the words the athlete reads (a slot's `load` or `notes`, the \
+- A weight or a count that moves is written on the slot, under as written (the spec's section 3): `start_kg` and \
+`progress` step the weight, the reps (to `top_reps`, then more weight), the seconds, the metres or the rounds week \
+by week, and `progress.earned: true` takes a step only after a session that was made, a miss repeating. Use them \
+for a method that adds weight each week or each successful session; do not write a phase per step.
+- What a package cannot express yet: a load computed as a percentage of a max, a number of sets that grows week by \
+week (write a phase per step, each with its own version of the session), a set of as many reps as possible recorded \
+as such, a session pinned to a weekday on the scheduler. Write the nearest form, put the rule in the words the athlete reads (a slot's `load` or `notes`, the \
 phase's description), and say in the summary what the app will not do for them.
 - Pictures: an exercise of yours shows the app's own demonstration and coaching cues when it names the shipped \
 movement it is (`media_from: <id>` from `list_demos`); without it the athlete sees the name alone. Use it wherever \
@@ -240,8 +249,9 @@ TOOLS = [
           {'kind': {'type': 'string', 'enum': list(MORE_SCHEMAS)}}),
     _tool('check_package', 'Run the app\'s checks on the whole draft: files, schema, ids, a generated week for every '
           'phase of every track, provenance. Answers {ok, problems: [{stage, code, file, message}], warnings, '
-          'skipped, checks_left} and, when ok, for_this_athlete — the whole program generated with the athlete\'s own '
-          'days, minutes, level and equipment, week by week in `program`, with `check_these`. Takes several seconds and the number of checks is limited: call it when '
+          'skipped, checks_left} and, when ok, for_this_athlete — the program generated with the athlete\'s own '
+          'days, minutes, level and equipment, week by week in `program` (at most 16 weeks of each of the first two '
+          'tracks; `weeks` and `tracks_not_shown` say what was left out), with `check_these`. Takes several seconds and the number of checks is limited: call it when '
           'the draft is complete, and after fixing everything the last answer named.'),
     _tool('finish', 'The method is done. Call it once check_package has answered ok for the draft as it stands; if '
           'the draft changed since, it is checked again first. Ends the build and installs the method.',
